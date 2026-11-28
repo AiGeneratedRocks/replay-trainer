@@ -1,0 +1,85 @@
+// v3 features: date picker, indicators + panes, drawing tools, costs, dual layout, journal + analytics, prop challenge.
+//   URL=... SHOTS=screenshots PREFIX=v3- NODE_PATH=... node tests/v3.js
+const { chromium } = require('playwright'), assert = require('assert');
+const URL = process.env.URL || 'http://localhost:8777/', SHOTS = process.env.SHOTS || 'screenshots', P = process.env.PREFIX || 'v3-';
+const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
+(async () => {
+  const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' }), pg = await ctx.newPage(), errs = [];
+  pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  const shot = async n => { await pg.waitForTimeout(350); await pg.screenshot({ path: `${SHOTS}/${P}${n}.png` }); };
+  await pg.goto(URL); await pg.waitForFunction(() => window.__rt, null, { timeout: 30000 }); await pg.waitForSelector('#startModal:not([hidden])');
+  const idx = await pg.evaluate(() => fetch('data/index.json').then(r => r.json()));
+  const depth = Object.fromEntries(idx.map(i => [i.sym, i.days.length]));
+  ok(depth.BTCUSDT >= 700 && depth.EURUSD >= 300 && depth.USA500IDXUSD >= 300 && depth.XRPUSDT >= 700 && depth.DEUIDXEUR >= 300, `deep history: BTC ${depth.BTCUSDT}d, EURUSD ${depth.EURUSD}d, US500 ${depth.USA500IDXUSD}d`);
+  ok(idx.length >= 30 && ['XRPUSDT', 'DOGEUSDT', 'BNBUSDT', 'USDCAD', 'USDCHF', 'NZDUSD', 'EURJPY', 'GBPJPY', 'DEUIDXEUR', 'GBRIDXGBP', 'JPNIDXJPY', 'XAGUSD', 'GASCMDUSD'].every(s => depth[s] > 100), `${idx.length} instruments incl. XRP, DOGE, BNB, USDCAD, USDCHF, NZDUSD, EURJPY, GBPJPY, GER40, UK100, JPN225, XAG, NATGAS`);
+
+  // 1. pick a specific date (old day, proves history depth reaches the app)
+  const eu = idx.find(i => i.sym === 'EURUSD'), day = eu.days.find(d => d >= eu.days[0] && new Date(d + 'T12:00:00Z').getUTCDay() === 3);
+  await pg.click('#modeSeg [data-v="date"]'); await pg.click('#marketCards [data-m="forex"]'); await pg.click('#instChips [data-s="EURUSD"]');
+  await pg.fill('#pickDay', day); await pg.selectOption('#pickTime', 'london'); await shot('date-picker');
+  await pg.click('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
+  const s0 = await pg.evaluate(() => ({ start: __rt.S.start, label: __rt.S.label, id: __rt.S.id }));
+  ok(new Date(s0.start * 1000).toISOString().slice(0, 10) === day && s0.label === 'London open', `started EURUSD on chosen date ${day} at London open`);
+
+  // 2. indicators: RSI + MACD panes, BB, VWAP, levels
+  await pg.evaluate(() => __rt.skip(90));
+  await pg.click('#indBtn'); await pg.check('#pop [data-k="rsi"]'); await pg.check('#pop [data-k="macd"]'); await pg.check('#pop [data-k="bb"]');
+  await pg.fill('#pop [data-n="ma0"]', '12'); await pg.press('#pop [data-n="ma0"]', 'Enter'); await pg.waitForTimeout(300);
+  const ind = await pg.evaluate(() => ({ panes: __rt.chart.panes().length, ma0: __rt.settings.ind.ma[0].len }));
+  ok(ind.panes === 3 && ind.ma0 === 12, `RSI + MACD in their own panes (${ind.panes} panes), EMA length editable (${ind.ma0})`);
+  await shot('indicators'); await pg.keyboard.press('Escape');
+  ok(await pg.evaluate(() => __rt.dayLines() >= 3), 'previous-day H/L/C + session H/L lines drawn');
+
+  // 3. drawing tools
+  const cb = await (await pg.$('#chart')).boundingBox();
+  const at = async (fx, fy) => { await pg.mouse.move(cb.x + cb.width * fx, cb.y + cb.height * fy); await pg.waitForTimeout(120); await pg.mouse.click(cb.x + cb.width * fx, cb.y + cb.height * fy); await pg.waitForTimeout(450); };
+  await pg.keyboard.press('r'); await at(.45, .2); await at(.58, .32);
+  await pg.keyboard.press('g'); await at(.25, .5); await at(.42, .15);
+  await pg.keyboard.press('p'); await at(.66, .3); await at(.8, .38);
+  const dr = await pg.evaluate(() => { const d = JSON.parse(localStorage.getItem('rt.draw')).by.EURUSD; return [d.rect.length, d.fib.length, d.pos.length, d.pos[0] && d.pos[0].side]; });
+  ok(dr[0] === 1 && dr[1] === 1 && dr[2] === 1, `rectangle, fib and position tool drawn (${dr[3]} R:R box)`);
+  const tp0 = await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw')).by.EURUSD.pos[0].tp);
+  const hd = await (await pg.$('#drawsvg circle.hd[data-h="tp"]')).boundingBox();
+  await pg.mouse.move(hd.x + 5, hd.y + 5); await pg.mouse.down(); await pg.mouse.move(hd.x + 5, hd.y + 5 + (dr[3] === 'long' ? -30 : 30), { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(300);
+  const tp1 = await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw')).by.EURUSD.pos[0].tp);
+  ok(tp1 !== tp0, `position tool target dragged ${tp0} -> ${tp1}`);
+  await shot('drawings');
+  await pg.reload(); await pg.waitForFunction(() => window.__rt && __rt.S, null, { timeout: 30000 }); await pg.waitForTimeout(800);
+  ok(await pg.evaluate(() => document.querySelectorAll('#drawsvg g[data-k]').length) === 3, 'drawings persist per instrument after reload');
+
+  // 4. costs + dual layout
+  await pg.keyboard.press(','); await pg.check('#cOn'); await pg.click('#sprSeg [data-v="2"]'); await pg.click('#lkLay [data-v="dual"]'); await pg.fill('#lkUp', '#26a69a').catch(() => {}); await shot('settings'); await pg.click('#setDone');
+  await pg.evaluate(() => { __rt.skip(3); __rt.marketOrder('long'); __rt.skip(8); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('short'); __rt.skip(9); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('long'); });
+  const tc = await pg.evaluate(() => { const t = __rt.account.trades.slice(-1)[0]; return { comm: t.comm, gross: t.gross, pnl: t.pnl, spreadMult: __rt.account.spreadMult, dual: document.body.classList.contains('dual') }; });
+  ok(tc.comm > 0 && Math.abs(tc.gross - tc.comm - tc.pnl) < 1e-9 && tc.spreadMult === 2, `commission charged ($${tc.comm.toFixed(2)}) and spread at 2x`);
+  ok(tc.dual && await pg.isVisible('#chart2'), 'two-chart layout (1m + 15m)'); await shot('dual-chart');
+
+  // 5. journal: tag last trade, screenshots captured, analytics + filters
+  await pg.evaluate(() => { __rt.skip(6); __rt.flatten('flatten'); }); await pg.waitForTimeout(600);
+  await pg.keyboard.press('j'); await pg.waitForSelector('#tradeModal:not([hidden])');
+  await pg.click('#tSetup [data-v="Pullback"]'); await pg.click('#tEmo [data-v="Calm"]'); await pg.click('#tMis [data-v="Exited too early"]'); await pg.fill('#tNote', 'Clean pullback to VWAP, took profit too soon.');
+  await pg.waitForSelector('#shotE img', { timeout: 5000 }); await pg.waitForSelector('#shotX img', { timeout: 5000 });
+  ok(true, 'chart screenshots saved at entry and exit'); await shot('journal-trade'); await pg.click('#trDone');
+  await pg.keyboard.press('a'); await pg.waitForSelector('#anaModal:not([hidden])');
+  const kp = await pg.textContent('#anaBody .kpis'); ok(/Expectancy/.test(kp) && /Profit factor/.test(kp) && /Streaks/.test(kp), 'analytics KPIs (expectancy, PF, streaks, hold)');
+  await shot('analytics');
+  await pg.selectOption('#anaBody [data-f="setup"]', 'Pullback'); await pg.waitForTimeout(200);
+  ok((await pg.textContent('#anaBody .afilters .muted')).startsWith('1 of'), 'analytics filter by setup');
+  await pg.click('#anaClose');
+  await pg.click('#dockTabs [data-tab="history"]'); await pg.selectOption('#dockBody [data-hf="result"]', 'loss'); await pg.waitForTimeout(200);
+  const lossRows = await pg.evaluate(() => [...document.querySelectorAll('#dockBody tr[data-uid] td:nth-child(10)')].map(td => td.textContent));
+  ok(lossRows.length >= 0 && lossRows.every(t => t.startsWith('-') || t === '$0.00'), `history filter: losses only (${lossRows.length})`);
+
+  // 6. prop challenge
+  await pg.click('#newBtn'); await pg.click('#modeSeg [data-v="random"]'); await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="USA500IDXUSD"]');
+  await pg.check('#chalOn'); await pg.fill('#startBal', '50000'); await shot('challenge-setup');
+  pg.once('dialog', d => d.accept()); await pg.click('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden && __rt.settings.chal, null, { timeout: 60000 });
+  ok(await pg.evaluate(() => __rt.account.balance === 50000 && __rt.settings.chal.status === 'active'), 'challenge started at $50,000');
+  await pg.evaluate(() => { __rt.skip(2); const s = document.getElementById('size'); s.value = 3000; s.dispatchEvent(new Event('input')); __rt.marketOrder('long'); });
+  for (let i = 0; i < 60; i++) { if (await pg.evaluate(() => __rt.settings.chal.status !== 'active')) break; await pg.evaluate(() => __rt.skip(3)); }
+  const ch = await pg.evaluate(() => __rt.settings.chal); ok(ch.status === 'failed' && /limit|drawdown/i.test(ch.reason), `challenge fails on a rule break: ${ch.reason}`);
+  ok(await pg.evaluate(() => !__rt.account.pos), 'position closed on rule break'); await shot('challenge-failed');
+
+  ok(errs.length === 0, 'no JS errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  await b.close(); console.log('ALL V3 PASSED');
+})().catch(e => { console.error('V3 FAIL', e.stack || e.message); process.exit(1); });

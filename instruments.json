@@ -397,5 +397,356 @@
   ],
   "short": "WTI",
   "pipLabel": "pts"
+ },
+ {
+  "sym": "XRPUSDT",
+  "name": "XRP / USDT",
+  "market": "crypto",
+  "source": "binance",
+  "dec": 4,
+  "mult": 1,
+  "unit": "coins",
+  "open": {
+   "type": "random"
+  },
+  "spread": 0.0002,
+  "pip": 0.01,
+  "step": 1,
+  "presets": [
+   10,
+   50,
+   100,
+   500,
+   1000
+  ],
+  "short": "XRPUSDT",
+  "pipLabel": "pts"
+ },
+ {
+  "sym": "DOGEUSDT",
+  "name": "Dogecoin / USDT",
+  "market": "crypto",
+  "source": "binance",
+  "dec": 5,
+  "mult": 1,
+  "unit": "coins",
+  "open": {
+   "type": "random"
+  },
+  "spread": 2e-05,
+  "pip": 0.001,
+  "step": 1,
+  "presets": [
+   100,
+   500,
+   1000,
+   5000,
+   10000
+  ],
+  "short": "DOGEUSDT",
+  "pipLabel": "pts"
+ },
+ {
+  "sym": "BNBUSDT",
+  "name": "BNB / USDT",
+  "market": "crypto",
+  "source": "binance",
+  "dec": 2,
+  "mult": 1,
+  "unit": "coins",
+  "open": {
+   "type": "random"
+  },
+  "spread": 0.05,
+  "pip": 1,
+  "step": 0.01,
+  "presets": [
+   0.1,
+   0.5,
+   1,
+   5,
+   10
+  ],
+  "short": "BNBUSDT",
+  "pipLabel": "pts"
+ },
+ {
+  "sym": "USDCAD",
+  "name": "USD/CAD",
+  "market": "forex",
+  "source": "dukascopy",
+  "div": 100000,
+  "dec": 5,
+  "mult": 72463.76811594203,
+  "unit": "lots (100k)",
+  "open": {
+   "type": "fx"
+  },
+  "spread": 0.00012,
+  "pip": 0.0001,
+  "step": 0.01,
+  "presets": [
+   0.1,
+   0.5,
+   1,
+   2,
+   5
+  ],
+  "short": "USDCAD",
+  "pipLabel": "pips",
+  "fxNote": "P&L converted from CAD at a fixed 1.38"
+ },
+ {
+  "sym": "USDCHF",
+  "name": "USD/CHF",
+  "market": "forex",
+  "source": "dukascopy",
+  "div": 100000,
+  "dec": 5,
+  "mult": 113636.36363636363,
+  "unit": "lots (100k)",
+  "open": {
+   "type": "fx"
+  },
+  "spread": 0.00012,
+  "pip": 0.0001,
+  "step": 0.01,
+  "presets": [
+   0.1,
+   0.5,
+   1,
+   2,
+   5
+  ],
+  "short": "USDCHF",
+  "pipLabel": "pips",
+  "fxNote": "P&L converted from CHF at a fixed 0.88"
+ },
+ {
+  "sym": "NZDUSD",
+  "name": "NZD/USD",
+  "market": "forex",
+  "source": "dukascopy",
+  "div": 100000,
+  "dec": 5,
+  "mult": 100000,
+  "unit": "lots (100k)",
+  "open": {
+   "type": "fx"
+  },
+  "spread": 0.00014,
+  "pip": 0.0001,
+  "step": 0.01,
+  "presets": [
+   0.1,
+   0.5,
+   1,
+   2,
+   5
+  ],
+  "short": "NZDUSD",
+  "pipLabel": "pips"
+ },
+ {
+  "sym": "EURJPY",
+  "name": "EUR/JPY",
+  "market": "forex",
+  "source": "dukascopy",
+  "div": 1000,
+  "dec": 3,
+  "mult": 666.6666666666666,
+  "unit": "lots (100k)",
+  "open": {
+   "type": "fx"
+  },
+  "spread": 0.015,
+  "pip": 0.01,
+  "step": 0.01,
+  "presets": [
+   0.1,
+   0.5,
+   1,
+   2,
+   5
+  ],
+  "short": "EURJPY",
+  "pipLabel": "pips",
+  "fxNote": "P&L converted from JPY at a fixed 150"
+ },
+ {
+  "sym": "GBPJPY",
+  "name": "GBP/JPY",
+  "market": "forex",
+  "source": "dukascopy",
+  "div": 1000,
+  "dec": 3,
+  "mult": 666.6666666666666,
+  "unit": "lots (100k)",
+  "open": {
+   "type": "fx"
+  },
+  "spread": 0.025,
+  "pip": 0.01,
+  "step": 0.01,
+  "presets": [
+   0.1,
+   0.5,
+   1,
+   2,
+   5
+  ],
+  "short": "GBPJPY",
+  "pipLabel": "pips",
+  "fxNote": "P&L converted from JPY at a fixed 150"
+ },
+ {
+  "sym": "DEUIDXEUR",
+  "name": "GER40 index CFD (DAX)",
+  "market": "futures",
+  "source": "dukascopy",
+  "div": 1000,
+  "dec": 1,
+  "mult": 1.08,
+  "unit": "units (\u20ac1/pt)",
+  "open": {
+   "type": "eu"
+  },
+  "spread": 1.2,
+  "pip": 1,
+  "step": 0.1,
+  "presets": [
+   1,
+   5,
+   10,
+   25,
+   50
+  ],
+  "short": "GER40",
+  "pipLabel": "pts"
+ },
+ {
+  "sym": "GBRIDXGBP",
+  "name": "UK100 index CFD (FTSE 100)",
+  "market": "futures",
+  "source": "dukascopy",
+  "div": 1000,
+  "dec": 1,
+  "mult": 1.27,
+  "unit": "units (\u00a31/pt)",
+  "open": {
+   "type": "eu"
+  },
+  "spread": 1.0,
+  "pip": 1,
+  "step": 0.1,
+  "presets": [
+   1,
+   5,
+   10,
+   25,
+   50
+  ],
+  "short": "UK100",
+  "pipLabel": "pts"
+ },
+ {
+  "sym": "JPNIDXJPY",
+  "name": "JPN225 index CFD (Nikkei)",
+  "market": "futures",
+  "source": "dukascopy",
+  "div": 1000,
+  "dec": 0,
+  "mult": 0.6666666666666666,
+  "unit": "units (\u00a5100/pt)",
+  "open": {
+   "type": "jp"
+  },
+  "spread": 8,
+  "pip": 1,
+  "step": 1,
+  "presets": [
+   1,
+   5,
+   10,
+   25,
+   50
+  ],
+  "short": "JPN225",
+  "pipLabel": "pts"
+ },
+ {
+  "sym": "XAGUSD",
+  "name": "Silver spot (XAG/USD)",
+  "market": "forex",
+  "source": "dukascopy",
+  "div": 1000,
+  "dec": 3,
+  "mult": 5000,
+  "unit": "lots (5000 oz)",
+  "open": {
+   "type": "fx"
+  },
+  "spread": 0.03,
+  "pip": 0.01,
+  "step": 0.01,
+  "presets": [
+   0.1,
+   0.5,
+   1,
+   2,
+   5
+  ],
+  "short": "XAGUSD",
+  "pipLabel": "pts"
+ },
+ {
+  "sym": "GASCMDUSD",
+  "name": "Natural gas CFD",
+  "market": "futures",
+  "source": "dukascopy",
+  "div": 10000,
+  "dec": 4,
+  "mult": 10000,
+  "unit": "contracts (10k MMBtu)",
+  "open": {
+   "type": "us"
+  },
+  "spread": 0.004,
+  "pip": 0.001,
+  "step": 0.1,
+  "presets": [
+   1,
+   2,
+   3,
+   5,
+   10
+  ],
+  "short": "NATGAS",
+  "pipLabel": "pts"
+ },
+ {
+  "sym": "BRENTCMDUSD",
+  "name": "Brent crude CFD",
+  "market": "futures",
+  "source": "dukascopy",
+  "div": 1000,
+  "dec": 3,
+  "mult": 1000,
+  "unit": "contracts (1000 bbl)",
+  "open": {
+   "type": "eu"
+  },
+  "spread": 0.03,
+  "pip": 0.01,
+  "step": 0.1,
+  "presets": [
+   1,
+   2,
+   3,
+   5,
+   10
+  ],
+  "short": "BRENT",
+  "pipLabel": "pts"
  }
 ]

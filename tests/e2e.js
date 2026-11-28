@@ -89,7 +89,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   // 11. trendline + h-line tools
   await pg.click('#tools [data-tool="hline"]'); await pg.mouse.click(chartBox.x + 400, chartBox.y + 200); await pg.waitForTimeout(600);
   await pg.click('#tools [data-tool="trend"]'); await pg.mouse.click(chartBox.x + 300, chartBox.y + 250); await pg.waitForTimeout(500); await pg.mouse.move(chartBox.x + 500, chartBox.y + 150, { steps: 5 }); await pg.mouse.click(chartBox.x + 500, chartBox.y + 150);
-  const d = await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw'))); ok(d.h.length === 1 && d.tl.length === 1, 'h-line and trend line drawn ' + JSON.stringify(d));
+  const d = await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw')).by[__rt.inst.sym]); ok(d.h.length === 1 && d.tl.length === 1, 'h-line and trend line drawn ' + JSON.stringify(d));
 
   // 12. instrument popover + shortcuts help
   await pg.click('#instBtn'); await pg.fill('#instQ', 'eur'); ok((await pg.textContent('#pop .ilist')).includes('EUR/USD'), 'instrument search works'); await pg.keyboard.press('Escape');

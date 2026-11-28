@@ -82,6 +82,8 @@
       this.epoch = s.epoch || 0;         // bumped on account reset; sync ignores trades from older epochs
       this.ts = s.ts || 0;               // last local modification (ms), used for cross-device last-write-wins
       this.spreadOn = true;
+      this.spreadMult = 1;               // realistic-spread setting: 0 = none, 1 = typical, 2+ = wide
+      this.commission = null;            // {type:'unit', value:$ per unit per side} | {type:'pct', value:% of notional per side}
       this.inst = null;                  // {sym, mult, quoteJPY}
       this.sessionId = null;
     }
@@ -96,7 +98,13 @@
       if (this.inst.quoteJPY) d = d / exit;
       return d;
     }
-    half() { return this.spreadOn && this.inst && this.inst.spread ? this.inst.spread / 2 : 0; }
+    half() { return this.spreadOn && this.inst && this.inst.spread ? this.inst.spread * (this.spreadMult ?? 1) / 2 : 0; }
+    // commission for one side of a fill of qty at price (USD)
+    commFor(qty, price) {
+      const c = this.commission; if (!c || !(c.value > 0) || !this.inst) return 0;
+      if (c.type === 'pct') { let notional = qty * price * this.inst.mult; if (this.inst.quoteJPY) notional /= price; return notional * c.value / 100; }
+      return qty * c.value;
+    }
     bid(price) { return price - this.half(); }
     ask(price) { return price + this.half(); }
     // price at which the open position would be closed right now (long sells at bid, short buys at ask)
@@ -154,10 +162,11 @@
     _close(qty, price, time, reason) {
       const p = this.pos;
       qty = Math.min(qty, p.size);
-      const pnl = this.pnl(p.side, p.entry, price, qty);
+      const gross = this.pnl(p.side, p.entry, price, qty), comm = this.commFor(qty, p.entry) + this.commFor(qty, price), pnl = gross - comm;
       const riskPart = p.risk != null ? p.risk * qty / p.size : null;
       const t = { id: this.nextId++, sessionId: p.sessionId, sym: p.sym, side: p.side, size: qty, entry: p.entry, exit: price,
                   entryTime: p.entryTime, exitTime: time, pnl, r: riskPart ? pnl / riskPart : null, reason };
+      if (comm) { t.comm = comm; t.gross = gross; }
       this.trades.push(t); this.balance += pnl;
       if (riskPart != null) p.risk -= riskPart;
       p.size -= qty;
@@ -289,5 +298,17 @@
     return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(s);
   }
 
-  return { dollarsPerPoint, roundStep, sizeFromRisk, resolveStops, mulberry32, tickPath, aggregate, bucket, formingCandle, Account, zonedToUnix, localWeekday, tzOffsetMs };
+  // data files: v1 = [[t,o,h,l,c,v],...]; v2 = compact integer deltas (see fetch.py pack())
+  function unpack(obj) {
+    if (Array.isArray(obj)) return obj;
+    const S = Math.pow(10, obj.p), V = Math.pow(10, obj.vp), out = new Array(obj.r.length);
+    let t = obj.t0, pc = obj.c0;
+    for (let i = 0; i < obj.r.length; i++) {
+      const r = obj.r[i]; if (i) t += r[0];
+      const O = pc + r[1], C = O + r[4], H = Math.max(O, C) + r[2], L = Math.min(O, C) - r[3]; pc = C;
+      out[i] = [t, O / S, H / S, L / S, C / S, r[5] / V];
+    }
+    return out;
+  }
+  return { unpack, dollarsPerPoint, roundStep, sizeFromRisk, resolveStops, mulberry32, tickPath, aggregate, bucket, formingCandle, Account, zonedToUnix, localWeekday, tzOffsetMs };
 });

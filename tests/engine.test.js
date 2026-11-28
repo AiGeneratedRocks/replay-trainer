@@ -131,3 +131,14 @@ test('pending orders survive JSON round trip', () => {
   const a = new E.Account(); a.setContext(inst({ mult: 1 }), 's'); a.placePending('limit', 'long', 1, 90, 100, 1);
   const b = new E.Account(JSON.parse(JSON.stringify(a.toJSON()))); assert.equal(b.pending.length, 1); assert.equal(b.nextOrderId, 2);
 });
+
+test('commissions (per unit and % of notional) and spread multiplier', () => {
+  const a = new E.Account({ startBalance: 1000 }); a.setContext({ sym: 'X', mult: 1, spread: 2 }, 's');
+  a.spreadMult = 0; a.commission = { type: 'unit', value: 1.5 };
+  a.order('long', 2, 100, 1); const ev = a.order('short', 2, 110, 2);
+  const t = ev[0].trade; assert.equal(t.gross, 20); assert.equal(t.comm, 6); assert.equal(t.pnl, 14); assert.equal(a.balance, 1014);
+  a.spreadMult = 2; assert.equal(a.ask(100), 102);
+  const b = new E.Account({ startBalance: 1000 }); b.setContext({ sym: 'Y', mult: 1, spread: 0 }, 's'); b.commission = { type: 'pct', value: 0.1 };
+  b.order('long', 1, 1000, 1); const t2 = b.order('short', 1, 1000, 2)[0].trade; near(t2.comm, 2); near(t2.pnl, -2);
+  assert.ok(Math.abs(b.rebalance() - 998) < 1e-9);
+});

@@ -20,6 +20,8 @@
     <button id="syncBtn" class="sync keep" data-state="local" title="Cloud sync"><span class="dot"></span><span class="lbl">Local only</span></button>
     <select id="tz" title="Chart time zone"></select>
     <button class="icon-btn" id="soundBtn" title="Sound"><i data-icon="volume-x"></i></button>
+    <button class="icon-btn" id="anaBtn" title="Analytics &amp; journal (A)"><i data-icon="chart-column"></i></button>
+    <button class="icon-btn" id="setBtn" title="Settings: costs, colours, layout (,)"><i data-icon="settings"></i></button>
     <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><i data-icon="keyboard"></i></button>
     <button class="icon-btn" id="sideBtn" title="Toggle order panel"><i data-icon="panel-right-close"></i></button>
     <button class="btn primary" id="newBtn"><i data-icon="shuffle" data-size="14"></i><span>New session</span></button>
@@ -30,7 +32,12 @@
       <button data-tool="cursor" class="on" title="Cursor"><i data-icon="mouse-pointer-2"></i></button>
       <button data-tool="hline" title="Horizontal line"><i data-icon="minus"></i></button>
       <button data-tool="trend" title="Trend line"><i data-icon="trending-up"></i></button>
+      <button data-tool="rect" title="Rectangle (R)"><i data-icon="square"></i></button>
+      <button data-tool="fib" title="Fib retracement (G)"><i data-icon="chart-no-axes-gantt"></i></button>
+      <button data-tool="pos" title="Long / short position (P): click entry, then stop"><i data-icon="arrow-up-down"></i></button>
       <button data-tool="eraser" title="Eraser (click a drawing)"><i data-icon="eraser"></i></button>
+      <span class="sep"></span>
+      <button id="indBtn" data-pop title="Indicators (I)"><i data-icon="activity"></i></button>
       <span class="sep"></span>
       <button id="clearDraw" title="Remove all drawings"><i data-icon="trash-2"></i></button>
     </nav>
@@ -38,6 +45,7 @@
     <div id="centercol">
       <div id="chartarea">
         <div id="chart"></div>
+        <div id="chart2wrap"><div id="c2Lbl"></div><div id="chart2"></div></div>
         <div id="legend"></div>
         <svg id="drawsvg"></svg>
         <div id="overlay"></div>
@@ -80,6 +88,8 @@
           <div><span>Session P&amp;L</span><b id="sSess">-</b></div>
         </div>
       </div>
+
+      <div class="card" id="chalCard" hidden></div>
 
       <div class="card ticket">
         <div class="ticket-head"><b>Order ticket</b><span id="unitLbl" class="muted"></span></div>
@@ -134,6 +144,20 @@
   </div>
   <div class="mlabel" id="instLabel">Instrument</div>
   <div class="chips big" id="instChips"></div>
+  <div class="mrow modes">
+    <div class="seg" id="modeSeg"><button data-v="random" class="on"><i data-icon="shuffle" data-size="14"></i> Random day</button><button data-v="date"><i data-icon="calendar" data-size="14"></i> Pick a date</button></div>
+    <div id="datePick" hidden>
+      <div class="inp"><input type="date" id="pickDay"></div>
+      <select id="pickTime"><option value="rule">Usual open</option><option value="london">London 08:00</option><option value="ny">New York 09:30</option><option value="tokyo">Tokyo 09:00</option><option value="custom">Custom time…</option></select>
+      <div class="inp" id="pickClockWrap"><input type="time" id="pickClock" value="09:30" hidden></div>
+      <span class="muted" id="pickInfo"></span>
+    </div>
+  </div>
+  <div class="chal" id="chalBox">
+    <label class="ck big"><input type="checkbox" id="chalOn"> <i data-icon="shield-check" data-size="15"></i> Prop firm challenge</label>
+    <div class="chalf"><label>Profit target %<input id="chalTarget" type="number" step="0.5" value="8"></label><label>Daily loss limit %<input id="chalDaily" type="number" step="0.5" value="5"></label><label>Max drawdown %<input id="chalDD" type="number" step="0.5" value="10"></label>
+    <span class="muted small">Uses the starting balance as the account size and resets your account. Each session counts as one trading day. Hit the target without breaking a limit to pass.</span></div>
+  </div>
   <div class="mrow">
     <div class="field"><label>Starting balance ($)</label><div class="inp"><input id="startBal" type="number" min="100" step="100" value="10000"></div><div class="hint" id="balHint"></div></div>
     <div class="played"><b id="playedCount">0</b><span>sessions played</span></div>
@@ -147,9 +171,26 @@
   <div class="mfoot"><button class="btn" id="sumCsv"><i data-icon="download" data-size="14"></i> Export CSV</button><div class="grow"></div><button class="btn" id="sumKeep">Keep playing</button><button class="btn primary" id="sumNew"><i data-icon="shuffle" data-size="14"></i> New session</button></div>
 </div></div>
 
+<div class="modal" id="anaModal" hidden><div class="mbox xwide">
+  <div class="mhead"><div><h2>Analytics</h2><p class="muted">Every trade across all sessions. Click a trade to tag it and see its screenshots.</p></div><button class="icon-btn" id="anaClose"><i data-icon="x"></i></button></div>
+  <div id="anaBody"></div>
+</div></div>
+<div class="modal" id="tradeModal" hidden><div class="mbox wide">
+  <div class="mhead"><div><h2 id="trTitle">Trade</h2><p class="muted" id="trSub"></p></div><button class="icon-btn" id="trClose"><i data-icon="x"></i></button></div>
+  <div id="trBody"></div>
+  <div class="mfoot"><span class="muted small">Tags sync with your other devices. Screenshots stay on the device that took them.</span><div class="grow"></div><button class="btn primary" id="trDone">Done</button></div>
+</div></div>
+<div class="modal" id="setModal" hidden><div class="mbox wide">
+  <div class="mhead"><div><h2>Settings</h2><p class="muted">Costs, chart colours and layout. Saved and synced with your other devices.</p></div><button class="icon-btn" id="setClose"><i data-icon="x"></i></button></div>
+  <div id="setBody"></div>
+  <div class="mfoot"><div class="grow"></div><button class="btn primary" id="setDone">Done</button></div>
+</div></div>
+
 <script src="lightweight-charts.js"></script>
 <script src="icons.js"></script>
 <script src="engine.js"></script>
+<script src="indicators.js"></script>
+<script src="analytics.js"></script>
 <script src="config.js"></script>
 <script src="sync.js"></script>
 <script src="app.js"></script>

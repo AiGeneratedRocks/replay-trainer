@@ -19,7 +19,37 @@ const saveSettings = () => LS.set('settings', settings);
 const saveAccount = () => LS.set('account', account.toJSON());
 
 // ---------------- helpers ----------------
-const api = async u => { const r = await fetch(u); if (!r.ok) throw new Error(await r.text()); return r.json(); };
+// Static data layer: docs/data/index.json + docs/data/<SYM>/<YYYY-MM-DD>.json.gz (UTC days, rows [t,o,h,l,c,v])
+const dayCache = new Map();
+async function gunzipJSON(buf) {
+  const u8 = new Uint8Array(buf);
+  if (u8[0] === 0x1f && u8[1] === 0x8b) return JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  return JSON.parse(new TextDecoder().decode(buf));   // server already un-gzipped it
+}
+async function loadDay(i, day) {
+  if (!i.days.includes(day)) return [];
+  const key = i.sym + '|' + day;
+  if (!dayCache.has(key)) {
+    dayCache.set(key, (async () => {
+      let lastErr;
+      for (let k = 0; k < 3; k++) { try { const r = await fetch(`data/${i.file}/${day}.json.gz`); if (!r.ok) throw new Error('HTTP ' + r.status); return await gunzipJSON(await r.arrayBuffer()); } catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 400 * (k + 1))); } }
+      dayCache.delete(key); throw lastErr;
+    })());
+    if (dayCache.size > 40) dayCache.delete(dayCache.keys().next().value);
+  }
+  return dayCache.get(key);
+}
+const dayStr = t => new Date(t * 1000).toISOString().slice(0, 10);
+async function rowsFrom(sym, t0, t1) {
+  const i = insts.find(x => x.sym === sym), out = [];
+  for (let d = Math.floor(t0 / 86400) * 86400; d <= t1; d += 86400) for (const r of await loadDay(i, dayStr(d))) if (r[0] >= t0 && r[0] < t1) out.push(r);
+  return out;
+}
+async function rowsBefore(sym, before, limit) {
+  const i = insts.find(x => x.sym === sym); let out = [];
+  for (let d = Math.floor(before / 86400) * 86400, n = 0; n < 14 && out.length < limit; d -= 86400, n++) out = (await loadDay(i, dayStr(d))).filter(r => r[0] < before).concat(out);
+  return out.slice(-limit);
+}
 const toBars = rows => rows.map(r => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }));
 const fmtTime = (t, o) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: settings.tz, hourCycle: 'h23' }, o)).format(new Date(t * 1000));
 const hhmm = t => fmtTime(t, { hour: '2-digit', minute: '2-digit' });
@@ -84,6 +114,12 @@ function initChart() {
   chart.subscribeClick(onChartClick);
   chart.subscribeCrosshairMove(p => { mouse = p.point || null; });
   $('chart').addEventListener('contextmenu', onContext);
+  let lp = null;   // long-press (touch) opens the same menu as right-click
+  $('chart').addEventListener('touchstart', e => { if (e.touches.length !== 1) return clearTimeout(lp); const t = e.touches[0], x0 = t.clientX, y0 = t.clientY;
+    lp = setTimeout(() => { onContext({ clientX: x0, clientY: y0, preventDefault() {} }); if (navigator.vibrate) navigator.vibrate(12); }, 550);
+    $('chart')._lp = { x0, y0 }; }, { passive: true });
+  $('chart').addEventListener('touchmove', e => { const t = e.touches[0], p = $('chart')._lp; if (p && Math.hypot(t.clientX - p.x0, t.clientY - p.y0) > 9) clearTimeout(lp); }, { passive: true });
+  ['touchend', 'touchcancel'].forEach(n => $('chart').addEventListener(n, () => clearTimeout(lp), { passive: true }));
   requestAnimationFrame(frame);
 }
 function setChartData() {
@@ -166,7 +202,7 @@ function layoutOverlay() {
       el.innerHTML = `<div class="ln"></div><div class="tg"><span class="txt"></span>${d.close ? '<span class="x" data-icon="x" data-size="12"></span>' : ''}</div>`;
       if (d.close) Icons.hydrate(el);
       const tg = el.querySelector('.tg');
-      if (d.drag) { tg.classList.add('drag'); tg.addEventListener('mousedown', e => { if (e.target.closest('.x')) return; startDrag(d.id, e); }); }
+      if (d.drag) { tg.classList.add('drag'); tg.addEventListener('pointerdown', e => { if (e.target.closest('.x')) return; startDrag(d.id, e); }); }
       const x = el.querySelector('.x'); if (x) x.addEventListener('click', e => { e.stopPropagation(); closeOverlay(d.id); });
       ov.appendChild(el);
     }
@@ -191,8 +227,9 @@ function startDrag(id, e) {
   const d = descriptors().find(x => x.id === id); if (!d) return;
   drag = { id, price: d.price };
   const move = ev => { const p = yToPrice(ev.clientY - rect.top); if (p != null) drag.price = rnd(p); };
+  const cancel = () => { drag = null; window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); };
   const up = () => {
-    window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+    window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel);
     const g = drag; drag = null; if (!g) return;
     try {
       const mid = lastPrice();
@@ -203,7 +240,7 @@ function startDrag(id, e) {
       saveAccount(); renderDock();
     } catch (err) { toast('error', 'Cannot move that line', err.message); }
   };
-  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
 }
 
 // drawings (trend lines in SVG)
@@ -258,7 +295,7 @@ function onContext(e) {
     const it = items[+b.dataset.i]; placePendingFromTicket(it[2], it[1], pr);
   };
 }
-document.addEventListener('mousedown', e => { if (!e.target.closest('#ctxmenu')) $('ctxmenu').hidden = true; if (!e.target.closest('#pop') && !e.target.closest('#instBtn') && !e.target.closest('#helpBtn')) closePop(); });
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#ctxmenu')) $('ctxmenu').hidden = true; if (!e.target.closest('#pop') && !e.target.closest('#instBtn') && !e.target.closest('#helpBtn')) closePop(); });
 
 // ---------------- session ----------------
 const getPlayed = () => LS.get('played', []);
@@ -281,8 +318,8 @@ async function pickSession(market, sym, depth) {
     const wd = E.localWeekday(r.start, r.tz); if (wd === 0 || wd === 6) continue;
     if (!i.days.includes(dayOf(r.start)) || !i.days.includes(dayOf(r.start + r.len))) continue;
     const key = i.sym + '|' + (i.open.type === 'random' ? r.start : day); if (played.includes(key)) continue;
-    const hist = toBars(await api(`/api/bars?sym=${encodeURIComponent(i.sym)}&before=${r.start}&limit=${HIST}`));
-    const bars = toBars(await api(`/api/bars?sym=${encodeURIComponent(i.sym)}&from=${r.start}&to=${r.start + CHUNK}`));
+    const hist = toBars(await rowsBefore(i.sym, r.start, HIST));
+    const bars = toBars(await rowsFrom(i.sym, r.start, r.start + CHUNK));
     if (hist.length < 300 || bars.length < CHUNK / 60 * 0.8) continue;
     return { inst: i, rule: r, key, hist, bars };
   }
@@ -312,7 +349,7 @@ async function startSession(market, sym, balance) {
 async function maybeLoadMore() {
   if (!S || S.loading) return; if (S.bars.length - S.idx > PREFETCH / 60) return;
   S.loading = true;
-  try { const more = toBars(await api(`/api/bars?sym=${encodeURIComponent(S.sym)}&from=${S.loadedTo}&to=${S.loadedTo + CHUNK}`)); S.loadedTo += CHUNK; if (more.length) S.bars = S.bars.concat(more); else S.exhausted = true; } catch (e) {}
+  try { const more = toBars(await rowsFrom(S.sym, S.loadedTo, S.loadedTo + CHUNK)); S.loadedTo += CHUNK; if (more.length) S.bars = S.bars.concat(more); else S.exhausted = true; } catch (e) {}
   S.loading = false;
 }
 function saveSession() {
@@ -324,9 +361,9 @@ async function restoreSession() {
   const s = LS.get('session', null); if (!s) return false;
   inst = insts.find(i => i.sym === s.sym); if (!inst) return false;
   try {
-    const hist = toBars(await api(`/api/bars?sym=${encodeURIComponent(s.sym)}&before=${s.start}&limit=${HIST}`));
+    const hist = toBars(await rowsBefore(s.sym, s.start, HIST));
     const to = s.start + Math.max(CHUNK, Math.ceil((s.idx * 60 + 1800) / CHUNK) * CHUNK);
-    const bars = toBars(await api(`/api/bars?sym=${encodeURIComponent(s.sym)}&from=${s.start}&to=${to}`));
+    const bars = toBars(await rowsFrom(s.sym, s.start, to));
     S = Object.assign({ hist, bars, loadedTo: to, forming: null, path: null, tick: 0, acc: 0, playing: false, last: hist.length ? hist[hist.length - 1].c : null }, s);
     account.setContext(inst, S.id);
     const d = LS.get('draw', null); draw = d && d.sym === S.id ? { h: d.h || [], tl: d.tl || [] } : { h: [], tl: [] };
@@ -470,6 +507,7 @@ function syncTicketUI() {
   const ph = { price: 'price', pts: inst ? inst.pipLabel : 'pts', usd: '$' }[o.stopMode]; $('sl').placeholder = ph; $('tp').placeholder = ph;
   const lab = o.type === 'market' ? ['SELL', 'BUY'] : o.type === 'limit' ? ['SELL LIMIT', 'BUY LIMIT'] : ['SELL STOP', 'BUY STOP'];
   document.querySelector('#sell .lbl').textContent = lab[0]; document.querySelector('#buy .lbl').textContent = lab[1];
+  document.querySelector('#mSell .lbl').textContent = lab[0]; document.querySelector('#mBuy .lbl').textContent = lab[1];
   document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === Number($('size').value)));
   saveSettings(); updateTicketInfo();
 }
@@ -498,7 +536,7 @@ function refresh() {
   $('instSym').textContent = inst ? (inst.short || inst.sym) : 'Select market'; $('instSub').textContent = inst ? MARKETS[inst.market] : '';
   if (have && p != null) {
     const mid = p, bid = account.bid(mid), ask = account.ask(mid);
-    $('bidPx').textContent = px(settings.ord.type === 'market' ? bid : bid); $('askPx').textContent = px(ask);
+    $('bidPx').textContent = px(bid); $('askPx').textContent = px(ask); $('mBid').textContent = px(bid); $('mAsk').textContent = px(ask);
     const spr = inst.spread && account.spreadOn ? (inst.spread / inst.pip) : 0; $('sprd').textContent = spr ? (spr < 10 ? spr.toFixed(1) : Math.round(spr)) + (inst.pipLabel === 'pips' ? 'p' : '') : '0';
   }
   document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === settings.tf));
@@ -511,6 +549,8 @@ function refresh() {
   document.body.classList.toggle('side-off', !settings.side); document.body.classList.toggle('dock-off', !settings.dock);
   $('soundBtn').innerHTML = icon(settings.sound ? 'volume-2' : 'volume-x'); $('soundBtn').classList.toggle('on', settings.sound);
   $('sideBtn').innerHTML = icon(settings.side ? 'panel-right-close' : 'panel-right-open');
+  const pp = account.pos; $('mFlat').hidden = !pp; $('mFlat').textContent = pp ? `Close ${money(u, true)}` : '';
+  $('mSheetLbl').textContent = (settings.ord.sizeMode === 'risk' ? settings.ord.riskVal + (settings.ord.riskMode === 'pct' ? '%' : '$') + ' risk' : 'Size ' + (num('size') ?? '')) ;
   updateLegend(); updateLive(); updateTicketInfo();
 }
 function updateLegend() {
@@ -636,12 +676,22 @@ function openHelp() {
   const r = $('helpBtn').getBoundingClientRect(); pop.style.left = Math.min(r.left - 250, innerWidth - 360) + 'px'; pop.style.top = r.bottom + 6 + 'px'; pop.hidden = false;
 }
 
+// ---------------- mobile ----------------
+const mq = window.matchMedia('(max-width: 760px), (max-height: 500px)');
+function applyMobile() {
+  const m = mq.matches; document.body.classList.toggle('mobile', m); document.body.classList.toggle('land', m && innerWidth > innerHeight);
+  if (!m) document.body.classList.remove('sheet-open');
+}
+function toggleSheet(on) { document.body.classList.toggle('sheet-open', on === undefined ? !document.body.classList.contains('sheet-open') : on); }
+
 // ---------------- init ----------------
 async function init() {
   Icons.hydrate();
+  applyMobile(); mq.addEventListener('change', applyMobile); window.addEventListener('resize', applyMobile);
+  if (mq.matches && !LS.get('settingsTouched', false)) settings.dock = false;
   initChart();
   $('tz').innerHTML = TZS.map(z => `<option value="${z}">${z.split('/').pop().replace('_', ' ')}</option>`).join(''); $('tz').value = settings.tz;
-  insts = await api('/api/instruments');
+  insts = await (await fetch('data/index.json')).json();
   $('tz').onchange = e => { settings.tz = e.target.value; LS.set('tzPinned', true); saveSettings(); if (S) setChartData(); refresh(); renderDock(); };
   $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.tf = +b.dataset.tf; saveSettings(); if (S) setChartData(); refresh(); };
   $('play').onclick = () => { if (S) setPlaying(!S.playing); };
@@ -654,7 +704,7 @@ async function init() {
   $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp;
   $('soundBtn').onclick = () => { settings.sound = !settings.sound; saveSettings(); refresh(); if (settings.sound) beep(SND.fill); };
   $('sideBtn').onclick = () => { settings.side = !settings.side; saveSettings(); refresh(); };
-  $('dockToggle').onclick = () => { settings.dock = !settings.dock; saveSettings(); refresh(); };
+  $('dockToggle').onclick = () => { settings.dock = !settings.dock; LS.set('settingsTouched', true); saveSettings(); refresh(); };
   $('dockTabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (!settings.dock) { settings.dock = true; refresh(); } setTab(b.dataset.tab); } };
   $('newBtn').onclick = openStartModal;
   $('csvBtn').onclick = $('sumCsv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([E.Account.toCSV(account.trades)], { type: 'text/csv' })); a.download = 'replay-trades.csv'; a.click(); };
@@ -674,6 +724,8 @@ async function init() {
   ['size', 'riskVal', 'sl', 'tp', 'limitPrice'].forEach(id => $(id).addEventListener('input', () => { syncTicketUI(); }));
   $('lpNow').onclick = () => { if (S) $('limitPrice').value = lastPrice().toFixed(dec()); updateTicketInfo(); };
   $('buy').onclick = () => ticketOrder('long'); $('sell').onclick = () => ticketOrder('short');
+  $('mBuy').onclick = () => ticketOrder('long'); $('mSell').onclick = () => ticketOrder('short'); $('mSheet').onclick = () => toggleSheet(); $('sheetClose').onclick = () => toggleSheet(false);
+  $('mFlat').onclick = () => flatten('flatten');
   $('flat').onclick = () => flatten('flatten'); $('setstops').onclick = updateStops;
   document.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', saveSession);
@@ -696,5 +748,6 @@ function onKey(e) {
   else if (k === '?') openHelp();
   else if ('1234'.includes(k) && k) { settings.tf = [60, 300, 900, 3600][+k - 1]; saveSettings(); if (S) setChartData(); refresh(); }
 }
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 init().catch(e => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f66;padding:20px">${esc(e.stack || e)}</pre>`); });
 })();

@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Replay Trainer</title>
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d121c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Replay">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css"></head>
 <body>
 <div id="app">
@@ -12,13 +15,13 @@
     <div class="clockbox"><div id="clock">--:--:--</div><div id="clockDate">no session</div></div>
     <div class="grow"></div>
     <div class="stat-chip"><span>Balance</span><b id="tbBalance">-</b></div>
-    <div class="stat-chip"><span>Equity</span><b id="tbEquity">-</b></div>
+    <div class="stat-chip keep"><span>Equity</span><b id="tbEquity">-</b></div>
     <div class="stat-chip"><span>Open P&amp;L</span><b id="tbPnl">-</b></div>
     <select id="tz" title="Chart time zone"></select>
     <button class="icon-btn" id="soundBtn" title="Sound"><i data-icon="volume-x"></i></button>
     <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><i data-icon="keyboard"></i></button>
     <button class="icon-btn" id="sideBtn" title="Toggle order panel"><i data-icon="panel-right-close"></i></button>
-    <button class="btn primary" id="newBtn"><i data-icon="shuffle" data-size="14"></i> New session</button>
+    <button class="btn primary" id="newBtn"><i data-icon="shuffle" data-size="14"></i><span>New session</span></button>
   </header>
 
   <div id="workspace">
@@ -67,6 +70,7 @@
     </div>
 
     <aside id="side">
+      <div class="sheet-handle"><span></span><b>Order ticket</b><button class="icon-btn" id="sheetClose"><i data-icon="chevron-down"></i></button></div>
       <div class="card" id="acct">
         <div class="acct-main"><span>Equity</span><b id="sEquity">-</b></div>
         <div class="acct-grid">
@@ -110,6 +114,11 @@
     </aside>
   </div>
 
+  <div id="mbar">
+    <button id="mSell" class="mb sell"><span class="lbl">SELL</span><span class="px" id="mBid">-</span></button>
+    <div class="mmid"><button id="mSheet" class="chipbtn"><i data-icon="chevron-up" data-size="14"></i><span id="mSheetLbl">Ticket</span></button><button id="mFlat" class="chipbtn" hidden></button></div>
+    <button id="mBuy" class="mb buy"><span class="lbl">BUY</span><span class="px" id="mAsk">-</span></button>
+  </div>
   <div id="toasts"></div>
   <div id="pop" hidden></div>
 </div>

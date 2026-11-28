@@ -9,9 +9,9 @@ so you sit through it like a live day. Paper trading, no peeking ahead, no paid 
 ./start.sh            # starts http://localhost:8777 and opens the browser
 PORT=9000 ./start.sh  # other port
 ```
-Cached data is included in `data/` (about 15 MB). To refresh or go deeper:
+Everything is a static site in `docs/` (app + cached market data in `docs/data/`, about 15 MB). There is no backend: `server.py` only serves `docs/`, and the same files run on GitHub Pages. To refresh or go deeper:
 ```
-python3 fetch.py                        # last 60 days, all instruments (resumable)
+python3 fetch.py                        # last 60 days, all instruments (resumable); rebuilds docs/data/index.json
 python3 fetch.py --days 150 --only EURUSD,BTCUSDT
 ```
 
@@ -45,3 +45,8 @@ NODE_PATH=<playwright node_modules> node tests/e2e.js    # headless browser flow
 ```
 
 Icons: Lucide (ISC). Font: Inter (SIL OFL), both vendored in static/.
+
+## Online / phone
+The site is plain static files, so it is hosted for free on GitHub Pages (see the repo's Pages URL). Open it on the phone, then browser menu > *Add to Home Screen* (installable PWA, works offline for days you've already loaded). On a phone the order ticket is a bottom sheet (landscape: right drawer), there is a quick SELL / BUY bar, long-press the chart for limit/stop orders, and SL/TP/order tags can be dragged by touch. Account, trades and settings live in each device's localStorage (the phone and the Mac do not share them; use Export CSV).
+After `python3 fetch.py` pull more days, commit `docs/` and push; Pages redeploys.
+Phone test: `NODE_PATH=<playwright> URL=https://.../ node tests/mobile.js`.

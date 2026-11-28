@@ -10,7 +10,8 @@ Resumable: existing day files are skipped.   Usage:
 """
 import argparse, concurrent.futures as cf, datetime as dt, gzip, io, json, lzma, os, struct, sys, time, urllib.request, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "data")
+DATA = os.path.join(HERE, "docs", "data")
+safe = lambda sym: "".join(c if c.isalnum() else "_" for c in sym)
 UA = {"User-Agent": "Mozilla/5.0"}
 
 def http(url, tries=6, timeout=25):
@@ -28,10 +29,10 @@ def http(url, tries=6, timeout=25):
     raise RuntimeError(f"{url}: {err}")
 
 def path_for(sym, day):
-    return os.path.join(DATA, sym, f"{day}.json.gz")
+    return os.path.join(DATA, safe(sym), f"{day}.json.gz")
 
 def save(sym, day, rows):
-    os.makedirs(os.path.join(DATA, sym), exist_ok=True)
+    os.makedirs(os.path.join(DATA, safe(sym)), exist_ok=True)
     with gzip.open(path_for(sym, day), "wt") as f:
         json.dump(rows, f, separators=(",", ":"))
 
@@ -102,6 +103,16 @@ def days_back(n):
     today = dt.datetime.now(dt.timezone.utc).date()
     return [(today - dt.timedelta(days=i)).isoformat() for i in range(1, n + 1)][::-1]
 
+def build_index():
+    """docs/data/index.json: instruments + the list of cached UTC days (what the static site reads)."""
+    insts = json.load(open(os.path.join(HERE, "instruments.json")))
+    for i in insts:
+        d = os.path.join(DATA, safe(i["sym"]))
+        i["file"] = safe(i["sym"])
+        i["days"] = sorted(f[:-8] for f in os.listdir(d) if f.endswith(".json.gz") and os.path.getsize(os.path.join(d, f)) > 100) if os.path.isdir(d) else []
+    with open(os.path.join(DATA, "index.json"), "w") as f: json.dump(insts, f, separators=(",", ":"))
+    return insts
+
 def main():
     import urllib.parse
     globals()["urllib"].parse = urllib.parse
@@ -150,3 +161,4 @@ def main():
             save(inst["sym"], day, [m[t] for t in sorted(m)])
         print(f"ok   {inst['sym']} yahoo {len(by_day)} days", flush=True)
 main()
+print(f"index.json: {sum(len(i['days']) for i in build_index())} instrument-days", flush=True)

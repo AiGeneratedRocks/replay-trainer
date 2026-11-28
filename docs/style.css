@@ -203,3 +203,72 @@ td input{width:96px;padding:3px 6px;font-size:12px;text-align:right}
 .toast.out{opacity:0;transform:translateX(20px);transition:.3s}
 @keyframes tin{from{opacity:0;transform:translateX(24px)}}
 ::-webkit-scrollbar{width:9px;height:9px}::-webkit-scrollbar-thumb{background:#242e44;border-radius:6px}::-webkit-scrollbar-track{background:transparent}
+
+/* ---------------- touch / mobile ---------------- */
+.sheet-handle{display:none}
+#mbar{display:none}
+.ov .tg{touch-action:none}
+body{touch-action:manipulation;overscroll-behavior:none}
+body.mobile{--top-h:auto}
+body.mobile input,body.mobile select,body.mobile textarea{font-size:16px}
+body.mobile button{min-height:34px}
+body.mobile #app{height:100dvh}
+body.mobile #topbar{flex-wrap:wrap;height:auto;padding:max(6px,env(safe-area-inset-top)) 8px 6px;gap:6px}
+body.mobile .brand,body.mobile #tz,body.mobile #soundBtn,body.mobile #helpBtn,body.mobile #sideBtn,body.mobile #topbar .grow,body.mobile .stat-chip:not(.keep){display:none}
+body.mobile .stat-chip.keep{display:flex}
+body.mobile #newBtn{padding:0 10px;min-width:38px}body.mobile #newBtn span{display:none}
+body.mobile .inst-btn{min-width:0;flex:1;padding:5px 9px}
+body.mobile #tfs{order:5;flex:1 1 100%;display:flex}body.mobile #tfs button{flex:1;padding:7px 0}
+body.mobile .clockbox{order:3;flex:1 1 100%;display:flex;justify-content:center;align-items:baseline;gap:10px;text-align:center}
+body.mobile #clock{font-size:18px}body.mobile #clockDate{font-size:11px;overflow:hidden;text-overflow:ellipsis;max-width:70%}
+body.mobile #tools{display:none}
+body.mobile #side{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));z-index:45;width:auto;max-height:68vh;border:1px solid var(--bd2);border-bottom:0;border-radius:16px 16px 0 0;transform:translateY(110%);transition:transform .25s ease;padding:0 12px 14px;box-shadow:0 -20px 50px #000c;display:flex}
+body.mobile.sheet-open #side{transform:translateY(0)}
+body.mobile .sheet-handle{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg1);padding:8px 0 4px;z-index:2}
+body.mobile .sheet-handle span{position:absolute;left:50%;top:5px;width:38px;height:4px;border-radius:4px;background:var(--bd2);transform:translateX(-50%)}
+body.mobile .ticket-head{display:none}
+body.mobile #mbar{display:flex;align-items:stretch;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg1);border-top:1px solid var(--bd);z-index:46;flex:none}
+.mb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;border-radius:11px;color:#fff;font-weight:800;min-height:44px}
+.mb .lbl{font-size:11px;opacity:.9;letter-spacing:.5px}.mb .px{font-size:16px;font-variant-numeric:tabular-nums}
+.mb.sell{background:linear-gradient(180deg,#f6465d,#cf3248)}.mb.buy{background:linear-gradient(180deg,#2ebd85,#1f9a69)}
+.mmid{display:flex;flex-direction:column;gap:5px;justify-content:center;min-width:104px}.mmid .chipbtn{justify-content:center;min-height:0;padding:5px 8px;white-space:nowrap}
+body.mobile #dock{position:relative}
+body.mobile:not(.dock-off) #dock{height:38vh}
+body.mobile .tabs{min-width:0;overflow-x:auto;scrollbar-width:none}body.mobile .tabs button{padding:0 9px;font-size:12.5px;white-space:nowrap}body.mobile #finishBtn,body.mobile #csvBtn{font-size:0;gap:0;padding:7px 9px;flex:none}body.mobile #dockHead{overflow:hidden;gap:4px;padding:0 6px}
+body.mobile #playbar{width:calc(100% - 16px);bottom:8px;gap:6px;padding:6px 8px;justify-content:space-between;overflow-x:auto}
+body.mobile .progress{display:none}
+body.mobile .pills.small button{padding:6px 8px}
+body.mobile #legend{font-size:11px;top:4px;left:8px}body.mobile #legend b{font-size:12px}
+body.mobile #waiting p{font-size:13px;padding:0 20px}body.mobile #waiting kbd{display:none}
+body.mobile .ov .tg{height:28px;top:-14px;font-size:12px}
+body.mobile .ov .tg .x{width:22px;height:22px}
+body.mobile #toasts{right:8px;left:8px;top:auto;bottom:calc(76px + env(safe-area-inset-bottom));align-items:stretch}
+body.mobile .toast{max-width:none}
+body.mobile .modal{padding:0;align-items:flex-end}
+body.mobile .mbox{width:100%;max-height:92dvh;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+body.mobile .cards{grid-template-columns:1fr 1fr}
+body.mobile .mrow{flex-wrap:wrap;gap:12px}body.mobile .mrow .field{width:100%;flex:1 1 60%}
+body.mobile .mfoot{flex-wrap:wrap}body.mobile .mfoot .muted{display:none}body.mobile .mfoot .btn.big{flex:1}
+body.mobile .sum-grid{grid-template-columns:1fr 1fr}
+body.mobile .big-pnl{font-size:26px}
+body.mobile .stats-wrap{grid-template-columns:1fr}body.mobile .kpis{grid-template-columns:repeat(2,1fr)}
+body.mobile #pop.inst{width:calc(100vw - 16px);left:8px!important}
+body.mobile #pop.help{display:none!important}
+body.mobile td input{width:80px}
+body.mobile .mcard{padding:12px}
+
+/* landscape phone: right-hand drawer, single-row top bar */
+body.mobile.land{--top-h:42px}
+body.mobile.land #topbar{flex-wrap:nowrap;padding:3px 10px;gap:8px}
+body.mobile.land #tfs{order:0;flex:none}body.mobile.land #tfs button{padding:5px 11px}
+body.mobile.land .clockbox{order:0;flex:1;flex-direction:row;justify-content:center}body.mobile.land #clockDate{display:none}
+body.mobile.land .inst-btn{flex:none}
+body.mobile.land #tools{display:flex;width:38px}
+body.mobile.land #side{left:auto;width:340px;top:0;bottom:calc(54px + env(safe-area-inset-bottom));max-height:none;border-radius:0;border:0;border-left:1px solid var(--bd2);transform:translateX(105%);padding-top:0}
+body.mobile.land.sheet-open #side{transform:translateX(0)}
+body.mobile.land #topbar{z-index:47;position:relative}
+body.mobile.land:not(.dock-off) #dock{height:44vh}
+body.mobile.land #playbar{bottom:6px;width:auto;left:50%}
+body.mobile.land .mmid{flex-direction:row;min-width:210px;align-items:center}
+body.mobile.land #mbar{padding-top:5px;padding-bottom:calc(5px + env(safe-area-inset-bottom))}body.mobile.land .mb{min-height:38px;flex-direction:row;gap:10px}
+body.mobile.land #toasts{left:auto;width:320px;bottom:calc(64px + env(safe-area-inset-bottom))}

@@ -3,56 +3,142 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="style.css"></head>
 <body>
-<header id="top">
-  <b class="brand">Replay Trainer</b>
-  <select id="market"><option value="any">Surprise me (any market)</option><option value="crypto">Crypto</option><option value="forex">Forex</option><option value="futures">Futures / Index</option></select>
-  <select id="inst"></select>
-  <button id="start" class="primary">Start random session</button>
-  <span id="sessinfo" class="muted">no session</span>
-  <span class="grow"></span>
-  <label class="muted">Chart time <select id="tz"></select></label>
-</header>
-<main>
-  <section id="chartwrap">
-    <div id="toolbar">
-      <span class="grp" id="tfs"><button data-tf="60" class="on">1m</button><button data-tf="300">5m</button><button data-tf="900">15m</button></span>
-      <span class="grp"><button id="play">▶ Play</button></span>
-      <span class="grp" id="speeds"><button data-sp="1" class="on">1x</button><button data-sp="2">2x</button><button data-sp="5">5x</button></span>
-      <span class="grp" id="skips"><button data-skip="1">+1m</button><button data-skip="5">+5m</button><button data-skip="15">+15m</button></span>
-      <label class="chk"><input type="checkbox" id="strict"> Strict (1x, no skip)</label>
-      <span class="grp"><button id="hline">— H-line</button><button id="clearlines">Clear lines</button></span>
-      <span class="grow"></span>
-      <span id="clock" class="clock">--:--:--</span>
+<div id="app">
+  <header id="topbar">
+    <div class="brand"><span class="logo" data-icon="chart-candlestick" data-size="20"></span><b>Replay<span>Trainer</span></b></div>
+    <button id="instBtn" class="inst-btn"><span class="inst-sym" id="instSym">Select market</span><span class="inst-sub" id="instSub"></span><i data-icon="chevron-down" data-size="14"></i></button>
+    <div class="pills" id="tfs"><button data-tf="60">1m</button><button data-tf="300">5m</button><button data-tf="900">15m</button><button data-tf="3600">1h</button></div>
+    <div class="grow"></div>
+    <div class="clockbox"><div id="clock">--:--:--</div><div id="clockDate">no session</div></div>
+    <div class="grow"></div>
+    <div class="stat-chip"><span>Balance</span><b id="tbBalance">-</b></div>
+    <div class="stat-chip"><span>Equity</span><b id="tbEquity">-</b></div>
+    <div class="stat-chip"><span>Open P&amp;L</span><b id="tbPnl">-</b></div>
+    <select id="tz" title="Chart time zone"></select>
+    <button class="icon-btn" id="soundBtn" title="Sound"><i data-icon="volume-x"></i></button>
+    <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><i data-icon="keyboard"></i></button>
+    <button class="icon-btn" id="sideBtn" title="Toggle order panel"><i data-icon="panel-right-close"></i></button>
+    <button class="btn primary" id="newBtn"><i data-icon="shuffle" data-size="14"></i> New session</button>
+  </header>
+
+  <div id="workspace">
+    <nav id="tools">
+      <button data-tool="cursor" class="on" title="Cursor"><i data-icon="mouse-pointer-2"></i></button>
+      <button data-tool="hline" title="Horizontal line"><i data-icon="minus"></i></button>
+      <button data-tool="trend" title="Trend line"><i data-icon="trending-up"></i></button>
+      <button data-tool="eraser" title="Eraser (click a drawing)"><i data-icon="eraser"></i></button>
+      <span class="sep"></span>
+      <button id="clearDraw" title="Remove all drawings"><i data-icon="trash-2"></i></button>
+    </nav>
+
+    <div id="centercol">
+      <div id="chartarea">
+        <div id="chart"></div>
+        <div id="legend"></div>
+        <svg id="drawsvg"></svg>
+        <div id="overlay"></div>
+        <div id="playbar">
+          <button id="play" class="round" title="Play / pause (Space)"><i data-icon="play" data-size="18"></i></button>
+          <div class="pills small" id="speeds"><button data-sp="1">1x</button><button data-sp="2">2x</button><button data-sp="5">5x</button></div>
+          <button id="stepBtn" class="icon-btn" title="Next bar (→)"><i data-icon="step-forward"></i></button>
+          <div class="pills small" id="skips"><button data-skip="5">+5m</button><button data-skip="15">+15m</button></div>
+          <button id="strictBtn" class="chipbtn" title="Strict mode: locks 1x and disables skip"><i data-icon="lock-open" data-size="14"></i> Strict</button>
+          <div class="progress" title="Session progress"><div id="progBar"></div><span id="progText">0:00</span></div>
+        </div>
+        <div id="ctxmenu" hidden></div>
+        <div id="waiting"><div><i data-icon="chart-candlestick" data-size="34"></i><p>Press <b>Play</b> or <kbd>Space</kbd> to start the clock</p></div></div>
+      </div>
+
+      <section id="dock">
+        <div id="dockHead">
+          <div class="tabs" id="dockTabs">
+            <button data-tab="positions" class="on">Positions <em id="cntPos">0</em></button>
+            <button data-tab="orders">Orders <em id="cntOrd">0</em></button>
+            <button data-tab="history">History <em id="cntHist">0</em></button>
+            <button data-tab="stats">Stats / Journal</button>
+          </div>
+          <div class="grow"></div>
+          <button class="chipbtn" id="finishBtn"><i data-icon="trophy" data-size="14"></i> Finish session</button>
+          <button class="chipbtn" id="csvBtn"><i data-icon="download" data-size="14"></i> CSV</button>
+          <button class="icon-btn" id="dockToggle" title="Collapse"><i data-icon="chevron-down"></i></button>
+        </div>
+        <div id="dockBody"></div>
+      </section>
     </div>
-    <div id="chart"></div>
-  </section>
-  <aside id="side">
-    <div class="card">
-      <div class="row"><span>Price</span><b id="price">-</b></div>
-      <div class="row"><span>Balance</span><b id="balance">-</b></div>
-      <div class="row"><span>Equity</span><b id="equity">-</b></div>
-      <div class="row"><span>Open P&amp;L</span><b id="upnl">-</b></div>
-    </div>
-    <div class="card">
-      <h4>Order <span id="unit" class="muted"></span></h4>
-      <div class="row"><label>Size <input id="size" type="number" step="any" min="0" value="1"></label></div>
-      <div class="row"><label>Stop loss <input id="sl" type="number" step="any" placeholder="price"></label></div>
-      <div class="row"><label>Take profit <input id="tp" type="number" step="any" placeholder="price"></label></div>
-      <div class="row two"><button id="buy" class="buy">BUY</button><button id="sell" class="sell">SELL</button></div>
-      <div class="row two"><button id="setstops">Update SL/TP</button><button id="flat">Flatten</button></div>
-      <div id="msg" class="muted"></div>
-    </div>
-    <div class="card"><h4>Position</h4><div id="pos" class="muted">flat</div></div>
-    <div class="card">
-      <h4>Account</h4>
-      <div class="row two"><button id="csv">Export CSV</button><button id="summary">Summary</button></div>
-      <div class="row two"><button id="reset" class="danger">Reset account</button><button id="end">End session</button></div>
-    </div>
-  </aside>
-</main>
-<section id="log"><table><thead><tr><th>#</th><th>Symbol</th><th>Side</th><th>Size</th><th>Entry</th><th>Exit</th><th>Entry time</th><th>Exit time</th><th>P&amp;L</th><th>R</th><th>Reason</th></tr></thead><tbody id="trades"></tbody></table></section>
-<div id="modal" hidden><div class="box"><div id="modalbody"></div><div class="row two"><button id="modalclose">Keep playing</button><button id="modalnew" class="primary">New session</button></div></div></div>
+
+    <aside id="side">
+      <div class="card" id="acct">
+        <div class="acct-main"><span>Equity</span><b id="sEquity">-</b></div>
+        <div class="acct-grid">
+          <div><span>Balance</span><b id="sBalance">-</b></div>
+          <div><span>Open P&amp;L</span><b id="sPnl">-</b></div>
+          <div><span>Session P&amp;L</span><b id="sSess">-</b></div>
+        </div>
+      </div>
+
+      <div class="card ticket">
+        <div class="ticket-head"><b>Order ticket</b><span id="unitLbl" class="muted"></span></div>
+        <div class="seg" id="ordType"><button data-ot="market" class="on">Market</button><button data-ot="limit">Limit</button><button data-ot="stop">Stop</button></div>
+
+        <div class="bsrow">
+          <button id="sell" class="bs sell"><span class="lbl">SELL</span><span class="px" id="bidPx">-</span></button>
+          <div class="spr" id="sprd">-</div>
+          <button id="buy" class="bs buy"><span class="lbl">BUY</span><span class="px" id="askPx">-</span></button>
+        </div>
+
+        <div class="field" id="priceField" hidden><label>Order price</label><div class="inp"><input id="limitPrice" type="number" step="any"><button class="mini" id="lpNow" title="Use current price">now</button></div></div>
+
+        <div class="field">
+          <div class="field-top"><label>Size <em id="sizeUnit"></em></label><div class="seg tiny" id="sizeMode"><button data-sm="size" class="on">Size</button><button data-sm="risk">Risk</button></div></div>
+          <div id="sizeBox"><div class="inp"><input id="size" type="number" step="any" min="0" value="1"></div><div class="chips" id="presets"></div></div>
+          <div id="riskBox" hidden>
+            <div class="inp"><input id="riskVal" type="number" step="any" min="0" value="1"><div class="seg tiny" id="riskMode"><button data-rm="pct" class="on">%</button><button data-rm="usd">$</button></div></div>
+            <div class="hint" id="riskHint"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-top"><label>Stops</label><div class="seg tiny" id="stopMode"><button data-st="price" class="on">Price</button><button data-st="pts" id="ptsBtn">Pts</button><button data-st="usd">$</button></div></div>
+          <div class="two-inp">
+            <div class="inp sl"><span class="tag">SL</span><input id="sl" type="number" step="any" placeholder="-"></div>
+            <div class="inp tp"><span class="tag">TP</span><input id="tp" type="number" step="any" placeholder="-"></div>
+          </div>
+          <div class="rr" id="rr">Set SL / TP to see risk and R:R</div>
+        </div>
+        <div class="two-btn"><button id="flat" class="btn">Flatten (F)</button><button id="setstops" class="btn">Update SL/TP</button></div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="pop" hidden></div>
+</div>
+
+<div class="modal" id="startModal" hidden><div class="mbox wide">
+  <div class="mhead"><div><h2>New practice session</h2><p class="muted">A random past weekday, played at real speed. Don't peek at the market.</p></div><button class="icon-btn" id="startClose"><i data-icon="x"></i></button></div>
+  <div class="cards" id="marketCards">
+    <button class="mcard" data-m="any"><i data-icon="shuffle" data-size="26"></i><b>Random</b><span>Surprise me, any market</span></button>
+    <button class="mcard" data-m="crypto"><i data-icon="bitcoin" data-size="26"></i><b>Crypto</b><span id="cnt-crypto"></span></button>
+    <button class="mcard" data-m="forex"><i data-icon="dollar-sign" data-size="26"></i><b>Forex</b><span id="cnt-forex"></span></button>
+    <button class="mcard" data-m="futures"><i data-icon="landmark" data-size="26"></i><b>Futures / Index</b><span id="cnt-futures"></span></button>
+  </div>
+  <div class="mlabel" id="instLabel">Instrument</div>
+  <div class="chips big" id="instChips"></div>
+  <div class="mrow">
+    <div class="field"><label>Starting balance ($)</label><div class="inp"><input id="startBal" type="number" min="100" step="100" value="10000"></div><div class="hint" id="balHint"></div></div>
+    <div class="played"><b id="playedCount">0</b><span>sessions played</span></div>
+  </div>
+  <div class="mfoot"><span class="muted" id="startNote"></span><div class="grow"></div><button class="btn" id="resumeBtn" hidden>Resume current</button><button class="btn primary big" id="startGo"><i data-icon="play" data-size="16"></i> Start session</button></div>
+</div></div>
+
+<div class="modal" id="sumModal" hidden><div class="mbox wide">
+  <div class="mhead"><div><h2 id="sumTitle">Session summary</h2><p class="muted" id="sumSub"></p></div><button class="icon-btn" id="sumClose"><i data-icon="x"></i></button></div>
+  <div id="sumBody"></div>
+  <div class="mfoot"><button class="btn" id="sumCsv"><i data-icon="download" data-size="14"></i> Export CSV</button><div class="grow"></div><button class="btn" id="sumKeep">Keep playing</button><button class="btn primary" id="sumNew"><i data-icon="shuffle" data-size="14"></i> New session</button></div>
+</div></div>
+
 <script src="lightweight-charts.js"></script>
+<script src="icons.js"></script>
 <script src="engine.js"></script>
 <script src="app.js"></script>
 </body></html>

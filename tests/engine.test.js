@@ -70,3 +70,64 @@ test('time zone: 8:30 CT in CDT and CST', () => {
   assert.equal(new Date(E.zonedToUnix(2025, 12, 2, 8, 30, 'America/Chicago') * 1000).toISOString(), '2025-12-02T14:30:00.000Z');
   assert.equal(E.localWeekday(E.zonedToUnix(2025, 10, 14, 8, 30, 'America/Chicago'), 'America/Chicago'), 2);
 });
+
+test('limit and stop orders: validation, fills, gap fills', () => {
+  const a = new E.Account(); a.setContext(inst({ mult: 1 }), 's');
+  assert.throws(() => a.placePending('limit', 'long', 1, 101, 100));     // buy limit above market
+  assert.throws(() => a.placePending('stop', 'short', 1, 101, 100));     // sell stop above market
+  const o = a.placePending('limit', 'long', 2, 99, 100, 1, { sl: 98, tp: 103 });
+  assert.equal(a.pending.length, 1);
+  assert.deepEqual(a.onTick(99.5, 2, false), []);
+  const ev = a.onTick(98.9, 3, false);
+  assert.equal(ev[0].type, 'fill'); near(ev[0].price, 99); assert.equal(a.pending.length, 0);
+  assert.equal(a.pos.side, 'long'); near(a.pos.entry, 99); assert.equal(a.pos.sl, 98); near(a.pos.risk, 2);
+  // sell stop gapping through on first tick fills at tick price
+  const b = new E.Account(); b.setContext(inst({ mult: 1 }), 's');
+  b.placePending('stop', 'short', 1, 95, 100, 1);
+  const e2 = b.onTick(93, 2, true); near(e2[0].price, 93); near(b.pos.entry, 93);
+  // move + cancel
+  const c = new E.Account(); c.setContext(inst({ mult: 1 }), 's');
+  const p = c.placePending('limit', 'short', 1, 105, 100, 1); c.movePending(p.id, 106, 100); assert.equal(c.pending[0].price, 106);
+  assert.throws(() => c.movePending(p.id, 99, 100)); assert.ok(c.cancelPending(p.id)); assert.equal(c.pending.length, 0);
+});
+
+test('spread: buys at ask, long marks/exits at bid', () => {
+  const a = new E.Account(); a.setContext(inst({ mult: 100, spread: 1 }), 's');   // half = 0.5
+  near(a.ask(100), 100.5); near(a.bid(100), 99.5);
+  a.order('long', 1, a.ask(100), 1, { tp: 105 });
+  near(a.unrealized(100), (99.5 - 100.5) * 100);                                   // immediately -spread
+  assert.deepEqual(a.onTick(104.4, 2, false), []);                                 // bid 103.9 < tp
+  assert.equal(a.onTick(105.6, 3, false)[0].trade.reason, 'TP');                   // bid 105.1 >= tp
+  const s = new E.Account(); s.setContext(inst({ mult: 1, spread: 2 }), 's'); s.spreadOn = false;
+  near(s.ask(100), 100);
+});
+
+test('risk sizing, stop modes, R:R', () => {
+  const es = inst({ sym: 'ES=F', mult: 50, step: 1, pip: 1 });
+  assert.equal(E.sizeFromRisk(es, 500, 5, 5000), 2);                // 500 / (50*5) = 2 contracts
+  assert.equal(E.sizeFromRisk(es, 100, 5, 5000), 0);                // can't afford 1 contract at that risk
+  const eu = inst({ sym: 'EURUSD', mult: 100000, step: 0.01, pip: 0.0001 });
+  near(E.sizeFromRisk(eu, 100, 0.0010, 1.1), 1);                    // 10 pips, $100 => 1 lot
+  const jp = inst({ sym: 'USDJPY', mult: 100000, step: 0.01, pip: 0.01, quoteJPY: true });
+  near(E.sizeFromRisk(jp, 100, 0.2, 150), 0.75);                    // 0.2 yen *100000/150 = $133 per lot
+  let r = E.resolveStops(es, 'long', 5000, 2, 'pts', 5, 10);
+  near(r.sl, 4995); near(r.tp, 5010); near(r.riskUsd, 500); near(r.rewardUsd, 1000); near(r.rr, 2);
+  r = E.resolveStops(es, 'short', 5000, 2, 'usd', 500, 1000);
+  near(r.sl, 5005); near(r.tp, 4990);
+  r = E.resolveStops(eu, 'long', 1.1, 1, 'pts', 10, 20); near(r.sl, 1.099); near(r.tp, 1.102);
+  r = E.resolveStops(es, 'long', 5000, 1, 'price', 4990, null); near(r.riskUsd, 500); assert.equal(r.tp, null);
+});
+
+test('max drawdown + summary extras', () => {
+  const dd = E.Account.maxDrawdown([[0, 100], [1, 120], [2, 90], [3, 130], [4, 100]]);
+  near(dd.abs, 30); near(dd.pct, 0.25);
+  const a = new E.Account(); a.setContext(inst({ mult: 1 }), 's');
+  a.order('long', 1, 10, 1); a.flatten(13, 2); a.order('long', 1, 10, 3); a.flatten(9, 4);
+  const s = E.Account.summary(a.trades, [[0, 10000], [1, 10003], [2, 10002]]);
+  near(s.maxDD, 1); near(s.avgWin, 3); near(s.avgLoss, -1);
+});
+
+test('pending orders survive JSON round trip', () => {
+  const a = new E.Account(); a.setContext(inst({ mult: 1 }), 's'); a.placePending('limit', 'long', 1, 90, 100, 1);
+  const b = new E.Account(JSON.parse(JSON.stringify(a.toJSON()))); assert.equal(b.pending.length, 1); assert.equal(b.nextOrderId, 2);
+});

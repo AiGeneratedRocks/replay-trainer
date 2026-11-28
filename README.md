@@ -16,14 +16,15 @@ python3 fetch.py --days 150 --only EURUSD,BTCUSDT
 ```
 
 ## Using it
-1. Pick a market (or "Surprise me") and an instrument, press **Start random session**. It picks a random weekday you haven't played (played sessions are remembered in localStorage).
-   Starts: futures/index 8:30 AM CT, forex London or New York open 08:00, crypto a random hour. History bars before the start are shown for context.
-2. **Play** runs at 1x real time. 2x / 5x and **+1m/+5m/+15m skip** exist; tick **Strict** to lock to 1x and disable skip. Pause is always allowed.
-3. 1m / 5m / 15m are built only from bars already played. **H-line** then click the chart to draw a horizontal line.
-4. BUY / SELL at market, size, optional SL / TP prices, Update SL/TP, Flatten. Same-side orders add, opposite orders reduce or flip. SL/TP fire on the live tick path (gaps fill at the tick price).
-5. Balance, equity, open P&L, trade log (with R multiples), **Export CSV**, **Summary** (win rate, P&L, R, profit factor). Everything is saved in localStorage; reload restores your account and the session (paused).
+- **Start screen:** pick Random / Crypto / Forex / Futures and an instrument, set the starting balance, press **Start session**. It picks a random weekday you haven't played (remembered in localStorage). Starts: futures/index 8:30 AM CT, forex London or New York open, crypto a random hour. ~3000 history bars are shown before the start. The top-bar instrument picker (search + market tabs) starts a new session too.
+- **Playback bar (bottom of chart):** play/pause, 1x/2x/5x, next-bar, +5m/+15m, **Strict** (locks 1x, disables skip), session progress. Keys: `Space` play/pause, `B` buy, `S` sell, `F` flatten, `→` next bar, `1-4` timeframe (1m/5m/15m/1h), `?` help, `Esc` close.
+- **Order ticket:** live bid/ask on big Buy/Sell buttons (simulated spread), Market / Limit / Stop orders, size presets or **risk-based sizing** (risk % or $ from the SL distance), SL/TP as price, pips/points or $, with live risk / reward / R:R.
+- **On chart:** entry line with live P&L, **draggable SL / TP / pending-order tags**, entry/exit markers, right-click the chart for limit/stop orders, left toolbar for horizontal lines, trend lines and an eraser.
+- **Dock:** Positions (edit SL/TP, Close, Close half), Orders, History, Stats / Journal (notes saved per session).
+- **Summary:** equity curve, win rate, avg R, profit factor, max drawdown, best/worst, CSV export. Toasts for fills and SL/TP hits, optional sound.
+- Dates and times are shown normally. Chart time zone is selectable (default America/Chicago; follows the session market unless you pick one).
 
-P&L maths: `(exit-entry) x size x multiplier` (ES $50/pt, NQ $20, CL $1000, GC $100; forex 1 lot = 100k units, XAU 1 lot = 100 oz; JPY pairs converted to USD at exit; crypto size in coins; index CFDs $1/pt per unit). No commissions or spread.
+P&L maths: `(exit-entry) x size x multiplier` (ES $50/pt, NQ $20, CL $1000, GC $100; forex 1 lot = 100k units, XAU 1 lot = 100 oz; JPY pairs converted to USD at exit; crypto size in coins; index CFDs $1/pt per unit). Buys fill at the ask and longs exit at the bid using a small simulated spread per instrument (`spread` in `instruments.json`). No commissions.
 
 ## Data sources (all free, no keys)
 | Market | Source | Depth cached |
@@ -38,7 +39,9 @@ Intra-minute ticks are synthetic: a seeded path open -> low/high -> high/low -> 
 
 ## Tests
 ```
-node --test tests/engine.test.js                         # tick path, aggregation, P&L, SL/TP, R, JPY
+node --test tests/engine.test.js                         # tick path, aggregation, P&L, SL/TP, pending orders, spread, risk sizing, drawdown
 python3 tests/server_test.py                             # API vs every instrument (server running)
-NODE_PATH=<playwright node_modules> node tests/e2e.js    # headless browser (+ e2e2.js)
+NODE_PATH=<playwright node_modules> node tests/e2e.js    # headless browser flow + screenshots into screenshots/
 ```
+
+Icons: Lucide (ISC). Font: Inter (SIL OFL), both vendored in static/.

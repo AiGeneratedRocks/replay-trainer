@@ -77,11 +77,14 @@
       this.pos = s.pos || null;          // {side:'long'|'short', size, entry, sl, tp, entryTime, risk, sym, sessionId}
       this.trades = s.trades || [];      // closed fills
       this.nextId = s.nextId || 1;
+      this.pending = s.pending || [];    // {id, type:'limit'|'stop', side, size, price, sl, tp, sym, sessionId, created}
+      this.nextOrderId = s.nextOrderId || 1;
+      this.spreadOn = true;
       this.inst = null;                  // {sym, mult, quoteJPY}
       this.sessionId = null;
     }
     setContext(inst, sessionId) { this.inst = inst; this.sessionId = sessionId; }
-    toJSON() { return { startBalance: this.startBalance, balance: this.balance, pos: this.pos, trades: this.trades, nextId: this.nextId }; }
+    toJSON() { return { startBalance: this.startBalance, balance: this.balance, pos: this.pos, trades: this.trades, nextId: this.nextId, pending: this.pending, nextOrderId: this.nextOrderId }; }
 
     pnl(side, entry, exit, size) {
       const dir = side === 'long' ? 1 : -1;
@@ -89,7 +92,12 @@
       if (this.inst.quoteJPY) d = d / exit;
       return d;
     }
-    unrealized(price) { return this.pos ? this.pnl(this.pos.side, this.pos.entry, price, this.pos.size) : 0; }
+    half() { return this.spreadOn && this.inst && this.inst.spread ? this.inst.spread / 2 : 0; }
+    bid(price) { return price - this.half(); }
+    ask(price) { return price + this.half(); }
+    // price at which the open position would be closed right now (long sells at bid, short buys at ask)
+    exitPrice(price) { return this.pos && this.pos.side === 'short' ? this.ask(price) : this.bid(price); }
+    unrealized(price) { return this.pos ? this.pnl(this.pos.side, this.pos.entry, this.exitPrice(price), this.pos.size) : 0; }
     equity(price) { return this.balance + this.unrealized(price); }
 
     _riskOf(side, entry, sl, size) {
@@ -154,18 +162,63 @@
     }
     flatten(price, time, reason) { return this.pos ? [this._close(this.pos.size, price, time, reason || 'flatten')] : []; }
 
-    // called for every price tick; fills SL/TP. `first` = first tick of a bar (gaps fill at the tick price).
-    onTick(price, time, first) {
-      const p = this.pos; if (!p) return [];
-      const long = p.side === 'long';
-      if (p.sl != null && (long ? price <= p.sl : price >= p.sl))
-        return [this._close(p.size, first ? price : p.sl, time, 'SL')];
-      if (p.tp != null && (long ? price >= p.tp : price <= p.tp))
-        return [this._close(p.size, first ? price : p.tp, time, 'TP')];
-      return [];
+    // ---- pending (limit / stop) orders ----
+    _pendingOk(type, side, price, mid) {
+      const a = this.ask(mid), b = this.bid(mid);
+      if (type === 'limit') return side === 'long' ? price < a : price > b;
+      return side === 'long' ? price > a : price < b;
+    }
+    placePending(type, side, size, price, mid, time, opts) {
+      opts = opts || {};
+      if (!(size > 0)) throw new Error('size must be > 0');
+      if (!this._pendingOk(type, side, price, mid))
+        throw new Error(`${side === 'long' ? 'Buy' : 'Sell'} ${type} must be ${(type === 'limit') === (side === 'long') ? 'below' : 'above'} the market`);
+      if ((opts.sl != null || opts.tp != null) && !this._stopsOk(side, price, opts.sl, opts.tp)) throw new Error('stop/target on wrong side of order price');
+      const o = { id: this.nextOrderId++, type, side, size, price, sl: opts.sl ?? null, tp: opts.tp ?? null, sym: this.inst.sym, sessionId: this.sessionId, created: time };
+      this.pending.push(o); return o;
+    }
+    cancelPending(id) { const i = this.pending.findIndex(o => o.id === id); return i >= 0 ? this.pending.splice(i, 1)[0] : null; }
+    movePending(id, price, mid) {
+      const o = this.pending.find(x => x.id === id); if (!o) throw new Error('order not found');
+      if (!this._pendingOk(o.type, o.side, price, mid)) throw new Error('order price is on the wrong side of the market');
+      if (!this._stopsOk(o.side, price, o.sl, o.tp)) throw new Error('would put SL/TP on the wrong side');
+      o.price = price; return o;
     }
 
-    static summary(trades, startBalance) {
+    // called for every price tick (mid price); fills pending orders then SL/TP.
+    // `first` = first tick of a bar (gaps fill at the tick price).
+    onTick(price, time, first) {
+      const ev = [];
+      const a = this.ask(price), b = this.bid(price);
+      for (const o of this.pending.slice()) {
+        if (o.sym !== (this.inst && this.inst.sym)) continue;
+        const long = o.side === 'long';
+        const hit = o.type === 'limit' ? (long ? a <= o.price : b >= o.price) : (long ? a >= o.price : b <= o.price);
+        if (!hit) continue;
+        this.cancelPending(o.id);
+        const fill = first ? (long ? a : b) : o.price;
+        let opts = { sl: o.sl, tp: o.tp };
+        if (!this._stopsOk(o.side, fill, o.sl, o.tp)) opts = {};
+        ev.push({ type: 'fill', order: o, price: fill });
+        ev.push(...this.order(o.side, o.size, fill, time, opts));
+      }
+      const p = this.pos; if (!p) return ev;
+      const long = p.side === 'long', ex = long ? b : a;   // long exits at bid, short exits at ask
+      if (p.sl != null && (long ? ex <= p.sl : ex >= p.sl)) { ev.push(this._close(p.size, first ? ex : p.sl, time, 'SL')); return ev; }
+      if (p.tp != null && (long ? ex >= p.tp : ex <= p.tp)) { ev.push(this._close(p.size, first ? ex : p.tp, time, 'TP')); return ev; }
+      return ev;
+    }
+
+    // max drawdown of an equity series [[t, equity], ...] -> {abs, pct}
+    static maxDrawdown(series) {
+      let peak = -Infinity, abs = 0, pct = 0;
+      for (const p of series || []) {
+        const e = p[1]; if (e > peak) peak = e;
+        const dd = peak - e; if (dd > abs) { abs = dd; pct = peak > 0 ? dd / peak : 0; }
+      }
+      return { abs, pct };
+    }
+    static summary(trades, equitySeries) {
       const n = trades.length, wins = trades.filter(t => t.pnl > 0), losses = trades.filter(t => t.pnl < 0);
       const total = trades.reduce((a, t) => a + t.pnl, 0);
       const gw = wins.reduce((a, t) => a + t.pnl, 0), gl = -losses.reduce((a, t) => a + t.pnl, 0);
@@ -176,6 +229,8 @@
         avgR: rs.length ? rs.reduce((a, t) => a + t.r, 0) / rs.length : null,
         totalR: rs.length ? rs.reduce((a, t) => a + t.r, 0) : null,
         best: n ? Math.max(...trades.map(t => t.pnl)) : 0, worst: n ? Math.min(...trades.map(t => t.pnl)) : 0,
+        maxDD: Account.maxDrawdown(equitySeries).abs, maxDDPct: Account.maxDrawdown(equitySeries).pct,
+        avgWin: wins.length ? gw / wins.length : 0, avgLoss: losses.length ? -gl / losses.length : 0,
       };
     }
     static toCSV(trades) {
@@ -185,6 +240,32 @@
         t.pnl.toFixed(2), t.r == null ? '' : t.r.toFixed(2), t.reason]);
       return [head].concat(rows).map(r => r.join(',')).join('\n');
     }
+  }
+
+  // ----- sizing / stop helpers -----
+  const dp = v => Math.round(v * 1e8) / 1e8;
+  function dollarsPerPoint(inst, size, price) { let v = size * inst.mult; if (inst.quoteJPY) v /= price; return v; }  // $ for a 1.0 price move
+  function roundStep(v, step) { step = step || 0.01; const d = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)); return Number((Math.floor(v / step + 1e-9) * step).toFixed(d)); }
+  function sizeFromRisk(inst, riskUsd, dist, price) {
+    if (!(riskUsd > 0) || !(dist > 0)) return 0;
+    return roundStep(riskUsd / (dollarsPerPoint(inst, 1, price) * dist), inst.step);
+  }
+  // Turn SL/TP entries into prices. mode: 'price' | 'pts' (pips/points) | 'usd'. Returns distances + $ risk/reward + R:R.
+  function resolveStops(inst, side, entry, size, mode, slv, tpv) {
+    const dir = side === 'long' ? 1 : -1, per = dollarsPerPoint(inst, size, entry);
+    const toDist = v => v == null || !isFinite(v) || v <= 0 ? null
+      : mode === 'pts' ? v * (inst.pip || 1) : mode === 'usd' ? (per > 0 ? v / per : null) : null;
+    let slD = null, tpD = null, sl = null, tp = null;
+    if (mode === 'price') {
+      if (slv != null && isFinite(slv)) { sl = slv; slD = Math.abs(entry - slv); }
+      if (tpv != null && isFinite(tpv)) { tp = tpv; tpD = Math.abs(tpv - entry); }
+    } else {
+      slD = toDist(slv); tpD = toDist(tpv);
+      if (slD != null) sl = dp(entry - dir * slD);
+      if (tpD != null) tp = dp(entry + dir * tpD);
+    }
+    const riskUsd = slD != null ? slD * per : null, rewardUsd = tpD != null ? tpD * per : null;
+    return { sl, tp, slDist: slD, tpDist: tpD, riskUsd, rewardUsd, rr: slD && tpD ? tpD / slD : null };
   }
 
   // ----- time zone helpers (session start rules) -----
@@ -204,5 +285,5 @@
     return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(s);
   }
 
-  return { mulberry32, tickPath, aggregate, bucket, formingCandle, Account, zonedToUnix, localWeekday, tzOffsetMs };
+  return { dollarsPerPoint, roundStep, sizeFromRisk, resolveStops, mulberry32, tickPath, aggregate, bucket, formingCandle, Account, zonedToUnix, localWeekday, tzOffsetMs };
 });

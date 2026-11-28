@@ -385,3 +385,7 @@ body.mobile.dual #playbar{left:50%}
 #tNote{width:100%;min-height:70px;resize:vertical}
 body.mobile .kpis.wide{grid-template-columns:repeat(2,1fr)}body.mobile .agrid,body.mobile .shots{grid-template-columns:1fr}body.mobile .trinfo{grid-template-columns:repeat(3,1fr)}
 body.mobile .hfilters select{max-width:46%}
+
+#mToolBtn{display:none}body.mobile:not(.land) #mToolBtn{display:flex}body.mobile.tools-on #mToolBtn{color:var(--acc);background:#4c8dff22}
+body.mobile.tools-on:not(.land) #tools{display:flex;position:fixed;z-index:45;left:8px;right:8px;top:var(--mtools-top,120px);width:auto;flex-direction:row;flex-wrap:wrap;justify-content:center;padding:6px;gap:4px;border:1px solid var(--bd);border-radius:12px;box-shadow:0 10px 30px #0008}
+body.mobile.tools-on:not(.land) #tools .sep{width:1px;height:22px;margin:6px 2px}

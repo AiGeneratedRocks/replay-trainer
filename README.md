@@ -22,26 +22,36 @@ python3 fetch.py --days 150 --only EURUSD,BTCUSDT
 - **On chart:** entry line with live P&L, **draggable SL / TP / pending-order tags**, entry/exit markers, right-click the chart for limit/stop orders, left toolbar for horizontal lines, trend lines and an eraser.
 - **Dock:** Positions (edit SL/TP, Close, Close half), Orders, History, Stats / Journal (notes saved per session).
 - **Summary:** equity curve, win rate, avg R, profit factor, max drawdown, best/worst, CSV export. Toasts for fills and SL/TP hits, optional sound.
+- **Indicators** (chart toolbar, `I`): EMA/SMA x4 with editable lengths and colours, VWAP (daily reset), Bollinger, RSI and MACD in their own panes, volume, previous-day high/low/close and session high/low lines, Asia/London/NY shading.
+- **Drawings** (`H` line, `T` trend, `R` rectangle, `G` fib, `P` long/short position tool with draggable TP/SL and live R:R, `E` eraser) are saved per instrument.
+- **Practice modes:** random day, or **Pick a date** (any cached day, start at the usual open, London, New York, Tokyo or a time you type). **Prop-firm challenge:** profit target, daily loss limit and max drawdown in %; breaking a rule closes the position and fails the challenge; hitting the target passes it.
+- **Journal + analytics** (`J` last trade, `A` dashboard): tag every trade with setup, emotion and mistakes plus a note; chart screenshots are taken automatically at entry and exit (kept on that device). The dashboard has equity curve, win rate, expectancy, profit factor, avg hold, streaks, drawdown, commission and breakdowns by setup, instrument, emotion, mistake and hour, with filters. History has filters too.
+- **Layout and look** (Settings, `L`): one chart or two side by side (1m + a second timeframe), candle colours, grid.
 - Dates and times are shown normally. Chart time zone is selectable (default America/Chicago; follows the session market unless you pick one).
 
-P&L maths: `(exit-entry) x size x multiplier` (ES $50/pt, NQ $20, CL $1000, GC $100; forex 1 lot = 100k units, XAU 1 lot = 100 oz; JPY pairs converted to USD at exit; crypto size in coins; index CFDs $1/pt per unit). Buys fill at the ask and longs exit at the bid using a small simulated spread per instrument (`spread` in `instruments.json`). No commissions.
+P&L maths: `(exit-entry) x size x multiplier` (ES $50/pt, NQ $20, CL $1000, GC $100; forex 1 lot = 100k units, XAU 1 lot = 100 oz; JPY pairs converted to USD at exit; crypto size in coins; index CFDs $1/pt per unit). Buys fill at the ask and longs exit at the bid using a small simulated spread per instrument (`spread` in `instruments.json`). Commissions and spread are optional in Settings (`,`): crypto % per side, forex $ per lot per side, futures $ per contract per side, CFD $ per unit, spread 0.5x-4x.
 
 ## Data sources (all free, no keys)
-| Market | Source | Depth cached |
+| Market | Source | Depth in the repo |
 |---|---|---|
-| Crypto BTC/ETH/SOL | Binance public data (data.binance.vision daily 1m zips) | 75 days (can fetch years) |
-| Forex EURUSD GBPUSD USDJPY AUDUSD XAUUSD | Dukascopy datafeed (BID 1m candles) | 60 days (years available) |
-| Index/commodity CFDs US500 USTEC US30 WTI | Dukascopy datafeed | 60 days (years available) |
-| Futures ES NQ CL GC | Yahoo Finance chart API | ~21 days: Yahoo only serves ~30 days of 1m |
+| Crypto BTC ETH SOL XRP DOGE BNB | Binance public data (data.binance.vision daily 1m zips) | 2 years (730 days) |
+| Forex EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY, metals XAU XAG | Dukascopy datafeed (BID 1m candles) | 1 year (~313 trading days) |
+| Index/commodity CFDs US500 USTEC US30 GER40 UK100 JPN225, WTI Brent NatGas | Dukascopy datafeed | 1 year (~312 trading days; Brent ~258) |
+| Futures ES NQ CL GC | Yahoo Finance chart API | ~22 days; Yahoo only serves ~30 days of 1m, the daily Action keeps every new day so it grows |
+
+Files are `docs/data/<SYM>/<YYYY-MM-DD>.json.gz`, one gzip per UTC day in a compact delta format (v2, see `pack()` in fetch.py). The whole data folder is ~115 MB.
+**Daily update:** `.github/workflows/fetch-data.yml` runs every day at 06:30 UTC (and on demand from the Actions tab), fetches missing days, checks the files and commits them, which redeploys Pages.
+Deeper history: `python3 fetch.py --crypto-days 1095 --duka-days 730` then commit. Non-USD instruments (EURJPY, GBPJPY, GER40, UK100, JPN225) use a fixed conversion rate to USD, noted in instruments.json.
 
 Dukascopy's host is slow to complete TLS; fetch.py reuses connections and retries. Times are stored in UTC; the chart shows the time zone you pick (default America/Chicago).
 Intra-minute ticks are synthetic: a seeded path open -> low/high -> high/low -> close that touches the real high and low. The 1m bar itself is always exact.
 
 ## Tests
 ```
-node --test tests/engine.test.js                         # tick path, aggregation, P&L, SL/TP, pending orders, spread, risk sizing, drawdown
+node --test tests/*.test.js                              # engine, indicators, analytics, sync merge rules
 python3 tests/server_test.py                             # API vs every instrument (server running)
 NODE_PATH=<playwright node_modules> node tests/e2e.js    # headless browser flow + screenshots into screenshots/
+node tests/mobile.js | tests/v3.js | tests/v3_mobile.js   # phone flow, v3 features desktop + phone (URL=... for the live site)
 ```
 
 Icons: Lucide (ISC). Font: Inter (SIL OFL), both vendored in docs/.

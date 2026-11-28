@@ -9,7 +9,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.goto(URL); await pg.waitForFunction(() => window.__rt);
 
   // 1. start modal
-  await pg.waitForSelector('#startModal:not([hidden])'); await pg.waitForTimeout(600); await pg.screenshot({ path: `${SHOTS}/01-start-modal.png` });
+  await pg.waitForSelector('#startModal:not([hidden])'); await pg.waitForTimeout(600); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}01-start-modal.png` });
   await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="ES=F"]'); await pg.click('#startGo');
   await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
   const info = await pg.evaluate(() => ({ sym: __rt.S.sym, hist: __rt.S.hist.length, bars: __rt.S.bars.length, date: document.getElementById('clockDate').textContent }));
@@ -57,7 +57,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.evaluate(() => { const p = __rt.account.pos; return p; });
   await pg.mouse.move(700, 400); await pg.waitForTimeout(300);
   await pg.click('#tfs [data-tf="300"]'); await pg.waitForTimeout(4800);
-  await pg.screenshot({ path: `${SHOTS}/02-main-open-position.png` });
+  await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}02-main-open-position.png` });
   await pg.click('#tfs [data-tf="60"]');
 
   // 7. flatten with F and check P&L maths
@@ -97,7 +97,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
   // 13. summary modal + persistence
   await pg.click('#finishBtn'); await pg.waitForSelector('#sumModal:not([hidden])'); await pg.waitForTimeout(600);
-  ok((await pg.innerHTML('#sumBody')).includes('<svg'), 'summary has equity curve'); await pg.screenshot({ path: `${SHOTS}/03-summary-modal.png` });
+  ok((await pg.innerHTML('#sumBody')).includes('<svg'), 'summary has equity curve'); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}03-summary-modal.png` });
   await pg.click('#sumKeep');
   const before2 = await pg.evaluate(() => [__rt.account.trades.length, __rt.account.balance, __rt.S.idx]);
   await pg.reload(); await pg.waitForFunction(() => window.__rt && window.__rt.S);
@@ -114,7 +114,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.click('#newBtn'); ok(Number(await pg.textContent('#playedCount')) >= 3, 'played-session counter'); await pg.keyboard.press('Escape');
 
   // 15. MacBook Air 1280x800
-  await pg.setViewportSize({ width: 1280, height: 800 }); await pg.waitForTimeout(500); await pg.screenshot({ path: `${SHOTS}/04-main-1280x800.png` });
+  await pg.setViewportSize({ width: 1280, height: 800 }); await pg.waitForTimeout(500); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}04-main-1280x800.png` });
   console.log('js errors:', JSON.stringify(errs)); assert.deepStrictEqual(errs, []);
   await b.close(); console.log('ALL E2E PASSED');
 })().catch(e => { console.error('E2E FAIL', e); process.exit(1); });

@@ -243,7 +243,7 @@ body.mobile #waiting p{font-size:13px;padding:0 20px}body.mobile #waiting kbd{di
 body.mobile .ov .tg{height:28px;top:-14px;font-size:12px}
 body.mobile .ov .tg .x{width:22px;height:22px}
 body.mobile #toasts{right:8px;left:8px;top:auto;bottom:calc(76px + env(safe-area-inset-bottom));align-items:stretch}
-body.mobile .toast{max-width:none}
+body.mobile .toast{max-width:none;pointer-events:none}
 body.mobile .modal{padding:0;align-items:flex-end}
 body.mobile .mbox{width:100%;max-height:92dvh;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
 body.mobile .cards{grid-template-columns:1fr 1fr}

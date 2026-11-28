@@ -24,7 +24,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.screenshot({ path: `${SHOTS}/${P}m2-sheet.png` });
   await pg.tap('#stopMode [data-st="pts"]'); await pg.fill('#sl', '6'); await pg.fill('#tp', '12'); await pg.tap('#setstops');
   const p2 = await pg.evaluate(() => __rt.account.pos); ok(Math.abs(p2.entry - p2.sl - 6) < 1e-6 && Math.abs(p2.tp - p2.entry - 12) < 1e-6, `SL/TP set from sheet (${p2.sl} / ${p2.tp})`);
-  await pg.tap('#sheetClose'); await pg.waitForTimeout(400);
+  await pg.tap('#sheetClose'); await pg.tap('#play'); await pg.waitForTimeout(500);   // pause: the price scale moves while playing
   // touch-drag the SL tag
   await pg.waitForSelector('.ov[data-id="sl"] .tg'); const box = await (await pg.$('.ov[data-id="sl"] .tg')).boundingBox(); const cb = await (await pg.$('#chart')).boundingBox();
   const target = p2.sl + 2, ty = cb.y + await pg.evaluate(p => __rt.priceToY(p), target), x = box.x + 14, y0 = box.y + box.height / 2;

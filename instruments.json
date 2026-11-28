@@ -1,0 +1,20 @@
+[
+ {"sym":"BTCUSDT","name":"Bitcoin / USDT","market":"crypto","source":"binance","dec":2,"mult":1,"unit":"coins","open":{"type":"random"}},
+ {"sym":"ETHUSDT","name":"Ethereum / USDT","market":"crypto","source":"binance","dec":2,"mult":1,"unit":"coins","open":{"type":"random"}},
+ {"sym":"SOLUSDT","name":"Solana / USDT","market":"crypto","source":"binance","dec":3,"mult":1,"unit":"coins","open":{"type":"random"}},
+
+ {"sym":"EURUSD","name":"EUR/USD","market":"forex","source":"dukascopy","div":100000,"dec":5,"mult":100000,"unit":"lots (100k)","lot":true,"open":{"type":"fx"}},
+ {"sym":"GBPUSD","name":"GBP/USD","market":"forex","source":"dukascopy","div":100000,"dec":5,"mult":100000,"unit":"lots (100k)","lot":true,"open":{"type":"fx"}},
+ {"sym":"USDJPY","name":"USD/JPY","market":"forex","source":"dukascopy","div":1000,"dec":3,"mult":100000,"unit":"lots (100k)","lot":true,"quoteJPY":true,"open":{"type":"fx"}},
+ {"sym":"AUDUSD","name":"AUD/USD","market":"forex","source":"dukascopy","div":100000,"dec":5,"mult":100000,"unit":"lots (100k)","lot":true,"open":{"type":"fx"}},
+ {"sym":"XAUUSD","name":"Gold spot (XAU/USD)","market":"forex","source":"dukascopy","div":1000,"dec":3,"mult":100,"unit":"lots (100 oz)","lot":true,"open":{"type":"fx"}},
+
+ {"sym":"ES=F","name":"E-mini S&P 500 (ES)","market":"futures","source":"yahoo","dec":2,"mult":50,"unit":"contracts","open":{"type":"us"}},
+ {"sym":"NQ=F","name":"E-mini Nasdaq 100 (NQ)","market":"futures","source":"yahoo","dec":2,"mult":20,"unit":"contracts","open":{"type":"us"}},
+ {"sym":"CL=F","name":"Crude Oil (CL)","market":"futures","source":"yahoo","dec":2,"mult":1000,"unit":"contracts","open":{"type":"us"}},
+ {"sym":"GC=F","name":"Gold (GC)","market":"futures","source":"yahoo","dec":1,"mult":100,"unit":"contracts","open":{"type":"us"}},
+ {"sym":"USA500IDXUSD","name":"US500 index CFD (S&P 500)","market":"futures","source":"dukascopy","div":1000,"dec":2,"mult":1,"unit":"units ($1/pt)","open":{"type":"us"}},
+ {"sym":"USATECHIDXUSD","name":"USTEC index CFD (Nasdaq 100)","market":"futures","source":"dukascopy","div":1000,"dec":2,"mult":1,"unit":"units ($1/pt)","open":{"type":"us"}},
+ {"sym":"USA30IDXUSD","name":"US30 index CFD (Dow)","market":"futures","source":"dukascopy","div":1000,"dec":2,"mult":1,"unit":"units ($1/pt)","open":{"type":"us"}},
+ {"sym":"LIGHTCMDUSD","name":"WTI crude CFD","market":"futures","source":"dukascopy","div":1000,"dec":3,"mult":1000,"unit":"contracts (1000 bbl)","open":{"type":"us"}}
+]

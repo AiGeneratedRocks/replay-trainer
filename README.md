@@ -44,9 +44,24 @@ python3 tests/server_test.py                             # API vs every instrume
 NODE_PATH=<playwright node_modules> node tests/e2e.js    # headless browser flow + screenshots into screenshots/
 ```
 
-Icons: Lucide (ISC). Font: Inter (SIL OFL), both vendored in static/.
+Icons: Lucide (ISC). Font: Inter (SIL OFL), both vendored in docs/.
 
 ## Online / phone
 The site is plain static files, so it is hosted for free on GitHub Pages (see the repo's Pages URL). Open it on the phone, then browser menu > *Add to Home Screen* (installable PWA, works offline for days you've already loaded). On a phone the order ticket is a bottom sheet (landscape: right drawer), there is a quick SELL / BUY bar, long-press the chart for limit/stop orders, and SL/TP/order tags can be dragged by touch. Account, trades and settings live in each device's localStorage (the phone and the Mac do not share them; use Export CSV).
 After `python3 fetch.py` pull more days, commit `docs/` and push; Pages redeploys.
 Phone test: `NODE_PATH=<playwright> URL=https://.../ node tests/mobile.js`.
+
+
+## Cloud sync (phone + MacBook linked)
+The app keeps everything in localStorage and mirrors it to a free [Turso](https://turso.tech) database
+(one table, `kv`). Open the site on any device and you get the same balance, open position, pending orders,
+trade history, journal notes, played sessions, settings, drawings and the current session (pause on one device,
+resume on the other at the same bar).
+
+* `docs/sync.js` - merge rules (pure, unit-tested) + the Turso HTTP client + the sync loop.
+* `docs/config.js` - database URL, token and profile name. Empty token = local-only mode (grey "Local only" chip).
+* Sync runs on load, on focus/reconnect, every 20 s, and 2.5 s after a change (12 s while the clock is running).
+  Last write wins for settings / account / session; trades are merged by union so nothing is lost; resetting the
+  balance starts a new "epoch" that replaces the old history everywhere. The chip in the top bar shows Synced / Syncing / Offline.
+* Tests: `node --test tests/` (merge rules) and `tests/sync_e2e.js` (two browser contexts, desktop + phone, against any
+  Turso URL; `tests/mock_turso.py PORT TOKEN` is a local stand-in).

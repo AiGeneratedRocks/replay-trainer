@@ -79,12 +79,16 @@
       this.nextId = s.nextId || 1;
       this.pending = s.pending || [];    // {id, type:'limit'|'stop', side, size, price, sl, tp, sym, sessionId, created}
       this.nextOrderId = s.nextOrderId || 1;
+      this.epoch = s.epoch || 0;         // bumped on account reset; sync ignores trades from older epochs
+      this.ts = s.ts || 0;               // last local modification (ms), used for cross-device last-write-wins
       this.spreadOn = true;
       this.inst = null;                  // {sym, mult, quoteJPY}
       this.sessionId = null;
     }
     setContext(inst, sessionId) { this.inst = inst; this.sessionId = sessionId; }
-    toJSON() { return { startBalance: this.startBalance, balance: this.balance, pos: this.pos, trades: this.trades, nextId: this.nextId, pending: this.pending, nextOrderId: this.nextOrderId }; }
+    toJSON() { return { startBalance: this.startBalance, balance: this.balance, pos: this.pos, trades: this.trades, nextId: this.nextId, pending: this.pending, nextOrderId: this.nextOrderId, epoch: this.epoch, ts: this.ts }; }
+    // balance is always derived: starting balance + realised P&L of every trade (keeps devices consistent after a merge)
+    rebalance() { this.balance = this.startBalance + this.trades.reduce((a, t) => a + t.pnl, 0); return this.balance; }
 
     pnl(side, entry, exit, size) {
       const dir = side === 'long' ? 1 : -1;

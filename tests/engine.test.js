@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict');
-const E = require('../static/engine.js');
+const E = require('../docs/engine.js');
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} !~ ${b}`);
 
 test('tickPath starts at open, ends at close, touches H/L, stays in range, deterministic', () => {

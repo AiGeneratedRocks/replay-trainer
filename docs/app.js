@@ -9,14 +9,29 @@ const TFNAME = { 60: '1m', 300: '5m', 900: '15m', 3600: '1h' };
 const C = { up: '#2ebd85', dn: '#f6465d', acc: '#4c8dff', warn: '#f0b44c' };
 
 let insts = [], inst = null, S = null;
-const settings = Object.assign({ tz: 'America/Chicago', speed: 1, strict: false, tf: 60, sound: false, side: true, dock: true, tab: 'positions',
+const settings = Object.assign({ ts: 0, tz: 'America/Chicago', speed: 1, strict: false, tf: 60, sound: false, side: true, dock: true, tab: 'positions',
   ord: { type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' } }, LS.get('settings', {}));
 settings.ord = Object.assign({ type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' }, settings.ord);
 const account = new E.Account(LS.get('account', null));
 let chart, series, markersApi, loop = null, tool = 'cursor', draw = { h: [], tl: [] }, trendStart = null, mouse = null, drag = null, aggTimes = [];
 let pick = { market: 'any', sym: '' };
-const saveSettings = () => LS.set('settings', settings);
-const saveAccount = () => LS.set('account', account.toJSON());
+
+// ---------------- cloud sync glue (see sync.js) ----------------
+// Each shared object carries a .ts (ms). We only bump it when its shared content really changed, so programmatic saves
+// (e.g. after adopting the other device's data) never look like new edits.
+const lastJ = {};
+function stamp(name, obj, shared) {
+  const j = JSON.stringify(shared(obj));
+  if (lastJ[name] !== undefined && lastJ[name] !== j) obj.ts = Date.now();
+  lastJ[name] = j;
+}
+const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, ord: o.ord, tzPinned: LS.get('tzPinned', false) });
+const sharedAccount = a => ({ epoch: a.epoch, startBalance: a.startBalance, pos: a.pos, pending: a.pending, nextOrderId: a.nextOrderId, n: a.trades.length });
+const sharedPlain = r => { const c = Object.assign({}, r); delete c.ts; return c; };
+let cloud = { touch() {}, syncNow: async () => false, flush() {}, enabled: false };
+const touchSync = () => cloud.touch();
+const saveSettings = () => { stamp('settings', settings, sharedSettings); LS.set('settings', settings); touchSync(); };
+const saveAccount = () => { stamp('account', account, sharedAccount); LS.set('account', account.toJSON()); touchSync(); };
 
 // ---------------- helpers ----------------
 // Static data layer: docs/data/index.json + docs/data/<SYM>/<YYYY-MM-DD>.json.gz (UTC days, rows [t,o,h,l,c,v])
@@ -244,7 +259,10 @@ function startDrag(id, e) {
 }
 
 // drawings (trend lines in SVG)
-function saveDraw() { LS.set('draw', Object.assign({ sym: S && S.id }, draw)); }
+function saveDraw() {
+  const d = Object.assign({ sym: S && S.id, ts: (LS.get('draw', null) || {}).ts || 0 }, draw);
+  stamp('draw', d, sharedPlain); LS.set('draw', d); touchSync();
+}
 function layoutSvg() {
   const svg = $('drawsvg'); let h = '';
   const L = (x1, y1, x2, y2, extra) => `<line class="hit" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra || ''}/><line class="vis" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" ${extra && extra.includes('opacity') ? '' : ''}/>`;
@@ -299,7 +317,8 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('#ctxmenu'
 
 // ---------------- session ----------------
 const getPlayed = () => LS.get('played', []);
-function markPlayed(key) { const p = getPlayed(); if (!p.includes(key)) { p.push(key); LS.set('played', p); } }
+const getNotes = () => { const n = LS.get('notes', {}); for (const k of Object.keys(n)) if (typeof n[k] === 'string') n[k] = { text: n[k], ts: 1 }; return n; };
+function markPlayed(key) { const p = getPlayed(); if (!p.includes(key)) { p.push(key); LS.set('played', p); touchSync(); } }
 const dayOf = t => new Date(t * 1000).toISOString().slice(0, 10);
 function startRule(i, dayStr) {
   const [y, m, d] = dayStr.split('-').map(Number), o = i.open.type;
@@ -331,7 +350,7 @@ async function startSession(market, sym, balance) {
   try {
     if (S) endSessionFlatten(); else if (account.pos) { account.flatten(account.pos.entry, account.pos.entryTime, 'session end'); }
     const p = await pickSession(market, sym);
-    if (balance != null && Math.abs(balance - account.balance) > 0.005) { const ctx = [account.inst, account.sessionId]; Object.assign(account, new E.Account({ startBalance: balance }), { inst: ctx[0], sessionId: ctx[1] }); }
+    if (balance != null && Math.abs(balance - account.balance) > 0.005) { const ctx = [account.inst, account.sessionId]; Object.assign(account, new E.Account({ startBalance: balance, epoch: Date.now(), ts: Date.now() }), { inst: ctx[0], sessionId: ctx[1] }); }
     account.pending = []; saveAccount();
     markPlayed(p.key); inst = p.inst;
     S = { sym: inst.sym, id: inst.sym + '-' + p.rule.start, key: p.key, start: p.rule.start, planEnd: p.rule.start + p.rule.len, label: p.rule.label, hist: p.hist, bars: p.bars,
@@ -354,8 +373,10 @@ async function maybeLoadMore() {
 }
 function saveSession() {
   if (!S) return;
-  LS.set('session', { sym: S.sym, id: S.id, key: S.key, start: S.start, planEnd: S.planEnd, label: S.label, idx: S.idx, ended: S.ended, startBalance: S.startBalance, eq: S.eq.slice(-700) });
-  saveDraw();
+  const rec = { sym: S.sym, id: S.id, key: S.key, start: S.start, planEnd: S.planEnd, label: S.label, idx: S.idx, ended: S.ended, startBalance: S.startBalance, ts: (LS.get('session', null) || {}).ts || 0 };
+  stamp('session', rec, sharedPlain);
+  LS.set('session', rec); LS.set('eq', { sid: S.id, pts: S.eq.slice(-700) });
+  saveDraw(); touchSync();
 }
 async function restoreSession() {
   const s = LS.get('session', null); if (!s) return false;
@@ -364,7 +385,9 @@ async function restoreSession() {
     const hist = toBars(await rowsBefore(s.sym, s.start, HIST));
     const to = s.start + Math.max(CHUNK, Math.ceil((s.idx * 60 + 1800) / CHUNK) * CHUNK);
     const bars = toBars(await rowsFrom(s.sym, s.start, to));
-    S = Object.assign({ hist, bars, loadedTo: to, forming: null, path: null, tick: 0, acc: 0, playing: false, last: hist.length ? hist[hist.length - 1].c : null }, s);
+    const eq = LS.get('eq', null);
+    S = Object.assign({ hist, bars, loadedTo: to, forming: null, path: null, tick: 0, acc: 0, playing: false, last: hist.length ? hist[hist.length - 1].c : null }, s,
+      { eq: eq && eq.sid === s.id && eq.pts && eq.pts.length ? eq.pts : [[s.start, s.startBalance]] });
     account.setContext(inst, S.id);
     const d = LS.get('draw', null); draw = d && d.sym === S.id ? { h: d.h || [], tl: d.tl || [] } : { h: [], tl: [] };
     setChartData(); resetTicketForInst(true);
@@ -405,6 +428,7 @@ function tickLoop() {
   let n = Math.floor(S.acc); S.acc -= n;
   while (n-- > 0) { if (!step()) { S.acc = 0; break; } }
   maybeLoadMore(); refresh();
+  if (now - (S.lastSave || 0) > 10000) { S.lastSave = now; saveSession(); }
 }
 function skip(mins) {
   if (!S || settings.strict) return;
@@ -595,7 +619,7 @@ function renderDock() {
       ${k('Profit factor', isFinite(s.profitFactor) ? s.profitFactor.toFixed(2) : '∞')}${k('Max drawdown', money(s.maxDD), s.maxDD ? 'neg' : '')}${k('Best', money(s.best, true), 'pos')}${k('Worst', money(s.worst, true), 'neg')}</div>
       <p class="muted" style="margin:10px 2px 0">All-time: ${a.trades} trades · ${(a.winRate * 100).toFixed(0)}% win · <span class="${cls(a.totalPnl)}">${money(a.totalPnl, true)}</span> · ${getPlayed().length} sessions played</p></div>
       <textarea id="notes" placeholder="Journal: what did you do well? What would you change? (saved per session)"></textarea></div>`;
-    const notes = LS.get('notes', {}), key = S ? S.id : '_'; $('notes').value = notes[key] || ''; $('notes').oninput = e => { const n = LS.get('notes', {}); n[key] = e.target.value; LS.set('notes', n); };
+    const key = S ? S.id : '_'; $('notes').value = (getNotes()[key] || {}).text || ''; $('notes').oninput = e => { const n = getNotes(); n[key] = { text: e.target.value, ts: Date.now() }; LS.set('notes', n); touchSync(); };
   }
   updateLive();
 }
@@ -684,6 +708,60 @@ function applyMobile() {
 }
 function toggleSheet(on) { document.body.classList.toggle('sheet-open', on === undefined ? !document.body.classList.contains('sheet-open') : on); }
 
+// ---------------- cloud sync: collect / apply / status ----------------
+function collectSnapshot() {
+  return {
+    account: { epoch: account.epoch, startBalance: account.startBalance, pos: account.pos, pending: account.pending, nextOrderId: account.nextOrderId, ts: account.ts || 0 },
+    trades: account.trades,
+    settings: Object.assign(sharedSettings(settings), { ts: settings.ts || 0 }),
+    session: LS.get('session', null), eq: LS.get('eq', null), draw: LS.get('draw', null), notes: getNotes(), played: getPlayed(),
+  };
+}
+async function applyMerged(m) {
+  if (m.account) {
+    const a = m.account;
+    Object.assign(account, { epoch: a.epoch || 0, startBalance: a.startBalance, pos: a.pos || null, pending: a.pending || [], nextOrderId: a.nextOrderId || 1, ts: a.ts || 0, trades: m.trades, nextId: m.trades.length + 1 });
+    account.rebalance(); LS.set('account', account.toJSON()); lastJ.account = JSON.stringify(sharedAccount(account));
+  }
+  let ticketChanged = false;
+  if (m.settings) {
+    const ms = m.settings; ticketChanged = JSON.stringify(ms.ord) !== JSON.stringify(settings.ord);
+    for (const k of ['tz', 'speed', 'strict', 'tf']) if (ms[k] !== undefined) settings[k] = ms[k];
+    if (ms.ord) settings.ord = Object.assign({}, settings.ord, ms.ord);
+    LS.set('tzPinned', !!ms.tzPinned); settings.ts = ms.ts || 0;
+    $('tz').value = settings.tz; LS.set('settings', settings); lastJ.settings = JSON.stringify(sharedSettings(settings));
+  }
+  if (m.played) LS.set('played', m.played);
+  if (m.notes) { LS.set('notes', m.notes); const n = $('notes'); if (n && document.activeElement !== n) n.value = ((m.notes[S ? S.id : '_']) || {}).text || ''; }
+  if (m.draw) { LS.set('draw', m.draw); lastJ.draw = JSON.stringify(sharedPlain(m.draw)); }
+  // the session itself: adopt the other device's if it is newer, unless this device is actively playing one
+  let swapped = false;
+  const cur = LS.get('session', null), ms = m.session;
+  if (ms && !(S && S.playing) && (!cur || cur.id !== ms.id || cur.idx !== ms.idx || cur.ended !== ms.ended)) {
+    LS.set('session', ms); lastJ.session = JSON.stringify(sharedPlain(ms));
+    if (m.eq) LS.set('eq', m.eq);
+    if (m.draw) LS.set('draw', m.draw);
+    $('startModal').hidden = true;
+    swapped = await restoreSession();
+  } else if (ms && cur && cur.ts !== ms.ts) { LS.set('session', ms); lastJ.session = JSON.stringify(sharedPlain(ms)); }
+  if (!swapped) { if (m.draw && S && m.draw.sym === S.id) { draw = { h: m.draw.h || [], tl: m.draw.tl || [] }; layoutSvg(); } if (S) setChartData(); }
+  if (ticketChanged && inst) resetTicketForInst(true); else syncTicketUI();
+  updateMarkers(); renderDock(); refresh();
+}
+function setSyncStatus(o) {
+  const b = $('syncBtn'); if (!b) return;
+  b.dataset.state = o.state; b.querySelector('.lbl').textContent = o.label;
+  const when = o.lastOk ? 'Last synced ' + new Date(o.lastOk).toLocaleTimeString() + '. ' : '';
+  b.title = { ok: 'Synced across your devices. ', busy: 'Syncing with the cloud… ', off: 'Cannot reach the cloud right now. ', local: '' }[o.state] + when + (o.detail || '') + ' Click to sync now.';
+}
+function initSync() {
+  for (const [name, v, f] of [['settings', settings, sharedSettings], ['account', account, sharedAccount]]) lastJ[name] = JSON.stringify(f(v));
+  const ses = LS.get('session', null), dr = LS.get('draw', null);
+  lastJ.session = ses ? JSON.stringify(sharedPlain(ses)) : ''; lastJ.draw = dr ? JSON.stringify(sharedPlain(dr)) : '';
+  cloud = Sync.create(window.RT_CLOUD, { collect: collectSnapshot, apply: applyMerged, isPlaying: () => !!(S && S.playing), beforeFlush: saveSession, onStatus: setSyncStatus });
+  $('syncBtn').onclick = () => { saveSession(); cloud.syncNow(); };
+}
+
 // ---------------- init ----------------
 async function init() {
   Icons.hydrate();
@@ -728,11 +806,14 @@ async function init() {
   $('mFlat').onclick = () => flatten('flatten');
   $('flat').onclick = () => flatten('flatten'); $('setstops').onclick = updateStops;
   document.addEventListener('keydown', onKey);
-  window.addEventListener('beforeunload', saveSession);
-  const ok = await restoreSession();
+  window.addEventListener('beforeunload', saveSession); window.addEventListener('pagehide', () => { saveSession(); cloud.flush(); });
+  initSync();
+  await restoreSession();
+  await Promise.race([cloud.syncNow(true), new Promise(r => setTimeout(r, 4000))]);   // adopt the other device's newer state before deciding what to show
+  const ok = !!S;
   syncTicketUI(); setTab(settings.tab); refresh();
   Icons.hydrate();
-  window.__rt = { get S() { return S; }, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E };
+  window.__rt = { cloud, get S() { return S; }, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E };
   if (!ok) openStartModal();
 }
 function onKey(e) {

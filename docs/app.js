@@ -220,6 +220,12 @@ function renderTfs() {
   applySecondsVisible();
 }
 function setTf(sec) {
+  if (typeof sec === 'number' && isFinite(sec) && sec >= 1) {
+    settings.tf = sec < 60 ? sec + 's' : sec;
+    renderTfs(); saveSettings(); if (S) setChartData(); refresh();
+    if ($('tfMenu') && !$('tfMenu').hidden) renderTfMenu();
+    return;
+  }
   const spec = E.parseSpec(sec);
   if (!spec) { toast('warn', 'Interval', 'Unknown interval.'); return; }
   settings.tf = canonTf(spec);

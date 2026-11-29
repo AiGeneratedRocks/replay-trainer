@@ -11,7 +11,7 @@
     { id: 'ticks', name: 'TICKS', avail: true, reason: 'Built from recent public trades (Binance / Dukascopy). Older days fall back to an approximate path from 1-minute bars.',
       items: [1, 10, 100, 1000].map(n => Object.assign(item(n, 'T', null, n + ' tick' + (n > 1 ? 's' : ''), true), { kind: 'tick', id: n + 'T' })) },
     { id: 'seconds', name: 'SECONDS', avail: true, reason: 'Crypto uses real 1-second bars for recent days. Forex majors use Dukascopy ticks. Other markets are approximate, from 1-minute bars.',
-      items: [1, 5, 10, 15, 30, 45].map(n => Object.assign(item(n, 's', n, n + 's', true), { kind: 'time' })) },
+      items: [1, 5, 10, 15, 30, 45].map(n => Object.assign(item(n, 's', n, n + 's', true), { kind: 'time', id: n + 's' })) },
     { id: 'minutes', name: 'MINUTES', avail: true,
       items: [1, 2, 3, 5, 10, 15, 30, 45].map(n => item(n, 'm', n * 60, n + 'm', true)) },
     { id: 'hours', name: 'HOURS', avail: true,

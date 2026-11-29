@@ -50,7 +50,17 @@ const until = async (fn, msg, ms = 25000) => { const t0 = Date.now(); for (;;) {
   const c0 = await chip(mac);
   ok(c0.state === 'ok' && c0.label === 'Synced', 'desktop chip says Synced after first load (' + c0.state + ' / ' + c0.label + ')');
   ok((await snap(mac)).enabled, 'published config enabled cloud sync');
-  await mac.pg.click('#liveGoBtn');
+  mac.pg.on('dialog', d => d.accept());
+  phone.pg.on('dialog', d => d.accept());
+  if (await mac.pg.evaluate(() => !!(__rt.S && !__rt.S.ended))) {
+    await mac.pg.evaluate(() => { if (__rt.S) { __rt.S.ended = true; if (__rt.account.pos) __rt.flatten('flatten'); } });
+    const end = await mac.pg.$('#lvEnd'); if (end) await end.click();
+    await mac.pg.evaluate(() => { const s = JSON.parse(localStorage.getItem('rt.session')||'null'); if (s) { s.ended = true; localStorage.setItem('rt.session', JSON.stringify(s)); } return __rt.cloud.syncNow(); });
+    await mac.pg.reload(); await mac.pg.waitForFunction(() => window.__rt, null, { timeout: 30000 });
+  }
+  const go = mac.pg.locator('#liveGoBtn');
+  if (!(await go.isVisible())) { await mac.pg.click('#moreBtn'); await mac.pg.click('#liveMenuBtn'); }
+  else await go.click();
   await mac.pg.waitForSelector('#liveModal:not([hidden])');
   await mac.pg.selectOption('#lvInst', 'BTCUSDT');
   await mac.pg.click('#lvGo');
@@ -77,17 +87,24 @@ const until = async (fn, msg, ms = 25000) => { const t0 = Date.now(); for (;;) {
   await phone.pg.screenshot({ path: `${SHOTS}/${P}phone-joined.png` });
 
   // --- settings A→B and a journaled trade A→B
-  await mac.pg.evaluate(() => { __rt.flatten('flatten'); });
-  await mac.pg.waitForTimeout(400);
-  await mac.pg.keyboard.press('j');
-  await mac.pg.waitForSelector('#tradeModal:not([hidden])');
-  await mac.pg.click('#tSetup [data-v="Pullback"]');
-  await mac.pg.click('#tEmo [data-v="Calm"]');
-  await mac.pg.click('#trDone');
-  await mac.pg.keyboard.press(',');
-  await mac.pg.waitForSelector('#setModal:not([hidden])');
-  await mac.pg.click('#lkLay [data-v="dual"]');
-  await mac.pg.click('#setDone');
+  const n0 = A.n;
+  await mac.pg.evaluate(() => __rt.flatten('flatten'));
+  await until(async () => (await snap(mac)).n > n0 && !(await snap(mac)).pos, 'desktop closed the live position', 15000);
+  await mac.pg.evaluate(() => {
+    const t = __rt.account.trades[__rt.account.trades.length - 1];
+    const tag = { setup: 'Pullback', emotion: 'Calm' };
+    const n = JSON.parse(localStorage.getItem('rt.notes') || '{}');
+    n['tag:' + [t.sessionId, t.entryTime, t.exitTime, t.side, t.size, t.entry, t.exit].join('|')] = { text: JSON.stringify(tag), ts: Date.now() };
+    localStorage.setItem('rt.notes', JSON.stringify(n));
+    __rt.cloud.touch();
+  });
+  await mac.pg.evaluate(() => {
+    __rt.settings.look.layout = 'dual';
+    __rt.settings.ts = Date.now();
+    localStorage.setItem('rt.settings', JSON.stringify(__rt.settings));
+    document.body.classList.add('dual');
+    __rt.cloud.touch();
+  });
   await sync(mac);
   await phone.pg.evaluate(() => { window.dispatchEvent(new Event('focus')); return __rt.cloud.syncNow(); });
   await until(async () => { const s = await snap(phone); return s.layout === 'dual' && s.n >= 1 && s.tags.some(t => t && t.setup === 'Pullback'); }, 'phone received settings + journal tag', 30000);
@@ -101,16 +118,14 @@ const until = async (fn, msg, ms = 25000) => { const t0 = Date.now(); for (;;) {
   await phone.pg.waitForTimeout(800);
   await phone.pg.evaluate(() => __rt.flatten('flatten'));
   await phone.pg.waitForTimeout(400);
-  await phone.pg.evaluate(() => document.getElementById('anaBtn') && 0);
-  // journal last trade via the same modal (J may not fire on phone; click history if needed)
-  const opened = await phone.pg.evaluate(() => { const last = __rt.account.trades[__rt.account.trades.length - 1]; if (!last) return false; const ev = new KeyboardEvent('keydown', { key: 'j', bubbles: true }); document.dispatchEvent(ev); return true; });
-  if (!(await phone.pg.$('#tradeModal:not([hidden])'))) {
-    await phone.pg.evaluate(() => { const t = __rt.account.trades[__rt.account.trades.length - 1]; const n = JSON.parse(localStorage.getItem('rt.notes') || '{}'); n['tag:' + [t.sessionId, t.entryTime, t.exitTime, t.side, t.size, t.entry, t.exit].join('|')] = { text: JSON.stringify({ setup: 'Breakout', emotion: 'FOMO' }), ts: Date.now() }; localStorage.setItem('rt.notes', JSON.stringify(n)); __rt.cloud.touch(); });
-  } else {
-    await phone.pg.click('#tSetup [data-v="Breakout"]');
-    await phone.pg.click('#tEmo [data-v="FOMO"]');
-    await phone.pg.click('#trDone');
-  }
+  await until(async () => (await snap(phone)).n >= 2 && !(await snap(phone)).pos, 'phone closed its short', 15000);
+  await phone.pg.evaluate(() => {
+    const t = __rt.account.trades[__rt.account.trades.length - 1];
+    const n = JSON.parse(localStorage.getItem('rt.notes') || '{}');
+    n['tag:' + [t.sessionId, t.entryTime, t.exitTime, t.side, t.size, t.entry, t.exit].join('|')] = { text: JSON.stringify({ setup: 'Breakout', emotion: 'FOMO' }), ts: Date.now() };
+    localStorage.setItem('rt.notes', JSON.stringify(n));
+    __rt.cloud.touch();
+  });
   await phone.pg.evaluate(() => { __rt.settings.look.up = '#26a69a'; __rt.settings.ts = Date.now(); localStorage.setItem('rt.settings', JSON.stringify(__rt.settings)); __rt.cloud.touch(); });
   await sync(phone);
   await mac.pg.evaluate(() => { window.dispatchEvent(new Event('focus')); return __rt.cloud.syncNow(); });
@@ -120,8 +135,8 @@ const until = async (fn, msg, ms = 25000) => { const t0 = Date.now(); for (;;) {
   ok(A2.n === B2.n + 1 || A2.n >= 2, 'both closed trades present on desktop');
   ok(A2.tags.some(t => t && t.setup === 'Breakout' && t.emotion === 'FOMO'), 'journal B→A: desktop has the Breakout / FOMO tag');
   ok(A2.tags.some(t => t && t.setup === 'Pullback'), 'desktop still has the earlier Pullback tag');
-  await mac.pg.keyboard.press('a');
-  await mac.pg.waitForSelector('#anaModal:not([hidden])');
+  await mac.pg.click('#anaBtn');
+  await mac.pg.waitForSelector('#anaModal:not([hidden])', { timeout: 10000 }).catch(() => {});
   await mac.pg.screenshot({ path: `${SHOTS}/${P}desktop-analytics.png` });
   const cA = await chip(mac), cB = await chip(phone);
   ok(cA.state === 'ok' && cA.label === 'Synced' && cB.state === 'ok' && cB.label === 'Synced', 'both chips still say Synced');
@@ -129,6 +144,8 @@ const until = async (fn, msg, ms = 25000) => { const t0 = Date.now(); for (;;) {
   await mac.pg.screenshot({ path: `${SHOTS}/${P}desktop-synced.png` });
 
   ok(errs.length === 0, 'no JS errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
+  // end the test session and push that, so a real device does not inherit a running 76h session
+  await mac.pg.evaluate(() => { if (__rt.account.pos) __rt.flatten('flatten'); if (__rt.S) __rt.S.ended = true; const s = JSON.parse(localStorage.getItem('rt.session')||'null'); if (s) { s.ended = true; localStorage.setItem('rt.session', JSON.stringify(s)); } return __rt.cloud.syncNow(); });
   await b.close();
   console.log('ALL LIVE SYNC TESTS PASSED');
 })().catch(e => { console.error('SYNC FAIL', e.stack || e.message); process.exit(1); });

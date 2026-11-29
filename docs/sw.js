@@ -1,5 +1,5 @@
 // Offline cache: app shell is network-first (always fresh when online), market data is cache-first (it never changes).
-const V = 'rt-v14', SHELL = ['./', 'index.html', 'ticket-popup.html', 'style.css', 'app.js', 'engine.js', 'live.js', 'indicators.js', 'intervals.js', 'tvsettings.js', 'templates.js', 'tvui.js', 'analytics.js', 'sync.js', 'config.js', 'icons.js', 'lightweight-charts.js', 'fonts/inter-latin-wght-normal.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'data/index.json'];
+const V = 'rt-v15', SHELL = ['./', 'index.html', 'ticket-popup.html', 'style.css', 'app.js', 'engine.js', 'live.js', 'indicators.js', 'intervals.js', 'layouts.js', 'tvsettings.js', 'templates.js', 'tvui.js', 'analytics.js', 'sync.js', 'config.js', 'icons.js', 'lightweight-charts.js', 'fonts/inter-latin-wght-normal.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'data/index.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

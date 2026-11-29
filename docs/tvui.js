@@ -190,11 +190,12 @@
   function openPanel(id) {
     document.body.classList.add('rp-on');
     document.querySelectorAll('#rrail [data-panel]').forEach(b => b.classList.toggle('on', b.dataset.panel === id));
-    $('rpWatch').hidden = id !== 'watch'; $('rpAlerts').hidden = id !== 'alerts'; $('rpObjects').hidden = id !== 'objects';
-    $('rpTitle').textContent = { watch: 'Watchlist', alerts: 'Alerts', objects: 'Object tree' }[id] || id;
+    $('rpWatch').hidden = id !== 'watch'; $('rpAlerts').hidden = id !== 'alerts'; $('rpObjects').hidden = id !== 'objects'; if ($('rpData')) $('rpData').hidden = id !== 'data';
+    $('rpTitle').textContent = { watch: 'Watchlist', alerts: 'Alerts', objects: 'Object tree', data: 'Data Window' }[id] || id;
     if (id === 'watch') { renderWatch(); refreshQuotes(); }
     if (id === 'alerts') renderAlerts();
     if (id === 'objects') renderObjects();
+    if (id === 'data' && host.renderDataWindow) host.renderDataWindow();
   }
   function closePanel() { document.body.classList.remove('rp-on'); }
 
@@ -239,7 +240,7 @@
     }
     h += '<h4 class="muted" style="padding:8px 12px 0">Drawings</h4>';
     if (d) {
-      const kinds = { h: 'Horizontal', tl: 'Trend', ray: 'Ray', hray: 'Horiz. ray', vl: 'Vertical', ch: 'Channel', rect: 'Rectangle', circle: 'Circle', fib: 'Fib', pos: 'Position', txt: 'Text', emo: 'Icon' };
+      const kinds = { h: 'Horizontal', tl: 'Trend', ray: 'Ray', hray: 'Horiz. ray', vl: 'Vertical', ch: 'Channel', rect: 'Rectangle', circle: 'Circle', fib: 'Fib', fx: 'Fib extension', ffan: 'Fib fan', ftz: 'Fib time zones', fcirc: 'Fib circles', gbox: 'Gann box', gfan: 'Gann fan', xabcd: 'XABCD', abcd: 'ABCD', hs: 'Head and shoulders', brush: 'Brush', hi: 'Highlighter', plab: 'Price label', call: 'Callout', pos: 'Position', txt: 'Text', emo: 'Icon' };
       for (const k of Object.keys(kinds)) (d[k] || []).forEach((o, i) => { h += `<div class="ob" data-k="${k}" data-i="${i}"><i data-icon="pencil"></i><span class="grow">${kinds[k]} ${i + 1}</span><button class="icon-btn" data-set-d="${k}:${i}" title="Settings"><i data-icon="settings"></i></button><button class="icon-btn" data-del-d="${k}:${i}"><i data-icon="trash-2"></i></button></div>`; });
     }
     box.innerHTML = h; host.Icons.hydrate(box);
@@ -369,6 +370,7 @@
     $('wlBtn').onclick = () => { document.body.classList.contains('rp-on') && $('rpWatch') && !$('rpWatch').hidden ? closePanel() : openPanel('watch'); };
     $('alRailBtn').onclick = () => openPanel('alerts');
     $('obBtn').onclick = () => openPanel('objects');
+    $('dwBtn') && ($('dwBtn').onclick = () => openPanel('data'));
     $('rpClose').onclick = closePanel;
     $('wlRailBtn') && ($('wlRailBtn').onclick = () => openPanel('watch'));
     $('alAdd') && ($('alAdd').onclick = () => { const p = Number($('alPrice').value); if (!p) return; addAlert(p, $('alNote').value); $('alNote').value = ''; });

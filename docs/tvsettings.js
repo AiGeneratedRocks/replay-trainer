@@ -15,7 +15,7 @@
     statusIndTitle: true, statusIndArgs: false, statusIndVal: true,
     priceLabel: true, highLow: false, countdown: false, indLabels: true,
     scale: 'log', log: true, lockRatio: false, scaleSide: 'right', invert: false,
-    bg: '#080b12', bg2: '#131722', bgGrad: false,
+    bg: '#000000', bg2: '#000000', bgGrad: false,
     grid: true, gridVert: true, gridHorz: true,
     gridVColor: '#111826', gridHColor: '#111826',
     crossColor: '#4c5a7a', crossStyle: 0, crossWidth: 1,
@@ -561,12 +561,12 @@
     if (!chart || !look) return;
     const L = mergeLook(look);
     const bg = L.bgGrad
-      ? { type: 'gradient', topColor: L.bg || '#080b12', bottomColor: L.bg2 || '#131722' }
-      : { type: 'solid', color: L.bg || '#080b12' };
+      ? { type: 'gradient', topColor: L.bg || '#000000', bottomColor: L.bg2 || '#000000' }
+      : { type: 'solid', color: L.bg || '#000000' };
     const mode = L.scale === 'pct' ? 2 : L.scale === 'index' ? 3 : (L.scale === 'log' || (L.log && L.scale !== 'regular')) ? 1 : 0;
     try {
       chart.applyOptions({
-        layout: { background: bg, textColor: '#8591a8', fontFamily: 'Trebuchet MS, Inter, sans-serif', fontSize: L.fontSize || 12 },
+        layout: { background: bg, textColor: '#8591a8', fontFamily: 'Trebuchet MS, Inter, sans-serif', fontSize: L.fontSize || 11 },
         grid: {
           vertLines: { visible: L.grid !== false && L.gridVert !== false, color: L.gridVColor || '#111826' },
           horzLines: { visible: L.grid !== false && L.gridHorz !== false, color: L.gridHColor || '#111826' }

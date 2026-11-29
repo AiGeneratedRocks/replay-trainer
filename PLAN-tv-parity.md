@@ -144,7 +144,9 @@ Foundation is unchanged: keep Lightweight Charts, copy the Supercharts UI oursel
 |---|---|---|
 | Plan + audit | `07cd766` | Foundation decision and the 44-item audit. |
 | 1. Timeframes | `00bedad` | Sectioned interval menu, stars, custom intervals, collapse, type-to-set, month-aware `parseTf`. |
-| 2–3. Settings + drawing groups | (this push) | Chart settings tabs (Symbol, Status line, Scales and lines, Canvas, Trading, Alerts, Events, Replay costs) + Template Save as / Apply defaults. Per-indicator Inputs / Style / Visibility with unlimited levels. Drawing Style / Text / Coordinates / Visibility, floating toolbar (settings, lock, more), TV grouped flyouts. |
+| 2–3. Settings + drawing groups | `10a50c5` | Chart settings tabs (Symbol, Status line, Scales and lines, Canvas, Trading, Alerts, Events, Replay costs) + Template Save as / Apply defaults. Per-indicator Inputs / Style / Visibility with unlimited levels. Drawing Style / Text / Coordinates / Visibility, floating toolbar (settings, lock, more), TV grouped flyouts. |
+| Trade ticket popup | `d051b4f` | Top-bar Trade button opens a floating, draggable order ticket (position + open state synced). Chart keeps full width. Phone uses the bottom sheet. Optional `window.open` pop-out. |
+| 4. Data window, layouts, compare, tools, typography | (this push) | Data Window; price-scale and time-scale right-click menus; layouts 1–8 with sync symbol/interval/crosshair/time; Compare symbol (% scale); remaining drawing tools (Fib extension/fan/time zones/circles, Gann box/fan, XABCD/ABCD/head-shoulders, brush/highlighter, price label/callout/note, icon library) and Apply drawing template; live indicator values on the status line; Supercharts typography/spacing (clock + timezone on the bottom bar, black canvas, tighter type). |
 
 ### Audit totals after phases 1–3
 
@@ -173,3 +175,30 @@ Still partial or missing (phase 4):
 - U1 — no Compare symbol.
 
 Screenshots: `screenshots/tv2-tf-menu.png`, `tv2-tf-menu-phone.png`, `tv2-chart-settings.png`, `tv2-indicator-settings.png`, `tv2-drawing-flyout.png`, `tv2-drawing-settings.png`.
+
+### Audit totals after phase 4
+
+| Area | Have | Partial | Missing | Items |
+|---|---:|---:|---:|---:|
+| Timeframes | 6 | 1 | 0 | 7 |
+| Chart settings | 9 | 2 | 0 | 11 |
+| Indicator settings | 7 | 0 | 0 | 7 |
+| Drawings | 8 | 4 | 0 | 12 |
+| Chrome / layouts | 5 | 2 | 0 | 7 |
+| **Total** | **35** | **9** | **0** | **44** |
+
+After phases 1–3: **27 have / 16 partial / 1 missing**.
+
+Still partial:
+
+- T6 — ticks / seconds / ranges are listed but disabled (1-minute history only).
+- C9 — Alerts tab has the line colour; “only active” / toast options are thinner than TV.
+- C10 — Events tab exists and is off, because there is no corporate-event feed.
+- D6 — trend-line group is missing extended, regression, info line, and cross line.
+- D7 — Fib extension/fan/time zones/circles and Gann box/fan are on; pitchfork / Gann square / Fib channel are not.
+- D10 — brush and highlighter are on; ellipse, triangle, and polyline are not.
+- U1 — Compare, layouts 1–8, and closer top-bar order are in; Replay is still our session Go/Live/pause, not TradingView’s replay bar, and the layout control is chart-count rather than a named saved layout.
+- U6 — many shortcuts exist; a full TradingView shortcut map is still incomplete.
+
+Screenshots: `screenshots/tv3-desktop.png` (1440×900), `tv3-data-window.png`, `tv3-price-scale-menu.png`, `tv3-time-scale-menu.png`, `tv3-layout-menu.png`, `tv3-layout-2h.png`, `tv3-compare-menu.png`, `tv3-drawing-fib.png`, `tv3-drawing-patterns.png`, `tv3-phone.png`, plus ticket shots `tv3-ticket-desktop.png`, `tv3-ticket-drag.png`, `tv3-ticket-phone.png`.
+

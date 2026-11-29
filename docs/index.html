@@ -10,6 +10,7 @@
   <header id="topbar">
     <div class="brand"><span class="logo" data-icon="chart-candlestick" data-size="20"></span><b>Replay<span>Trainer</span></b></div>
     <button id="instBtn" class="inst-btn"><span class="inst-sym" id="instSym">Select market</span><span class="inst-sub" id="instSub"></span><i data-icon="chevron-down" data-size="14"></i></button>
+    <button id="cmpBtn" class="icon-btn" title="Compare symbol">+</button>
     <input id="symSearch" type="search" placeholder="Search symbol" autocomplete="off" spellcheck="false">
     <div class="pills fav-tfs" id="tfs"></div>
     <button id="tfMenuBtn" title="Interval"><span id="tfMenuLbl">1m</span><i data-icon="chevron-down" data-size="12"></i></button>
@@ -17,27 +18,27 @@
     <button class="icon-btn" id="indBtn" title="Indicators (I)" data-pop><i data-icon="activity"></i></button>
     <button id="tplBtn" title="Indicator templates"><i data-icon="layers" data-size="14"></i><span id="tplLbl">Templates</span><i data-icon="chevron-down" data-size="12"></i></button>
     <div class="grow"></div>
-    <div class="clockbox"><div id="clock">--:--:--</div><div id="clockDate">no session</div></div>
-    <div class="grow"></div>
-    <div class="stat-chip"><span>Balance</span><b id="tbBalance">-</b></div>
-    <div class="stat-chip keep"><span>Equity</span><b id="tbEquity">-</b></div>
-    <div class="stat-chip"><span>Open P&amp;L</span><b id="tbPnl">-</b></div>
-    <button id="syncBtn" class="sync keep" data-state="local" title="Cloud sync"><span class="dot"></span><span class="lbl">Local only</span></button>
-    <select id="tz" title="Chart time zone"></select>
-    <button class="icon-btn" id="soundBtn" title="Sound"><i data-icon="volume-x"></i></button>
-    <button class="icon-btn" id="mToolBtn" title="Drawing tools &amp; indicators"><i data-icon="ruler"></i></button>
     <button class="icon-btn" id="alertBtn" title="Alerts"><i data-icon="bell"></i></button>
+    <button class="icon-btn" id="pauseBtn" title="Pause" hidden><i data-icon="pause" data-size="18"></i></button>
     <button class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)"><i data-icon="undo-2"></i></button>
     <button class="icon-btn" id="redoBtn" title="Redo (Ctrl+Y)"><i data-icon="redo-2"></i></button>
-    <button class="icon-btn" id="shotBtn" title="Snapshot"><i data-icon="camera"></i></button>
+    <button id="layoutBtn" class="layout-btn" title="Chart layout"><i data-icon="layout-panel-top" data-size="14"></i><span id="layoutLbl">1</span></button>
+    <div id="layoutMenu" hidden></div>
+    <button class="icon-btn" id="setBtn" title="Settings: costs, colours, layout (,)"><i data-icon="settings"></i></button>
     <button class="icon-btn" id="fullBtn" title="Fullscreen"><i data-icon="maximize"></i></button>
+    <button class="icon-btn" id="shotBtn" title="Snapshot"><i data-icon="camera"></i></button>
+    <button id="tradeBtn" class="trade-btn" title="Order ticket (Trade)">Trade</button>
+    <button id="syncBtn" class="sync keep" data-state="local" title="Cloud sync"><span class="dot"></span><span class="lbl">Local only</span></button>
+    <button class="icon-btn" id="soundBtn" title="Sound"><i data-icon="volume-x"></i></button>
+    <button class="icon-btn" id="mToolBtn" title="Drawing tools &amp; indicators"><i data-icon="ruler"></i></button>
     <button class="icon-btn phone-only" id="wlRailBtn" title="Watchlist"><i data-icon="list"></i></button>
     <button class="icon-btn" id="anaBtn" title="Analytics &amp; journal (A)"><i data-icon="chart-column"></i></button>
-    <button class="icon-btn" id="setBtn" title="Settings: costs, colours, layout (,)"><i data-icon="settings"></i></button>
     <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><i data-icon="keyboard"></i></button>
-    <button class="icon-btn" id="pauseBtn" title="Pause" hidden><i data-icon="pause" data-size="18"></i></button>
     <button class="icon-btn" id="moreBtn" title="Menu">···</button>
-    <button id="tradeBtn" class="trade-btn" title="Order ticket (Trade)">Trade</button>
+    <div class="clockbox desk-hide"><div id="clock">--:--:--</div><div id="clockDate">no session</div></div>
+    <div class="stat-chip desk-hide"><span>Balance</span><b id="tbBalance">-</b></div>
+    <div class="stat-chip keep desk-hide"><span>Equity</span><b id="tbEquity">-</b></div>
+    <div class="stat-chip desk-hide"><span>Open P&amp;L</span><b id="tbPnl">-</b></div>
     <button class="icon-btn" id="sideBtn" title="Toggle order panel" hidden><i data-icon="panel-right-close"></i></button>
   </header>
 
@@ -71,8 +72,12 @@
         <div class="fly">
           <div class="g-lab">Gann &amp; Fib tools</div>
           <button data-tool="fib" title="Fib retracement (Alt+F / G)"><i data-icon="chart-no-axes-gantt"></i> Fib retracement</button>
-          <button type="button" class="dis" disabled title="Needs more drawing primitives">Fib extension</button>
-          <button type="button" class="dis" disabled title="Needs more drawing primitives">Fib fan / Gann box</button>
+          <button data-tool="fibext" title="Fib extension"><i data-icon="chart-no-axes-gantt"></i> Fib extension</button>
+          <button data-tool="fibfan" title="Fib fan"><i data-icon="chart-no-axes-gantt"></i> Fib fan</button>
+          <button data-tool="fibtz" title="Fib time zones"><i data-icon="clock"></i> Fib time zones</button>
+          <button data-tool="fibcirc" title="Fib circles"><i data-icon="circle"></i> Fib circles</button>
+          <button data-tool="gannbox" title="Gann box"><i data-icon="square"></i> Gann box</button>
+          <button data-tool="gannfan" title="Gann fan"><i data-icon="trending-up"></i> Gann fan</button>
         </div>
       </div>
       <div class="tg" data-g="patterns">
@@ -80,9 +85,9 @@
         <button type="button" class="tg-chev" title="Patterns">▾</button>
         <div class="fly">
           <div class="g-lab">Patterns</div>
-          <button type="button" class="dis" disabled>XABCD pattern</button>
-          <button type="button" class="dis" disabled>Head and shoulders</button>
-          <button type="button" class="dis" disabled>Triangle / Elliott</button>
+          <button data-tool="xabcd" title="XABCD pattern"><i data-icon="layers"></i> XABCD pattern</button>
+          <button data-tool="hs" title="Head and shoulders"><i data-icon="layers"></i> Head and shoulders</button>
+          <button data-tool="abcd" title="ABCD pattern"><i data-icon="layers"></i> ABCD pattern</button>
         </div>
       </div>
       <div class="tg" data-g="predict">
@@ -101,7 +106,8 @@
           <div class="g-lab">Geometric shapes &amp; brush</div>
           <button data-tool="rect" title="Rectangle (R)"><i data-icon="square"></i> Rectangle</button>
           <button data-tool="circle" title="Circle"><i data-icon="circle"></i> Circle / Ellipse</button>
-          <button type="button" class="dis" disabled>Brush / highlighter</button>
+          <button data-tool="brush" title="Brush"><i data-icon="pencil"></i> Brush</button>
+          <button data-tool="highlighter" title="Highlighter"><i data-icon="pencil"></i> Highlighter</button>
         </div>
       </div>
       <div class="tg" data-g="annot">
@@ -110,7 +116,9 @@
         <div class="fly">
           <div class="g-lab">Annotation</div>
           <button data-tool="text" title="Text / note"><i data-icon="type"></i> Text / note / callout</button>
-          <button type="button" class="dis" disabled>Price label / anchor</button>
+          <button data-tool="pricelabel" title="Price label"><i data-icon="tag"></i> Price label</button>
+          <button data-tool="callout" title="Callout"><i data-icon="type"></i> Callout</button>
+          <button data-tool="note" title="Note"><i data-icon="type"></i> Note</button>
         </div>
       </div>
       <div class="tg" data-g="icons">
@@ -133,7 +141,7 @@
     </nav>
 
     <div id="centercol">
-      <div id="chartarea">
+      <div id="chartgrid"><div id="chartarea">
         <div id="wmMark" hidden></div>
         <div id="barCd" hidden></div>
         <div id="chart"></div>
@@ -146,6 +154,7 @@
               <div id="ctxmenu" hidden></div>
       </div>
 
+      <div id="extraPanes"></div></div>
       <section id="dock">
         <div id="dockHead">
           <div class="tabs" id="dockTabs">
@@ -167,6 +176,7 @@
       <button id="wlBtn" data-panel="watch" title="Watchlist" class="on"><i data-icon="list"></i></button>
       <button id="alRailBtn" data-panel="alerts" title="Alerts"><i data-icon="bell"></i></button>
       <button id="obBtn" data-panel="objects" title="Object tree"><i data-icon="layers"></i></button>
+      <button id="dwBtn" data-panel="data" title="Data Window"><i data-icon="sigma"></i></button>
     </aside>
     <aside id="rpanel">
       <div class="rp-head"><span id="rpTitle">Watchlist</span><span class="grow"></span><button class="icon-btn" id="rpClose"><i data-icon="x"></i></button></div>
@@ -184,6 +194,9 @@
         <div id="alertsList"></div>
       </div>
       <div id="rpObjects" hidden><div id="objTree"></div></div>
+      <div id="rpData" hidden>
+        <div id="dwBody" class="dw-body"><div class="muted" style="padding:12px">Hover the chart to inspect a bar.</div></div>
+      </div>
     </aside>
     <aside id="side">
       <div class="sheet-handle" id="ticketDrag">
@@ -249,6 +262,7 @@
     </div>
     <input id="gotoDate" type="datetime-local" title="Go to date (replay time)">
     <span id="bbClock" class="muted"></span>
+    <select id="tz" title="Chart time zone"></select>
     <div id="bbToggles">
       <button id="bbLog" title="Log scale">L</button>
       <button id="bbPct" title="Percentage scale">%</button>
@@ -261,6 +275,7 @@
   <div id="tfHint" hidden></div>
   <div id="tplMenu" hidden></div>
   <div id="ctypeMenu" hidden></div>
+  <div id="cmpMenu" hidden></div>
   <div id="indDialog"></div>
   <div id="toasts"></div>
   <div id="pop" hidden></div>
@@ -336,6 +351,7 @@
 <script src="analytics.js"></script>
 <script src="config.js"></script>
 <script src="sync.js"></script>
+<script src="layouts.js"></script>
 <script src="tvsettings.js"></script>
 <script src="tvui.js"></script>
 <script src="app.js"></script>

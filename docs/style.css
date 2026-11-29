@@ -643,3 +643,73 @@ body.mobile.sheet-open #side{transform:translateY(0);display:flex !important}
 body.mobile.land #side{left:auto;width:340px;top:0;bottom:calc(54px + env(safe-area-inset-bottom));max-height:none;border-radius:0;border:0;border-left:1px solid var(--bd2);transform:translateX(105%);padding-top:0}
 body.mobile.land.sheet-open #side{transform:translateX(0);display:flex !important}
 #tradeBtn{position:sticky;right:0;z-index:5;background:var(--bg1);box-shadow:-8px 0 10px var(--bg1)}
+
+/* Data Window */
+.dw-body{padding:8px 0 16px;overflow:auto;font-size:12px}
+.dw-row{display:flex;justify-content:space-between;gap:10px;padding:3px 12px;border-bottom:1px solid #1f283922}
+.dw-row .k{color:var(--mut)}
+.dw-row .v{font-variant-numeric:tabular-nums;color:var(--tx)}
+.dw-row.hd{font-weight:700;padding-top:10px;color:var(--mut);font-size:10px;letter-spacing:.06em;text-transform:uppercase;border:0}
+.dw-head{padding:8px 12px 2px;font-size:12px;color:var(--tx)}
+.dw-head b{display:block;font-size:13px}
+
+/* Compare + layout menus */
+#cmpBtn{width:24px;height:24px;flex:none;border:1px solid var(--bd2);border-radius:4px;font-size:16px;line-height:1;color:var(--mut);font-weight:700}
+#cmpBtn:hover,#cmpBtn.on{color:var(--tx);border-color:var(--acc)}
+#cmpMenu,#layoutMenu{position:fixed;z-index:90;min-width:240px;max-height:360px;overflow:auto;background:#1e222d;border:1px solid #2a2e39;border-radius:6px;box-shadow:0 8px 24px #000a;padding:6px 0}
+#cmpMenu .cmp-row,#layoutMenu button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;color:#d1d4dc;padding:7px 12px;font-size:13px;cursor:pointer}
+#cmpMenu .cmp-row:hover,#layoutMenu button:hover{background:#2962ff;color:#fff}
+#cmpMenu input{width:calc(100% - 20px);margin:6px 10px;background:#131722;border:1px solid #2a2e39;color:#e8eef8;border-radius:4px;padding:6px 8px}
+.layout-btn{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 8px;border:1px solid var(--bd2);border-radius:6px;background:var(--bg2);color:var(--tx);cursor:pointer;font:600 12px Inter,sans-serif}
+.layout-btn.on{border-color:var(--acc);color:var(--acc)}
+#layoutMenu .grid-ico{display:grid;gap:2px;width:22px;height:16px}
+#layoutMenu .grid-ico i{background:#b2b5be;border-radius:1px}
+#layoutMenu .sync{padding:8px 12px;border-top:1px solid #2a2e39;display:flex;flex-direction:column;gap:4px}
+#layoutMenu .sync label{display:flex;align-items:center;gap:6px;font-size:12px;color:#d1d4dc;cursor:pointer}
+
+/* Multi-chart layouts */
+#centercol{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}
+#chartgrid{flex:1;min-height:0;display:grid;grid-template-columns:1fr;grid-template-rows:1fr;gap:1px;background:var(--bd)}
+#chartarea{min-width:0;min-height:0;position:relative}
+#extraPanes{display:contents}
+.cpane{position:relative;min-width:0;min-height:0;background:var(--bg0)}
+.cpane .cp-chart{position:absolute;inset:0}
+.cpane .cp-h{position:absolute;top:4px;left:8px;z-index:3;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--tx);background:#0008;border-radius:4px;padding:2px 6px}
+#chartgrid[data-lo="2h"]{grid-template-columns:1fr 1fr}
+#chartgrid[data-lo="2v"]{grid-template-rows:1fr 1fr}
+#chartgrid[data-lo="3"]{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+#chartgrid[data-lo="3"] #chartarea{grid-row:1 / span 2}
+#chartgrid[data-lo="4"]{grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr}
+#chartgrid[data-lo="6"]{grid-template-columns:1fr 1fr 1fr;grid-template-rows:1fr 1fr}
+#chartgrid[data-lo="8"]{grid-template-columns:1fr 1fr 1fr 1fr;grid-template-rows:1fr 1fr}
+#chartgrid[data-lo="1"] .cpane{display:none}
+body.dual #chart2wrap{display:block} /* legacy 2-chart until layout manager takes over */
+#chartgrid[data-lo]:not([data-lo="1"]) #chart2wrap{display:none !important}
+.cmp-leg{margin-left:8px;font-size:12px;cursor:pointer}
+.cmp-leg .x{margin-left:4px;opacity:.6}
+
+/* Status line numeric values */
+#legend .ind-leg .iv{margin-left:4px;font-variant-numeric:tabular-nums;opacity:.9}
+
+/* Supercharts typography and spacing (matched to the ETHUSD TV desktop screenshot) */
+:root{--top-h:44px;--bg0:#000000;--bg1:#0b0e14;--bg2:#12151c;--bg3:#1a1e27;--bd:#1e222d;--bd2:#2a2e39}
+#topbar{height:var(--top-h);gap:6px;padding:0 8px;background:#0b0e14;border-bottom:1px solid #1e222d}
+#legend{font:12px/1.35 "Trebuchet MS",Inter,sans-serif;letter-spacing:0}
+#legend b{font-weight:700}
+#bottombar{height:28px;background:#0b0e14;border-top:1px solid #1e222d;font:11px/1 "Trebuchet MS",Inter,sans-serif}
+#bbClock{margin-left:auto;color:#d1d4dc;font-variant-numeric:tabular-nums}
+#tools{background:#0b0e14;width:46px}
+#rrail{background:#0b0e14;width:38px}
+body{font:12.5px/1.35 Inter,"Trebuchet MS",sans-serif}
+
+/* Desktop Supercharts chrome: clock + account chips leave the top bar */
+@media (min-width: 901px) {
+  body:not(.mobile) #topbar .desk-hide { display: none !important; }
+  body:not(.mobile) #bottombar #tz {
+    max-width: 150px; height: 22px; margin: 0 8px 0 4px; padding: 0 4px;
+    background: transparent; border: 0; color: #d1d4dc;
+    font: 11px "Trebuchet MS", Inter, sans-serif;
+  }
+}
+body.mobile #bottombar #tz { display: none; }
+#workspace, #chartarea, #chartgrid, #chart { background: #000; }

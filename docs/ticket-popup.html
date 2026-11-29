@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Trade</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body{overflow:auto;background:#0d121c;color:#dbe2ee;padding:12px;margin:0;font:13px/1.4 Inter,sans-serif}
+    .card{background:#131a28;border:1px solid #1f2839;border-radius:10px;padding:12px;margin-bottom:10px}
+    .acct-main{display:flex;justify-content:space-between;font-size:16px;font-weight:700;margin-bottom:8px}
+    .acct-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;font-size:12px;color:#7c88a0}
+    .acct-grid b{display:block;color:#dbe2ee;font-size:13px}
+    .bsrow{display:flex;gap:8px;align-items:stretch;margin:10px 0}
+    .bs{flex:1;border:0;border-radius:8px;padding:10px 8px;cursor:pointer;color:#fff;font-weight:700}
+    .bs.sell{background:#f6465d}.bs.buy{background:#2ebd85}
+    .bs .px{display:block;font-size:15px}
+    .spr{align-self:center;font-size:11px;color:#7c88a0;min-width:36px;text-align:center}
+    .seg{display:flex;gap:4px;margin:8px 0}
+    .seg button{flex:1;height:28px;border:0;border-radius:6px;background:#1a2233;color:#7c88a0;cursor:pointer}
+    .seg button.on{background:#4c8dff22;color:#4c8dff;font-weight:700}
+    .field{margin:8px 0}.field label{display:block;font-size:11px;color:#7c88a0;margin-bottom:4px}
+    .inp input{width:100%;background:#0d121c;border:1px solid #1f2839;color:#dbe2ee;border-radius:6px;padding:6px 8px}
+    .two{display:flex;gap:8px}.two .inp{flex:1}
+    .two-btn{display:flex;gap:8px;margin-top:10px}
+    .two-btn .btn{flex:1;height:32px;border:1px solid #2a3550;border-radius:6px;background:#1a2233;color:#dbe2ee;cursor:pointer}
+    .muted{color:#7c88a0;font-size:12px}
+    h1{font-size:14px;margin:0 0 10px}
+  </style>
+</head>
+<body>
+  <h1>Trade</h1>
+  <p id="err" class="muted" hidden>This window is tied to the replay trainer. Open it from the Trade button’s pop-out control.</p>
+  <div id="ui">
+    <div class="card">
+      <div class="acct-main"><span>Equity</span><b id="pEquity">—</b></div>
+      <div class="acct-grid">
+        <div><span>Balance</span><b id="pBalance">—</b></div>
+        <div><span>Open P&amp;L</span><b id="pPnl">—</b></div>
+        <div><span>Session</span><b id="pSess">—</b></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="seg" id="pType">
+        <button data-ot="market" class="on">Market</button>
+        <button data-ot="limit">Limit</button>
+        <button data-ot="stop">Stop</button>
+      </div>
+      <div class="bsrow">
+        <button class="bs sell" id="pSell"><span>SELL</span><span class="px" id="pBid">—</span></button>
+        <div class="spr" id="pSpr">—</div>
+        <button class="bs buy" id="pBuy"><span>BUY</span><span class="px" id="pAsk">—</span></button>
+      </div>
+      <div class="field" id="pPriceWrap" hidden>
+        <label>Order price</label>
+        <div class="inp"><input id="pPrice" type="number" step="any"></div>
+      </div>
+      <div class="field">
+        <label>Size</label>
+        <div class="inp"><input id="pSize" type="number" step="any" min="0" value="1"></div>
+      </div>
+      <div class="field">
+        <label>Stops</label>
+        <div class="two">
+          <div class="inp"><input id="pSl" type="number" step="any" placeholder="SL"></div>
+          <div class="inp"><input id="pTp" type="number" step="any" placeholder="TP"></div>
+        </div>
+      </div>
+      <div class="two-btn">
+        <button class="btn" id="pFlat">Flatten (F)</button>
+        <button class="btn" id="pStops">Update SL/TP</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const err = document.getElementById('err'), ui = document.getElementById('ui');
+    function rt() { try { return window.opener && window.opener.__rt; } catch (e) { return null; } }
+    if (!rt() || !rt().ticketBridge) {
+      err.hidden = false; ui.hidden = true;
+    } else {
+      const B = () => rt().ticketBridge;
+      const $ = id => document.getElementById(id);
+      function paint() {
+        if (!rt() || rt().closed) { window.close(); return; }
+        const s = B().state(); if (!s) return;
+        $('pEquity').textContent = s.equity;
+        $('pBalance').textContent = s.balance;
+        $('pPnl').textContent = s.pnl;
+        $('pSess').textContent = s.sess;
+        $('pBid').textContent = s.bid;
+        $('pAsk').textContent = s.ask;
+        $('pSpr').textContent = s.spread;
+        $('pType').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.ot === s.type));
+        $('pPriceWrap').hidden = s.type === 'market';
+        if (document.activeElement !== $('pSize') && $('pSize').value !== String(s.size)) $('pSize').value = s.size;
+        if (document.activeElement !== $('pPrice') && s.limit != null) $('pPrice').value = s.limit;
+        if (document.activeElement !== $('pSl') && $('pSl').value !== String(s.sl || '')) $('pSl').value = s.sl || '';
+        if (document.activeElement !== $('pTp') && $('pTp').value !== String(s.tp || '')) $('pTp').value = s.tp || '';
+      }
+      $('pType').onclick = e => { const b = e.target.closest('button'); if (b) B().set({ type: b.dataset.ot }); };
+      $('pBuy').onclick = () => B().order('long', $('pPrice').value);
+      $('pSell').onclick = () => B().order('short', $('pPrice').value);
+      $('pFlat').onclick = () => B().flatten();
+      $('pStops').onclick = () => B().setStops($('pSl').value, $('pTp').value);
+      $('pSize').onchange = () => B().set({ size: $('pSize').value });
+      $('pPrice').onchange = () => B().set({ limit: $('pPrice').value });
+      $('pSl').onchange = () => B().set({ sl: $('pSl').value });
+      $('pTp').onchange = () => B().set({ tp: $('pTp').value });
+      paint();
+      setInterval(paint, 300);
+      window.addEventListener('beforeunload', () => { try { B().onPopClose(); } catch (e) {} });
+    }
+  </script>
+</body>
+</html>

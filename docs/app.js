@@ -39,6 +39,7 @@ if (settings.tfFavV !== 2) {
 }
 if (!savedSettings.ind || savedSettings.ind.pack !== 'naked1') { settings.ind = JSON.parse(JSON.stringify(NAKED_IND)); settings.ts = Date.now(); }
 if (!settings.look.logTouched) settings.look.log = true;
+settings.ticketPos = settings.ticketPos || null;
 LS.set('settings', settings);
 const account = new E.Account(LS.get('account', null));
 let chart, series, markersApi, loop = null, tool = 'cursor', draw = emptyDraw(), trendStart = null, mouse = null, drag = null, aggTimes = [];
@@ -53,7 +54,7 @@ function stamp(name, obj, shared) {
   if (lastJ[name] !== undefined && lastJ[name] !== j) obj.ts = Date.now();
   lastJ[name] = j;
 }
-const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, tfFav: o.tfFav, tfFavV: o.tfFavV, tfMenu: o.tfMenu, ord: o.ord, ind: o.ind, look: o.look, costs: o.costs, chal: o.chal, tzPinned: LS.get('tzPinned', false) });
+const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, tfFav: o.tfFav, tfFavV: o.tfFavV, tfMenu: o.tfMenu, side: o.side, ticketPos: o.ticketPos, ord: o.ord, ind: o.ind, look: o.look, costs: o.costs, chal: o.chal, tzPinned: LS.get('tzPinned', false) });
 const sharedAccount = a => ({ epoch: a.epoch, startBalance: a.startBalance, pos: a.pos, pending: a.pending, nextOrderId: a.nextOrderId, n: a.trades.length });
 const sharedPlain = r => { const c = Object.assign({}, r); delete c.ts; return c; };
 let cloud = { touch() {}, syncNow: async () => false, flush() {}, enabled: false };
@@ -1034,7 +1035,7 @@ function onContext(e) {
       saveSettings(); if (window.TVUI) { TVUI.renderObjects(); } buildIndicatorSeries(); updateIndicators(true); return;
     }
     if (b.dataset.a === 'set') { openSettings(); return; }
-    if (b.dataset.i != null && items[+b.dataset.i]) { const it = items[+b.dataset.i]; placePendingFromTicket(it[2], it[1], pr); }
+    if (b.dataset.i != null && items[+b.dataset.i]) { openTicket(); const it = items[+b.dataset.i]; placePendingFromTicket(it[2], it[1], pr); }
   };
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#ctxmenu')) $('ctxmenu').hidden = true; if (!e.target.closest('#pop') && !e.target.closest('#instBtn') && !e.target.closest('#helpBtn') && !e.target.closest('[data-pop]')) closePop(); });
@@ -1380,6 +1381,103 @@ function updateTicketInfo() {
 
 // ---------------- rendering ----------------
 function sessionPnl() { return S ? account.equity(lastPrice() ?? 0) - S.startBalance : 0; }
+
+let ticketWin = null;
+function isMobileTicket() { return document.body.classList.contains('mobile'); }
+function openTicket() {
+  if (isMobileTicket()) { toggleSheet(true); return; }
+  if (ticketWin && !ticketWin.closed) { ticketWin.focus(); return; }
+  settings.side = true; saveSettings(); applyTicketChrome();
+}
+function closeTicket() {
+  if (isMobileTicket()) { toggleSheet(false); return; }
+  if (ticketWin && !ticketWin.closed) { try { ticketWin.close(); } catch (e) {} ticketWin = null; }
+  settings.side = false; saveSettings(); applyTicketChrome();
+}
+function toggleTicket() {
+  if (isMobileTicket()) { toggleSheet(); return; }
+  if (ticketWin && !ticketWin.closed) { try { ticketWin.close(); } catch (e) {} ticketWin = null; settings.side = false; saveSettings(); applyTicketChrome(); return; }
+  settings.side = !settings.side; saveSettings(); applyTicketChrome();
+}
+function clampTicketPos(x, y, el) {
+  const w = (el && el.offsetWidth) || 320, h = (el && el.offsetHeight) || 240;
+  return { x: Math.max(8, Math.min(x, Math.max(8, innerWidth - Math.min(w, innerWidth - 16)))), y: Math.max(8, Math.min(y, Math.max(8, innerHeight - 48))) };
+}
+function placeTicketFromSettings() {
+  const el = $('side'); if (!el || isMobileTicket()) return;
+  const pos = settings.ticketPos;
+  let x, y;
+  if (pos && pos.x != null && pos.y != null) { x = pos.x; y = pos.y; }
+  else {
+    const rail = $('rrail') && $('rrail').getBoundingClientRect();
+    const top = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--top-h')) || 54;
+    x = (rail ? rail.left : innerWidth - 40) - (el.offsetWidth || 320) - 12;
+    y = top + 12;
+  }
+  const c = clampTicketPos(x, y, el);
+  el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; el.style.right = 'auto';
+}
+function applyTicketChrome() {
+  const popped = !!(ticketWin && !ticketWin.closed);
+  if (!isMobileTicket()) {
+    document.body.classList.toggle('ticket-on', !!settings.side && !popped);
+    document.body.classList.toggle('ticket-popped', popped);
+  }
+  document.body.classList.add('side-off'); // never let the ticket steal chart width
+  const btn = $('tradeBtn'); if (btn) btn.classList.toggle('on', !!settings.side || popped);
+  if (settings.side && !popped && !isMobileTicket()) placeTicketFromSettings();
+}
+function bindTicketDrag() {
+  const el = $('side'), handle = $('ticketDrag'); if (!el || !handle) return;
+  handle.addEventListener('pointerdown', e => {
+    if (isMobileTicket() || e.target.closest('button') || e.button) return;
+    const r = el.getBoundingClientRect(), ox = e.clientX - r.left, oy = e.clientY - r.top;
+    const move = ev => { const c = clampTicketPos(ev.clientX - ox, ev.clientY - oy, el); el.style.left = c.x + 'px'; el.style.top = c.y + 'px'; };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); const r2 = el.getBoundingClientRect(); settings.ticketPos = { x: r2.left, y: r2.top }; saveSettings(); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  });
+  window.addEventListener('resize', () => { if (settings.side && !isMobileTicket()) placeTicketFromSettings(); });
+}
+function popOutTicket() {
+  if (isMobileTicket()) return;
+  if (ticketWin && !ticketWin.closed) { ticketWin.focus(); return; }
+  ticketWin = window.open('ticket-popup.html', 'rt-trade', 'width=360,height=700,resizable=yes,scrollbars=yes');
+  if (!ticketWin) { toast('warn', 'Pop-out blocked', 'Allow pop-ups for this site to open the ticket in its own window.'); return; }
+  settings.side = true; saveSettings(); applyTicketChrome();
+  const poll = setInterval(() => { if (!ticketWin || ticketWin.closed) { clearInterval(poll); ticketWin = null; applyTicketChrome(); } }, 400);
+}
+function ticketBridge() {
+  const txt = id => { const el = $(id); return el ? el.textContent : '—'; };
+  return {
+    state() {
+      const o = settings.ord || {};
+      return {
+        equity: txt('sEquity'), balance: txt('sBalance'), pnl: txt('sPnl'), sess: txt('sSess'),
+        bid: txt('bidPx'), ask: txt('askPx'), spread: txt('sprd'),
+        type: o.type || 'market', size: o.size, limit: ($('limitPrice') && $('limitPrice').value) || '',
+        sl: ($('sl') && $('sl').value) || o.sl || '', tp: ($('tp') && $('tp').value) || o.tp || ''
+      };
+    },
+    set(p) {
+      const o = settings.ord;
+      if (p.type) { o.type = p.type; document.querySelectorAll('#ordType button').forEach(b => b.classList.toggle('on', b.dataset.ot === p.type)); const pf = $('priceField'); if (pf) pf.hidden = p.type === 'market'; }
+      if (p.size != null && p.size !== '') { o.size = Number(p.size); if ($('size')) $('size').value = p.size; }
+      if (p.limit != null && $('limitPrice')) $('limitPrice').value = p.limit;
+      if (p.sl != null) { o.sl = p.sl; if ($('sl')) $('sl').value = p.sl; }
+      if (p.tp != null) { o.tp = p.tp; if ($('tp')) $('tp').value = p.tp; }
+      saveSettings(); refresh();
+    },
+    order(side, price) {
+      const o = settings.ord;
+      if (o.type !== 'market' && price) { const pf = $('limitPrice'); if (pf) pf.value = price; }
+      ticketOrder(side);
+    },
+    flatten() { flatten('flatten'); },
+    setStops(sl, tp) { if ($('sl')) $('sl').value = sl; if ($('tp')) $('tp').value = tp; if (typeof updateStops === 'function') updateStops(); },
+    onPopClose() { ticketWin = null; applyTicketChrome(); }
+  };
+}
+
 function refresh() {
   const have = !!S, p = have ? lastPrice() : null, u = p != null ? account.unrealized(p) : 0, eq = p != null ? account.equity(p) : account.balance;
   const set = (id, v, c) => { const el = $(id); el.textContent = v; if (c !== undefined) el.className = c; };
@@ -1397,9 +1495,9 @@ function refresh() {
   document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === settings.tf));
   $('gate').hidden = have;
   document.body.classList.toggle('live', have); renderLiveBar();
-  document.body.classList.toggle('side-off', !settings.side); document.body.classList.toggle('dock-off', !settings.dock);
+  document.body.classList.toggle('dock-off', !settings.dock);
+  applyTicketChrome();
   $('soundBtn').innerHTML = icon(settings.sound ? 'volume-2' : 'volume-x'); $('soundBtn').classList.toggle('on', settings.sound);
-  $('sideBtn').innerHTML = icon(settings.side ? 'panel-right-close' : 'panel-right-open');
   const pp = account.pos; $('mFlat').hidden = !pp; $('mFlat').textContent = pp ? `Close ${money(u, true)}` : '';
   $('mSheetLbl').textContent = (settings.ord.sizeMode === 'risk' ? settings.ord.riskVal + (settings.ord.riskMode === 'pct' ? '%' : '$') + ' risk' : 'Size ' + (num('size') ?? '')) ;
   updateLegend(); updateLive(); updateNaked(); updateTicketInfo(); evalChallenge();
@@ -1725,12 +1823,12 @@ async function applyMerged(m) {
   let ticketChanged = false;
   if (m.settings) {
     const ms = m.settings; ticketChanged = JSON.stringify(ms.ord) !== JSON.stringify(settings.ord);
-    for (const k of ['tz', 'speed', 'strict', 'tf', 'tfFav', 'tfFavV', 'tfMenu', 'ind', 'look', 'costs', 'chal']) if (ms[k] !== undefined) settings[k] = ms[k];
+    for (const k of ['tz', 'speed', 'strict', 'tf', 'tfFav', 'tfFavV', 'tfMenu', 'side', 'ticketPos', 'ind', 'look', 'costs', 'chal']) if (ms[k] !== undefined) settings[k] = ms[k];
     const upgraded = settings.ind && settings.ind.pack !== 'naked1';
     if (upgraded) { settings.ind = JSON.parse(JSON.stringify(NAKED_IND)); settings.look = Object.assign(settings.look || {}, { log: true }); settings.ts = Date.now(); }
     if (ms.ord) settings.ord = Object.assign({}, settings.ord, ms.ord);
     LS.set('tzPinned', !!ms.tzPinned); if (!upgraded) settings.ts = ms.ts || 0;
-    $('tz').value = settings.tz; renderTfs(); if (chart) applyLook(); LS.set('settings', settings); lastJ.settings = JSON.stringify(sharedSettings(settings));
+    $('tz').value = settings.tz; renderTfs(); if (chart) applyLook(); applyTicketChrome(); LS.set('settings', settings); lastJ.settings = JSON.stringify(sharedSettings(settings));
   }
   if (m.played) LS.set('played', m.played);
   if (m.notes) { LS.set('notes', m.notes); const n = $('notes'); if (n && document.activeElement !== n) n.value = ((m.notes[S ? S.id : '_']) || {}).text || ''; }
@@ -1835,7 +1933,10 @@ async function init() {
   $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('anaClose').onclick = () => { $('anaModal').hidden = true; }; $('trClose').onclick = $('trDone').onclick = () => { $('tradeModal').hidden = true; if (!$('anaModal').hidden) openAnalytics(); renderDock(); }; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
   applyLook();
   $('soundBtn').onclick = () => { settings.sound = !settings.sound; saveSettings(); refresh(); if (settings.sound) beep(SND.fill); };
-  $('sideBtn').onclick = () => { settings.side = !settings.side; saveSettings(); refresh(); };
+  $('sideBtn') && ($('sideBtn').onclick = () => toggleTicket());
+  $('tradeBtn') && ($('tradeBtn').onclick = ev => { ev.preventDefault(); toggleTicket(); });
+  $('ticketPop') && ($('ticketPop').onclick = ev => { ev.preventDefault(); ev.stopPropagation(); popOutTicket(); });
+  bindTicketDrag();
   $('dockToggle').onclick = () => { settings.dock = !settings.dock; LS.set('settingsTouched', true); saveSettings(); refresh(); };
   $('dockTabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (!settings.dock) { settings.dock = true; refresh(); } setTab(b.dataset.tab); } };
   $('csvBtn').onclick = $('sumCsv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([E.Account.toCSV(account.trades)], { type: 'text/csv' })); a.download = 'replay-trades.csv'; a.click(); };
@@ -1856,7 +1957,7 @@ async function init() {
   ['size', 'riskVal', 'sl', 'tp', 'limitPrice'].forEach(id => $(id).addEventListener('input', () => { syncTicketUI(); }));
   $('lpNow').onclick = () => { if (S) $('limitPrice').value = lastPrice().toFixed(dec()); updateTicketInfo(); };
   $('buy').onclick = () => ticketOrder('long'); $('sell').onclick = () => ticketOrder('short');
-  $('mBuy').onclick = () => ticketOrder('long'); $('mSell').onclick = () => ticketOrder('short'); $('mSheet').onclick = () => toggleSheet(); $('sheetClose').onclick = () => toggleSheet(false);
+  $('mBuy').onclick = () => ticketOrder('long'); $('mSell').onclick = () => ticketOrder('short'); $('mSheet').onclick = () => toggleSheet(); $('sheetClose').onclick = () => { if (isMobileTicket()) toggleSheet(false); else closeTicket(); };
   $('mFlat').onclick = () => flatten('flatten');
   $('flat').onclick = () => flatten('flatten'); $('setstops').onclick = updateStops;
   document.addEventListener('keydown', onKey);
@@ -1876,7 +1977,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E, TVUI: window.TVUI, TVSET: window.TVSET, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries };
   if (S && !S.ended) setPlaying(true);
 }
 const EXTRA_HELP = [];
@@ -1904,8 +2005,8 @@ function onKey(e) {
   const k = e.key;
   if (k === 'Delete' || k === 'Backspace') { if (sel) { e.preventDefault(); deleteSelected(); } return; }
   if (k === ' ') { e.preventDefault(); if (S) setPlaying(!S.playing); }
-  else if (k === 'b' || k === 'B') marketOrder('long');
-  else if (k === 's' || k === 'S') marketOrder('short');
+  else if (k === 'b' || k === 'B') { openTicket(); marketOrder('long'); }
+  else if (k === 's' || k === 'S') { openTicket(); marketOrder('short'); }
   else if (k === 'f' || k === 'F') flatten('flatten');
   else if (k === '?') openHelp();
   else if (k === '/') { e.preventDefault(); const ss = $('symSearch'); if (ss) { ss.focus(); ss.select(); } }

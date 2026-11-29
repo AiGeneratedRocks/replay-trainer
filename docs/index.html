@@ -37,7 +37,8 @@
     <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><i data-icon="keyboard"></i></button>
     <button class="icon-btn" id="pauseBtn" title="Pause" hidden><i data-icon="pause" data-size="18"></i></button>
     <button class="icon-btn" id="moreBtn" title="Menu">···</button>
-    <button class="icon-btn" id="sideBtn" title="Toggle order panel"><i data-icon="panel-right-close"></i></button>
+    <button id="tradeBtn" class="trade-btn" title="Order ticket (Trade)">Trade</button>
+    <button class="icon-btn" id="sideBtn" title="Toggle order panel" hidden><i data-icon="panel-right-close"></i></button>
   </header>
 
   <div id="workspace">
@@ -185,7 +186,13 @@
       <div id="rpObjects" hidden><div id="objTree"></div></div>
     </aside>
     <aside id="side">
-      <div class="sheet-handle"><span></span><b>Order ticket</b><button class="icon-btn" id="sheetClose"><i data-icon="chevron-down"></i></button></div>
+      <div class="sheet-handle" id="ticketDrag">
+        <span class="drag-dots" aria-hidden="true"></span>
+        <b>Trade</b>
+        <span class="grow"></span>
+        <button class="icon-btn" id="ticketPop" title="Pop out to a new window">↗</button>
+        <button class="icon-btn" id="sheetClose" title="Close"><i data-icon="x" data-size="16"></i><i class="sheet-chev" data-icon="chevron-down" data-size="16"></i></button>
+      </div>
       <div class="card" id="acct">
         <div class="acct-main"><span>Equity</span><b id="sEquity">-</b></div>
         <div class="acct-grid">

@@ -24,8 +24,9 @@
     <button class="icon-btn" id="anaBtn" title="Analytics &amp; journal (A)"><i data-icon="chart-column"></i></button>
     <button class="icon-btn" id="setBtn" title="Settings: costs, colours, layout (,)"><i data-icon="settings"></i></button>
     <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><i data-icon="keyboard"></i></button>
+    <button class="icon-btn" id="pauseBtn" title="Pause" hidden><i data-icon="pause" data-size="18"></i></button>
+    <button class="icon-btn" id="moreBtn" title="Menu">···</button>
     <button class="icon-btn" id="sideBtn" title="Toggle order panel"><i data-icon="panel-right-close"></i></button>
-    <button class="btn primary" id="newBtn"><i data-icon="shuffle" data-size="14"></i><span>New session</span></button>
   </header>
 
   <div id="workspace">
@@ -50,16 +51,8 @@
         <div id="legend"></div>
         <svg id="drawsvg"></svg>
         <div id="overlay"></div>
-        <div id="playbar">
-          <button id="play" class="round" title="Play / pause (Space)"><i data-icon="play" data-size="18"></i></button>
-          <div class="pills small" id="speeds"><button data-sp="1">1x</button><button data-sp="2">2x</button><button data-sp="5">5x</button></div>
-          <button id="stepBtn" class="icon-btn" title="Next bar (→)"><i data-icon="step-forward"></i></button>
-          <div class="pills small" id="skips"><button data-skip="5">+5m</button><button data-skip="15">+15m</button></div>
-          <button id="strictBtn" class="chipbtn" title="Strict mode: locks 1x and disables skip"><i data-icon="lock-open" data-size="14"></i> Strict</button>
-          <div class="progress" title="Session progress"><div id="progBar"></div><span id="progText">0:00</span></div>
-        </div>
+        <div id="gate"><button id="goBtn" class="btn primary big">Go</button></div>
         <div id="ctxmenu" hidden></div>
-        <div id="waiting"><div><i data-icon="chart-candlestick" data-size="34"></i><p>Press <b>Play</b> or <kbd>Space</kbd> to start the clock</p></div></div>
       </div>
 
       <section id="dock">
@@ -72,7 +65,6 @@
             <button data-tab="stats">Stats / Journal</button>
           </div>
           <div class="grow"></div>
-          <button class="chipbtn" id="finishBtn"><i data-icon="trophy" data-size="14"></i> Finish session</button>
           <button class="chipbtn" id="csvBtn"><i data-icon="download" data-size="14"></i> CSV</button>
           <button class="icon-btn" id="dockToggle" title="Collapse"><i data-icon="chevron-down"></i></button>
         </div>

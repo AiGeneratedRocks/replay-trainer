@@ -12,10 +12,11 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   const touch = async (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   await pg.goto(URL); await pg.waitForFunction(() => window.__rt, null, { timeout: 30000 });
   ok(await pg.evaluate(() => document.body.classList.contains('mobile')), 'mobile layout active');
+  await pg.tap('#moreBtn'); await pg.tap('#newBtn');
   await pg.waitForSelector('#startModal:not([hidden])'); await pg.waitForTimeout(600); await pg.screenshot({ path: `${SHOTS}/${P}m1-start.png` });
   await pg.tap('#marketCards [data-m="futures"]'); await pg.tap('#instChips [data-s="ES=F"]'); await pg.tap('#startGo');
   await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
-  await pg.tap('#play'); await pg.waitForTimeout(2500);
+  await pg.tap('#pauseBtn'); await pg.waitForTimeout(2500);
   const ticks = await pg.evaluate(() => __rt.S.idx * 60 + __rt.S.tick); ok(ticks >= 2, `plays on phone (${ticks} ticks in 2.5s)`);
   // quick trade bar: tap BUY
   await pg.tap('#mBuy'); const pos = await pg.evaluate(() => JSON.parse(JSON.stringify(__rt.account.pos))); ok(pos && pos.side === 'long', `BUY from bottom bar, entry ${pos && pos.entry}`);
@@ -40,7 +41,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.tap('#dockToggle'); await pg.waitForTimeout(400);
   await pg.screenshot({ path: `${SHOTS}/${P}m3-main-portrait.png` });
   ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'no horizontal page scroll');
-  ok(await pg.evaluate(() => { const r = document.getElementById('playbar').getBoundingClientRect(), m = document.getElementById('mbar').getBoundingClientRect(); return r.bottom <= m.top + 1 && r.left >= 0 && r.right <= innerWidth + 1; }), 'playback bar visible above trade bar');
+  ok(await pg.evaluate(() => { const r = document.getElementById('pauseBtn').getBoundingClientRect(), c = document.getElementById('chart').getBoundingClientRect(); return !document.getElementById('playbar') && r.bottom <= c.top + 2; }), 'pause sits in the header, not on the chart');
   ok(await pg.evaluate(() => 'serviceWorker' in navigator && !!document.querySelector('link[rel=manifest]')), 'manifest linked');
   // landscape
   await pg.setViewportSize({ width: 915, height: 412 }); await pg.waitForTimeout(700);

@@ -7,7 +7,8 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' }), pg = await ctx.newPage(), errs = [];
   pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => m.type() === 'error' && errs.push(m.text()));
   const shot = async n => { await pg.waitForTimeout(350); await pg.screenshot({ path: `${SHOTS}/${P}${n}.png` }); };
-  await pg.goto(URL); await pg.waitForFunction(() => window.__rt, null, { timeout: 30000 }); await pg.waitForSelector('#startModal:not([hidden])');
+  await pg.goto(URL); await pg.waitForFunction(() => window.__rt, null, { timeout: 30000 });
+  await pg.click('#moreBtn'); await pg.click('#newBtn'); await pg.waitForSelector('#startModal:not([hidden])');
   const idx = await pg.evaluate(() => fetch('data/index.json').then(r => r.json()));
   const depth = Object.fromEntries(idx.map(i => [i.sym, i.days.length]));
   ok(depth.BTCUSDT >= 700 && depth.EURUSD >= 300 && depth.USA500IDXUSD >= 300 && depth.XRPUSDT >= 700 && depth.DEUIDXEUR >= 300, `deep history: BTC ${depth.BTCUSDT}d, EURUSD ${depth.EURUSD}d, US500 ${depth.USA500IDXUSD}d`);
@@ -71,7 +72,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   ok(lossRows.length >= 0 && lossRows.every(t => t.startsWith('-') || t === '$0.00'), `history filter: losses only (${lossRows.length})`);
 
   // 6. prop challenge
-  await pg.click('#newBtn'); await pg.click('#modeSeg [data-v="random"]'); await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="USA500IDXUSD"]');
+  await pg.click('#moreBtn'); await pg.click('#newBtn'); await pg.click('#modeSeg [data-v="random"]'); await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="USA500IDXUSD"]');
   await pg.check('#chalOn'); await pg.fill('#startBal', '50000'); await shot('challenge-setup');
   pg.once('dialog', d => d.accept()); await pg.click('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden && __rt.settings.chal, null, { timeout: 60000 });
   ok(await pg.evaluate(() => __rt.account.balance === 50000 && __rt.settings.chal.status === 'active'), 'challenge started at $50,000');

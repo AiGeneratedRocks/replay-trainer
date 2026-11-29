@@ -749,7 +749,7 @@ async function startSession(market, sym, balance, opt) {
     $('startModal').hidden = true; $('sumModal').hidden = true;
     resetTicketForInst(); saveSession(); saveSettings(); setChartData(); setPlaying(false); refresh(); renderDock();
     loadHourly(S);
-    toast('info', `${inst.name}`, `${p.rule.label}. Press Space to start.`);
+    toast('info', inst.name, 'Market open');
   } catch (e) { toast('error', 'Could not start session', e.message); }
   btn.disabled = false; btn.lastChild.textContent = ' Start session';
 }
@@ -805,7 +805,7 @@ function step() {
 function setPlaying(on) {
   if (!S) on = false;
   if (S) S.playing = on;
-  $('play').classList.toggle('playing', on); $('play').innerHTML = icon(on ? 'pause' : 'play', 18);
+  const b = $('pauseBtn'); if (b) { b.hidden = !S; b.innerHTML = icon(on ? 'pause' : 'play', 18); b.title = on ? 'Pause' : 'Resume'; }
   if (on) { S.lastWall = performance.now(); if (!loop) loop = setInterval(tickLoop, 100); if (settings.sound && !actx) beep([[1, 0.01]]); }
   else if (loop) { clearInterval(loop); loop = null; saveSession(); }
   refresh();
@@ -813,7 +813,7 @@ function setPlaying(on) {
 function tickLoop() {
   if (!S || !S.playing) return;
   const now = performance.now(), dt = Math.min(now - S.lastWall, 5000); S.lastWall = now;
-  S.acc += dt * (settings.strict ? 1 : settings.speed) / 1000;
+  S.acc += dt / 1000;
   let n = Math.floor(S.acc); S.acc -= n;
   while (n-- > 0) { if (!step()) { S.acc = 0; break; } }
   maybeLoadMore(); refresh();
@@ -945,7 +945,8 @@ function refresh() {
   set('tbBalance', money(account.balance)); set('tbEquity', money(eq)); set('tbPnl', money(u, true), cls(u));
   set('sEquity', money(eq)); set('sBalance', money(account.balance)); set('sPnl', money(u, true), cls(u)); const sp = sessionPnl(); set('sSess', money(sp, true), cls(sp));
   $('clock').textContent = have ? fmtTime(nowT(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--';
-  $('clockDate').textContent = have ? `${fmtTime(nowT(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} · ${S.label}` : 'no session';
+  $('clockDate').textContent = '';
+  document.title = have && inst ? (inst.short || inst.sym) : 'Replay Trainer';
   $('instSym').textContent = inst ? (inst.short || inst.sym) : 'Select market'; $('instSub').textContent = inst ? MARKETS[inst.market] : '';
   if (have && p != null) {
     const mid = p, bid = account.bid(mid), ask = account.ask(mid);
@@ -953,12 +954,8 @@ function refresh() {
     const spr = inst.spread && account.spreadOn ? (inst.spread / inst.pip) : 0; $('sprd').textContent = spr ? (spr < 10 ? spr.toFixed(1) : Math.round(spr)) + (inst.pipLabel === 'pips' ? 'p' : '') : '0';
   }
   document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === settings.tf));
-  const strict = settings.strict;
-  document.querySelectorAll('#speeds button').forEach(b => { b.disabled = strict; b.classList.toggle('on', (strict ? 1 : settings.speed) === +b.dataset.sp); });
-  document.querySelectorAll('#skips button').forEach(b => b.disabled = strict || !have); $('stepBtn').disabled = strict || !have;
-  $('strictBtn').classList.toggle('on', strict); $('strictBtn').innerHTML = icon(strict ? 'lock' : 'lock-open', 14) + ' Strict';
-  $('waiting').hidden = !have || started();
-  if (have) { const total = S.planEnd - S.start, el = Math.max(0, nowT() - S.start); $('progBar').style.width = Math.min(100, el / total * 100) + '%'; $('progText').textContent = `${dur(el)} / ${dur(total)}`; }
+  $('gate').hidden = have;
+  document.body.classList.toggle('live', have);
   document.body.classList.toggle('side-off', !settings.side); document.body.classList.toggle('dock-off', !settings.dock);
   $('soundBtn').innerHTML = icon(settings.sound ? 'volume-2' : 'volume-x'); $('soundBtn').classList.toggle('on', settings.sound);
   $('sideBtn').innerHTML = icon(settings.side ? 'panel-right-close' : 'panel-right-open');
@@ -1232,7 +1229,7 @@ function openHelp() {
   if (popKind === 'help') return closePop();
   const pop = $('pop'); popKind = 'help'; pop.className = 'help';
   const row = (k, d) => `<div class="krow"><span>${d}</span><span>${k.map(x => `<kbd>${x}</kbd>`).join(' ')}</span></div>`;
-  pop.innerHTML = `<h4>Keyboard shortcuts</h4>${row(['Space'], 'Play / pause')}${row(['B'], 'Buy at market')}${row(['S'], 'Sell at market')}${row(['F'], 'Flatten position')}${row(['→'], 'Next bar (not in strict)')}${row(['1', '2', '3', '4'], 'Timeframe 1m / 5m / 15m / 1h. Type 22m, 9h, 3D or 1W in the box.')}${row(['H', 'T', 'R'], 'H-line / trend line / rectangle')}${row(['G', 'P', 'E'], 'Fib / long-short position / eraser')}${row(['I'], 'Indicators')}${EXTRA_HELP.map(x => row(x[0], x[1])).join('')}${row(['?'], 'This help')}${row(['Esc'], 'Close menus')}
+  pop.innerHTML = `<h4>Keyboard shortcuts</h4>${row(['Space'], 'Pause / resume')}${row(['B'], 'Buy at market')}${row(['S'], 'Sell at market')}${row(['F'], 'Flatten position')}${row(['1', '2', '3', '4'], 'Timeframe 1m / 5m / 15m / 1h. Type 22m, 9h, 3D or 1W in the box.')}${row(['H', 'T', 'R'], 'H-line / trend line / rectangle')}${row(['G', 'P', 'E'], 'Fib / long-short position / eraser')}${row(['I'], 'Indicators')}${EXTRA_HELP.map(x => row(x[0], x[1])).join('')}${row(['?'], 'This help')}${row(['Esc'], 'Close menus')}
     <p class="muted" style="margin:10px 0 0;font-size:12px">Drag the SL / TP / order tags on the chart to modify them. Right-click the chart for limit and stop orders.</p>`;
   const r = $('helpBtn').getBoundingClientRect(); pop.style.left = Math.min(r.left - 250, innerWidth - 360) + 'px'; pop.style.top = r.bottom + 6 + 'px'; pop.hidden = false;
 }
@@ -1301,6 +1298,18 @@ function initSync() {
   $('syncBtn').onclick = () => { saveSession(); cloud.syncNow(); };
 }
 
+async function goLive() {
+  if (S) return;
+  const b = $('goBtn'); b.disabled = true;
+  try { await startSession('any', '', null); if (S && !S.ended) setPlaying(true); }
+  finally { b.disabled = false; }
+}
+function openMore() {
+  showPop($('moreBtn'), `<div class="pophd">Menu</div><button class="btn" id="newBtn" style="width:100%;margin:4px 0">Choose a market</button><button class="btn" id="endBtn" style="width:100%">End day</button>`, 'more');
+  $('newBtn').onclick = () => { closePop(); openStartModal(); };
+  $('endBtn').onclick = () => { closePop(); if (!S) return; setPlaying(false); showSummary(false); };
+}
+
 // ---------------- init ----------------
 async function init() {
   Icons.hydrate();
@@ -1313,11 +1322,9 @@ async function init() {
   renderTfs();
   $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTf(+b.dataset.tf); };
   $('tfs').addEventListener('keydown', e => { if (e.target.id !== 'tfCustom' || e.key !== 'Enter') return; e.preventDefault(); const sec = E.parseTf(e.target.value); if (!sec) { toast('error', 'Timeframe', 'Type 22, 81m, 9h, 3D or 1W'); return; } e.target.value = ''; setTf(sec); });
-  $('play').onclick = () => { if (S) setPlaying(!S.playing); };
-  $('speeds').onclick = e => { const b = e.target.closest('button'); if (!b || settings.strict) return; settings.speed = +b.dataset.sp; saveSettings(); refresh(); };
-  $('skips').onclick = e => { const b = e.target.closest('button'); if (b) skip(+b.dataset.skip); };
-  $('stepBtn').onclick = stepBar;
-  $('strictBtn').onclick = () => { settings.strict = !settings.strict; if (settings.strict) settings.speed = 1; saveSettings(); refresh(); };
+  $('pauseBtn').onclick = () => { if (S) setPlaying(!S.playing); };
+  $('goBtn').onclick = goLive;
+  $('moreBtn').onclick = openMore;
   $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) setTool(b.dataset.tool); };
   $('clearDraw').onclick = () => { draw = emptyDraw(); saveDraw(); setTool('cursor'); };
   $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = openIndPop; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('anaClose').onclick = () => { $('anaModal').hidden = true; }; $('trClose').onclick = $('trDone').onclick = () => { $('tradeModal').hidden = true; if (!$('anaModal').hidden) openAnalytics(); renderDock(); }; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
@@ -1326,9 +1333,7 @@ async function init() {
   $('sideBtn').onclick = () => { settings.side = !settings.side; saveSettings(); refresh(); };
   $('dockToggle').onclick = () => { settings.dock = !settings.dock; LS.set('settingsTouched', true); saveSettings(); refresh(); };
   $('dockTabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (!settings.dock) { settings.dock = true; refresh(); } setTab(b.dataset.tab); } };
-  $('newBtn').onclick = openStartModal;
   $('csvBtn').onclick = $('sumCsv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([E.Account.toCSV(account.trades)], { type: 'text/csv' })); a.download = 'replay-trades.csv'; a.click(); };
-  $('finishBtn').onclick = () => { if (!S) return; setPlaying(false); showSummary(false); };
   $('sumClose').onclick = $('sumKeep').onclick = () => { $('sumModal').hidden = true; };
   $('sumNew').onclick = () => { $('sumModal').hidden = true; openStartModal(); };
   $('startClose').onclick = $('resumeBtn').onclick = () => { $('startModal').hidden = true; };
@@ -1354,11 +1359,10 @@ async function init() {
   initSync();
   await restoreSession();
   await Promise.race([cloud.syncNow(true), new Promise(r => setTimeout(r, 4000))]);   // adopt the other device's newer state before deciding what to show
-  const ok = !!S;
   syncTicketUI(); setTab(settings.tab); refresh();
   Icons.hydrate();
   window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E };
-  if (!ok) openStartModal();
+  if (S && !S.ended) setPlaying(true);
 }
 const EXTRA_HELP = [];
 const TOOL_KEYS = { h: 'hline', t: 'trend', r: 'rect', g: 'fib', p: 'pos', e: 'eraser' }, EXTRA_KEYS = {};
@@ -1374,7 +1378,6 @@ function onKey(e) {
   else if (k === 'b' || k === 'B') marketOrder('long');
   else if (k === 's' || k === 'S') marketOrder('short');
   else if (k === 'f' || k === 'F') flatten('flatten');
-  else if (k === 'ArrowRight') { e.preventDefault(); stepBar(); }
   else if (k === '?') openHelp();
   else if (TOOL_KEYS[k.toLowerCase()]) setTool(tool === TOOL_KEYS[k.toLowerCase()] ? 'cursor' : TOOL_KEYS[k.toLowerCase()]);
   else if (k === 'i' || k === 'I') openIndPop();

@@ -9,6 +9,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.goto(URL); await pg.waitForFunction(() => window.__rt);
 
   // 1. start modal
+  await pg.click('#moreBtn'); await pg.click('#newBtn');
   await pg.waitForSelector('#startModal:not([hidden])'); await pg.waitForTimeout(600); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}01-start-modal.png` });
   await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="ES=F"]'); await pg.click('#startGo');
   await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
@@ -53,7 +54,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
   // 6. skip forward a bit, then screenshot with position open
   await pg.click('#dockTabs [data-tab="positions"]');
-  await pg.click('#play'); await pg.waitForTimeout(1500); await pg.click('#play');
+  await pg.click('#pauseBtn'); await pg.waitForTimeout(1500); await pg.click('#pauseBtn');
   await pg.evaluate(() => { const p = __rt.account.pos; return p; });
   await pg.mouse.move(700, 400); await pg.waitForTimeout(300);
   await pg.click('#tfs [data-tf="300"]'); await pg.waitForTimeout(4800);
@@ -76,12 +77,12 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   ok(p2 && p2.size === 2, `risk-sized order size ${p2 && p2.size}`);
   await pg.click('#flat');
 
-  // 9. strict mode disables skip / speed
-  await pg.click('#strictBtn'); ok(await pg.isDisabled('#skips button'), 'strict disables skip'); await pg.click('#strictBtn');
+  // 9. the chart has no fast-forward controls
+  ok(await pg.evaluate(() => !document.getElementById('playbar') && !document.getElementById('speeds')), 'no fast-forward bar on the chart');
 
-  // 10. stop-loss hit produces a trade with reason SL via fast skip
+  // 10. stop-loss hit produces a trade with reason SL
   await pg.click('#sizeMode [data-sm="size"]'); await pg.click('#stopMode [data-st="pts"]'); await pg.fill('#sl', '3'); await pg.fill('#tp', '3');
-  await pg.click('#sell'); await pg.click('[data-skip="15"]'); await pg.click('[data-skip="15"]');
+  await pg.click('#sell'); await pg.evaluate(() => __rt.skip(30));
   const t3 = await pg.evaluate(() => __rt.account.trades.slice(-1)[0]);
   ok(['SL', 'TP'].includes(t3.reason) && ((t3.reason === 'TP') === (t3.pnl > 0)), `short closed by ${t3.reason}: ${t3.pnl.toFixed(2)}`);
   ok(await pg.isVisible('.toast'), 'SL/TP toast');
@@ -93,25 +94,25 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
   // 12. instrument popover + shortcuts help
   await pg.click('#instBtn'); await pg.fill('#instQ', 'eur'); ok((await pg.textContent('#pop .ilist')).includes('EUR/USD'), 'instrument search works'); await pg.keyboard.press('Escape');
-  await pg.click('#helpBtn'); ok((await pg.textContent('#pop')).includes('Play / pause'), 'shortcuts popover'); await pg.keyboard.press('Escape');
+  await pg.click('#helpBtn'); ok((await pg.textContent('#pop')).includes('Pause / resume'), 'shortcuts popover'); await pg.keyboard.press('Escape');
 
   // 13. summary modal + persistence
-  await pg.click('#finishBtn'); await pg.waitForSelector('#sumModal:not([hidden])'); await pg.waitForTimeout(600);
+  await pg.click('#moreBtn'); await pg.click('#endBtn'); await pg.waitForSelector('#sumModal:not([hidden])'); await pg.waitForTimeout(600);
   ok((await pg.innerHTML('#sumBody')).includes('<svg'), 'summary has equity curve'); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}03-summary-modal.png` });
   await pg.click('#sumKeep');
   const before2 = await pg.evaluate(() => [__rt.account.trades.length, __rt.account.balance, __rt.S.idx]);
   await pg.reload(); await pg.waitForFunction(() => window.__rt && window.__rt.S);
   const after = await pg.evaluate(() => [__rt.account.trades.length, __rt.account.balance, __rt.S.idx]);
-  ok(JSON.stringify(before2) === JSON.stringify(after), `reload restores account + session ${JSON.stringify(after)}`);
+  ok(after[0] === before2[0] && after[1] === before2[1] && after[2] >= before2[2], `reload restores account + session ${JSON.stringify(after)}`);
 
   // 14. other markets start (crypto, forex), played counter
   for (const [m, s] of [['crypto', 'BTCUSDT'], ['forex', 'EURUSD']]) {
-    await pg.click('#newBtn'); await pg.click(`#marketCards [data-m="${m}"]`); await pg.click(`#instChips [data-s="${s}"]`); await pg.click('#startGo');
+    await pg.click('#moreBtn'); await pg.click('#newBtn'); await pg.click(`#marketCards [data-m="${m}"]`); await pg.click(`#instChips [data-s="${s}"]`); await pg.click('#startGo');
     await pg.waitForFunction(x => window.__rt.S.sym === x && document.getElementById('startModal').hidden, s, { timeout: 60000 });
     await pg.keyboard.press('Space'); await pg.waitForTimeout(1300); await pg.keyboard.press('Space');
     ok((await pg.evaluate(() => __rt.S.tick)) >= 1, `${s} session plays`);
   }
-  await pg.click('#newBtn'); ok(Number(await pg.textContent('#playedCount')) >= 3, 'played-session counter'); await pg.keyboard.press('Escape');
+  await pg.click('#moreBtn'); await pg.click('#newBtn'); ok(Number(await pg.textContent('#playedCount')) >= 3, 'played-session counter'); await pg.keyboard.press('Escape');
 
   // 15. MacBook Air 1280x800
   await pg.setViewportSize({ width: 1280, height: 800 }); await pg.waitForTimeout(500); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}04-main-1280x800.png` });

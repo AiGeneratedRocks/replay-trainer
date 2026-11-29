@@ -139,7 +139,29 @@ def build_index():
     for i in insts:
         d = os.path.join(DATA, safe(i["sym"]))
         i["file"] = safe(i["sym"])
-        i["days"] = sorted(f[:-8] for f in os.listdir(d) if f.endswith(".json.gz") and os.path.getsize(os.path.join(d, f)) > 100) if os.path.isdir(d) else []
+        def _days(folder):
+            if not os.path.isdir(folder): return []
+            return sorted(f[:-8] for f in os.listdir(folder) if f.endswith(".json.gz") and os.path.getsize(os.path.join(folder, f)) > 100)
+        i["days"] = _days(d)
+        i["secDays"] = _days(os.path.join(d, "1s"))
+        i["trdDays"] = _days(os.path.join(d, "trd"))
+        kinds = {}
+        if os.path.isdir(d):
+            for name in os.listdir(d):
+                pth = os.path.join(d, name)
+                if os.path.isdir(pth) and name not in ("1s", "trd"):
+                    kinds[name] = _days(pth)
+        i["tfDays"] = kinds
+        real_ticks = set((kinds.get("10T") or []))
+        if i["source"] == "binance":
+            i["secApproxDays"] = []
+            i["secApprox"] = False
+        elif i["sym"] in DUKA_TICK_SYMS:
+            i["secApproxDays"] = [d for d in i["secDays"] if d not in real_ticks]
+            i["secApprox"] = bool(i["secApproxDays"])
+        else:
+            i["secApproxDays"] = list(i["secDays"])
+            i["secApprox"] = True
     with open(os.path.join(DATA, "index.json"), "w") as f: json.dump(insts, f, separators=(",", ":"))
     return insts
 
@@ -154,7 +176,15 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--source", default="")
     ap.add_argument("--workers", type=int, default=3)
+    ap.add_argument("--sec-days", type=int, default=5, help="days of 1-second and tick/range bars to keep")
+    ap.add_argument("--trd-days", type=int, default=2, help="days of compact trades (for 1T / 1R) to keep")
+    ap.add_argument("--ticks-only", action="store_true", help="skip 1-minute fetch; only seconds/ticks/ranges")
+    ap.add_argument("--skip-ticks", action="store_true", help="skip seconds/ticks/ranges")
     a = ap.parse_args()
+    if a.ticks_only:
+        fetch_intraday(a)
+        print(f"index.json: {sum(len(i['days']) for i in build_index())} instrument-days", flush=True)
+        return
     if a.repack:
         n = 0
         for root, _, files in os.walk(DATA):
@@ -208,5 +238,293 @@ def main():
             if day >= today: continue
             save(inst["sym"], day, [m[t] for t in sorted(m)])
         print(f"ok   {inst['sym']} yahoo {len(by_day)} days", flush=True)
-main()
-print(f"index.json: {sum(len(i['days']) for i in build_index())} instrument-days", flush=True)
+    if not a.skip_ticks:
+        fetch_intraday(a)
+
+# --- appended helpers are inserted into fetch.py before __main__ ---
+
+def path_kind(sym, day, kind):
+    return os.path.join(DATA, safe(sym), kind, f"{day}.json.gz")
+
+def save_kind(sym, day, kind, rows):
+    if not rows: return
+    os.makedirs(os.path.join(DATA, safe(sym), kind), exist_ok=True)
+    with gzip.open(path_kind(sym, day, kind), "wt", compresslevel=9) as f:
+        json.dump(pack(rows), f, separators=(",", ":"))
+
+def pack_trades(trades):
+    """Compact (time_ms, price, qty) rows. v=3."""
+    if not trades: return {"v": 3, "kind": "trd", "p": 0, "vp": 0, "t0": 0, "p0": 0, "r": []}
+    sample = trades[::max(1, len(trades)//4000)]
+    p = 0
+    prices = [t[1] for t in sample]
+    while p < 8 and any(abs(x * 10**p - round(x * 10**p)) > 1e-6 for x in prices): p += 1
+    vs = sorted(t[2] for t in sample) or [0]
+    med = vs[len(vs)//2]
+    vp = max(0, min(4, 3 - int(math.floor(math.log10(med))))) if med > 0 else 2
+    S, V = 10**p, 10**vp
+    t0, p0 = trades[0][0], round(trades[0][1] * S)
+    out, pt, pc = [], t0, p0
+    for t, price, qty in trades:
+        P = round(price * S)
+        out.append([t - pt, P - pc, round(qty * V)])
+        pt, pc = t, P
+    return {"v": 3, "kind": "trd", "p": p, "vp": vp, "t0": t0, "p0": p0, "r": out}
+
+def save_trades(sym, day, trades):
+    os.makedirs(os.path.join(DATA, safe(sym), "trd"), exist_ok=True)
+    blob = json.dumps(pack_trades(trades), separators=(",", ":")).encode()
+    gz = gzip.compress(blob, compresslevel=9)
+    if len(gz) > 2_200_000:
+        return False, len(gz)
+    with open(path_kind(sym, day, "trd"), "wb") as f:
+        f.write(gz)
+    return True, len(gz)
+
+def binance_1s_day(inst, day):
+    b = http(f"https://data.binance.vision/data/spot/daily/klines/{inst['sym']}/1s/{inst['sym']}-1s-{day}.zip")
+    if b is None: return []
+    z = zipfile.ZipFile(io.BytesIO(b))
+    rows = []
+    for line in z.read(z.namelist()[0]).decode().splitlines():
+        p = line.split(",")
+        if not p[0].isdigit(): continue
+        t = int(p[0])
+        while t > 1e11: t //= 1000
+        rows.append([t, float(p[1]), float(p[2]), float(p[3]), float(p[4]), float(p[5])])
+    return rows
+
+def binance_aggtrades(inst, day):
+    b = http(f"https://data.binance.vision/data/spot/daily/aggTrades/{inst['sym']}/{inst['sym']}-aggTrades-{day}.zip")
+    if b is None: return []
+    z = zipfile.ZipFile(io.BytesIO(b))
+    trades = []
+    for line in z.read(z.namelist()[0]).decode().splitlines():
+        p = line.split(",")
+        if not p or not p[0].lstrip("-").isdigit(): continue
+        ts = int(p[5])
+        if ts < 1e11: ts *= 1000
+        while ts > 1e14: ts //= 1000
+        trades.append((ts, float(p[1]), float(p[2])))
+    return trades
+
+def duka_ticks_day(inst, day):
+    y, m, d = map(int, day.split("-"))
+    div = inst["div"]
+    trades = []
+    for h in range(24):
+        body = duka_get(f"/datafeed/{inst['sym']}/{y}/{m-1:02d}/{d:02d}/{h:02d}h_ticks.bi5")
+        if not body: continue
+        try:
+            raw = lzma.decompress(body)
+        except Exception:
+            continue
+        if len(raw) % 20: continue
+        base_ms = int(dt.datetime(y, m, d, h, tzinfo=dt.timezone.utc).timestamp() * 1000)
+        for i in range(len(raw) // 20):
+            ms, ask, bid, av, bv = struct.unpack(">IIIff", raw[i*20:(i+1)*20])
+            mid = ((ask + bid) / 2) / div
+            vol = (av or 0) + (bv or 0)
+            trades.append((base_ms + ms, mid, vol))
+    return trades
+
+def trades_to_1s(trades):
+    if not trades: return []
+    bars, cur = [], None
+    for ts, price, qty in trades:
+        t = ts // 1000
+        if cur is None or cur[0] != t:
+            cur = [t, price, price, price, price, qty]; bars.append(cur)
+        else:
+            cur[2] = max(cur[2], price); cur[3] = min(cur[3], price); cur[4] = price; cur[5] += qty
+    return bars
+
+def trades_to_tick_bars(trades, n):
+    if not trades or n < 1: return []
+    bars, cur, cnt = [], None, 0
+    for ts, price, qty in trades:
+        t = ts // 1000
+        if cur is None or cnt >= n:
+            cur = [t, price, price, price, price, qty]; bars.append(cur); cnt = 1
+        else:
+            cur[2] = max(cur[2], price); cur[3] = min(cur[3], price); cur[4] = price; cur[5] += qty; cnt += 1
+    return bars
+
+def trades_to_range_bars(trades, rng):
+    if not trades or not rng: return []
+    bars, cur = [], None
+    for ts, price, qty in trades:
+        t = ts // 1000
+        if cur is None:
+            cur = [t, price, price, price, price, qty]; bars.append(cur); continue
+        cur[2] = max(cur[2], price); cur[3] = min(cur[3], price); cur[4] = price; cur[5] += qty
+        if cur[2] - cur[3] >= rng:
+            cur = None
+    return bars
+
+def mulberry32(a):
+    def rnd():
+        nonlocal a
+        a = (a + 0x6D2B79F5) & 0xFFFFFFFF
+        t = (a ^ (a >> 15)) & 0xFFFFFFFF
+        t = (t * (1 | a)) & 0xFFFFFFFF
+        # match JS Math.imul / uint32 as closely as we need for approximate paths
+        t = ((t + (((t ^ (t >> 7)) * 61) & 0xFFFFFFFF)) ^ t) & 0xFFFFFFFF
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296
+    return rnd
+
+def simulate_1s_from_1m(rows):
+    """Approximate 1-second bars from 1-minute OHLC (same idea as Engine.tickPath). Labelled approximate."""
+    out = []
+    for bar in rows:
+        t0, o, h, l, c, v = bar
+        n = 60
+        # simple deterministic path: O -> extreme -> other extreme -> C
+        bull = c >= o
+        first, second = (l, h) if bull else (h, l)
+        a = 18; b = 42
+        def at(i):
+            if i <= 0: return o
+            if i >= n-1: return c
+            if i <= a:
+                f = i / max(1, a); return o + (first - o) * f
+            if i <= b:
+                f = (i-a) / max(1, b-a); return first + (second - first) * f
+            f = (i-b) / max(1, n-1-b); return second + (c - second) * f
+        vol = (v or 0) / n
+        for i in range(n):
+            p = at(i)
+            p = min(h, max(l, p)) if h != l else o
+            if i == 0: p = o
+            if i == n-1: p = c
+            if i == a: p = first
+            if i == b: p = second
+            out.append([t0 + i, p, p, p, p, vol])
+        # ensure high/low were touched
+        if out:
+            mid_hi = t0 + a if not bull else t0 + b
+            mid_lo = t0 + b if not bull else t0 + a
+            # already set at a/b
+    return out
+
+def increment(inst):
+    dec = inst.get("dec")
+    if dec is not None: return 10 ** (-int(dec))
+    pip = inst.get("pip") or 0.0001
+    return pip
+
+def prune_kind(sym, kind, keep_days):
+    folder = os.path.join(DATA, safe(sym), kind)
+    if not os.path.isdir(folder): return 0
+    keep = set(days_back(keep_days))
+    n = 0
+    for f in os.listdir(folder):
+        if not f.endswith(".json.gz"): continue
+        day = f[:-8]
+        if day not in keep:
+            try:
+                os.remove(os.path.join(folder, f)); n += 1
+            except Exception:
+                pass
+    return n
+
+DUKA_TICK_SYMS = {"EURUSD", "GBPUSD", "USDJPY", "XAUUSD"}
+TICK_PRESETS = (("10T", 10), ("100T", 100), ("1000T", 1000))
+RANGE_PRESETS = (("10R", 10), ("100R", 100), ("1000R", 1000))
+
+def process_trades(inst, day, trades, want_trd, want_1s_from_trades=False):
+    notes = []
+    if not trades: return "no trades"
+    if want_1s_from_trades:
+        rows = trades_to_1s(trades)
+        save_kind(inst["sym"], day, "1s", rows)
+        notes.append(f"1s:{len(rows)}")
+    inc = increment(inst)
+    for label, n in TICK_PRESETS:
+        save_kind(inst["sym"], day, label, trades_to_tick_bars(trades, n))
+        notes.append(label)
+    for label, n in RANGE_PRESETS:
+        save_kind(inst["sym"], day, label, trades_to_range_bars(trades, n * inc))
+        notes.append(label)
+    if want_trd:
+        ok, sz = save_trades(inst["sym"], day, trades)
+        notes.append(f"trd:{'yes' if ok else 'skip'} {sz}")
+    return " ".join(notes)
+
+def fetch_intraday(a):
+    insts = json.load(open(os.path.join(HERE, "instruments.json")))
+    only = set(filter(None, getattr(a, "only", "").split(",")))
+    if only:
+        insts = [i for i in insts if i["sym"] in only]
+    sec_days = days_back(getattr(a, "sec_days", 5) or 5)
+    trd_days = set(days_back(getattr(a, "trd_days", 2) or 2))
+    workers = max(1, getattr(a, "workers", 3) or 3)
+
+    def run_crypto(job):
+        inst, day = job
+        try:
+            rows = binance_1s_day(inst, day)
+            if rows: save_kind(inst["sym"], day, "1s", rows)
+            trades = binance_aggtrades(inst, day)
+            extra = process_trades(inst, day, trades, want_trd=(day in trd_days), want_1s_from_trades=not rows)
+            return f"ok   {inst['sym']} {day} 1s:{len(rows)} {extra}"
+        except Exception as e:
+            return f"FAIL {inst['sym']} {day} {e}"
+
+    def run_duka(job):
+        inst, day = job
+        try:
+            trades = duka_ticks_day(inst, day)
+            if not trades:
+                # fall back to approximate 1s from 1m if we have it
+                p = path_for(inst["sym"], day)
+                if os.path.exists(p):
+                    rows = load(inst["sym"], day)
+                    save_kind(inst["sym"], day, "1s", simulate_1s_from_1m(rows))
+                    # mark approx by writing a sidecar? index secApprox covers symbols without real ticks
+                    return f"ok   {inst['sym']} {day} 1s-approx:{len(rows)*60} (no ticks)"
+                return f"ok   {inst['sym']} {day} no ticks"
+            extra = process_trades(inst, day, trades, want_trd=(day in trd_days), want_1s_from_trades=True)
+            return f"ok   {inst['sym']} {day} ticks:{len(trades)} {extra}"
+        except Exception as e:
+            return f"FAIL {inst['sym']} {day} {e}"
+
+    crypto_jobs = [(i, day) for i in insts if i["source"] == "binance" for day in sec_days]
+    duka_days = days_back(min(3, getattr(a, "sec_days", 5) or 5))
+    duka_jobs = [(i, day) for i in insts if i["source"] == "dukascopy" and i["sym"] in DUKA_TICK_SYMS
+                 for day in duka_days if dt.date.fromisoformat(day).weekday() != 5]
+
+    print(f"{len(crypto_jobs)} crypto 1s/tick days, {len(duka_jobs)} dukascopy tick days", flush=True)
+    with cf.ThreadPoolExecutor(workers) as ex:
+        for r in ex.map(run_crypto, crypto_jobs):
+            print(r, flush=True)
+    with cf.ThreadPoolExecutor(max(1, min(workers, 2))) as ex:
+        for r in ex.map(run_duka, duka_jobs):
+            print(r, flush=True)
+
+    # Yahoo + remaining dukascopy: approximate 1s from 1-minute bars only
+    approx_insts = [i for i in insts if i["source"] == "yahoo" or (i["source"] == "dukascopy" and i["sym"] not in DUKA_TICK_SYMS)]
+    for inst in approx_insts:
+        n = 0
+        for day in days_back(min(5, getattr(a, "sec_days", 5) or 5)):
+            if not os.path.exists(path_for(inst["sym"], day)): continue
+            if os.path.exists(path_kind(inst["sym"], day, "1s")): continue
+            rows = load(inst["sym"], day)
+            if not rows: continue
+            save_kind(inst["sym"], day, "1s", simulate_1s_from_1m(rows))
+            n += 1
+        if n: print(f"ok   {inst['sym']} 1s-approx {n} days", flush=True)
+
+    # prune stale high-res files
+    kinds = ["1s", "trd"] + [k for k,_ in TICK_PRESETS] + [k for k,_ in RANGE_PRESETS]
+    pruned = 0
+    for inst in insts:
+        for kind in kinds:
+            keep = getattr(a, "trd_days", 2) if kind == "trd" else getattr(a, "sec_days", 5)
+            pruned += prune_kind(inst["sym"], kind, keep or 5)
+    if pruned: print(f"pruned {pruned} old high-res files", flush=True)
+
+
+if __name__ == '__main__':
+    main()
+    print(f"index.json: {sum(len(i['days']) for i in build_index())} instrument-days", flush=True)

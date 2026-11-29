@@ -1,140 +1,136 @@
-# TradingView parity plan
+# TradingView parity plan (1:1 copy)
 
-Caleb wants the replay trainer to feel like TradingView desktop: the same buttons, click/right-click behaviour, a right-side watchlist that can search every asset, and switchable indicator templates (including BareNakedCrypto presets from `/workspace/tv-templates/spec.md`).
+Caleb’s instruction is to copy TradingView 100%, not to ship a short feature list. This file records the foundation decision, a written 1:1 audit against real TradingView, and the build order.
 
-The live session and replay engine stay as they are. New state (templates, watchlist, alerts, richer drawings) syncs through the existing Turso key/value path. On a phone, extra panels collapse into sheets.
+The live session, replay engine, Turso sync, and mobile sheets stay intact. Caleb also edits this repo: never revert his commits, never force-push.
 
-I could not open the attached TradingView screenshot from this subagent (it is a private file). The gap list below is taken from that brief, from the current `/docs` UI, and from a typical TV desktop chart chrome.
+I could not open the attached TradingView desktop screenshot from this subagent (it is a private file; only the parent agent can read it). The audit uses TradingView’s public help centre (https://www.tradingview.com/support/), public Charting Library docs, and known Supercharts behaviour.
 
-## Gap list
+## 1. Foundation decision
 
-Status: **have** (good enough), **partial** (exists but not TV-like), **missing**.
+**Keep Lightweight Charts and copy TradingView’s UI 1:1 ourselves. Do not embed TradingView Advanced Charts / Charting Library or Trading Platform.**
 
-### Left drawing toolbar
-| TV feature | Status | Notes |
-|---|---|---|
-| Cursor / selection | partial | We have a cursor tool. No crosshair-vs-cursor modes (TV has cursor, crosshair, and a measuring cursor). |
-| Trend line | partial | Two-click trend line. No ray (extends one way) or extended line (both ways). |
-| Horizontal line | partial | Click-to-place. No horizontal ray. |
-| Vertical line | missing | |
-| Parallel / regression channel | missing | |
-| Fib retracement | partial | Two-click fib. No fib extension / fib channel / fib timezone. |
-| Shapes (rect, circle, ellipse, triangle) | partial | Rectangle only. |
-| Text / notes / callouts | missing | |
-| Emoji / icon stamps | missing | |
-| Long / short position + R:R | have | Entry then stop; draggable TP/SL. |
-| Measure / ruler | missing | |
-| Zoom tool (box zoom) | missing | Chart pinch/scroll zoom exists via Lightweight Charts. |
-| Magnet mode (snap to OHLC) | missing | |
-| Stay in drawing mode | missing | We drop back to the cursor after one shape. |
-| Lock all drawings | missing | |
-| Hide all drawings | missing | |
-| Delete all | have | Trash button. |
-| Select / drag / edit a drawing | partial | Position tool handles drag; lines are not selectable or moveable. No style toolbar (colour, width, style) on select. |
-| Delete selected (Del / Backspace) | missing | Eraser only. |
-| Undo / redo drawings | missing | |
+Reasons:
 
-### Top bar
-| TV feature | Status | Notes |
-|---|---|---|
-| Symbol search | partial | Instrument button + market chips. Not a type-to-search over every asset. |
-| Timeframe dropdown + favourites | partial | Pill row of TFs, custom type-in, `tfFav` already stored. Not a TV-style dropdown with a favourites star. |
-| Chart type (candles / bars / line / area / Heikin Ashi) | missing | Always candlesticks. |
-| Indicators dialog (search + favourites) | partial | Popover of on/off toggles and lengths. No search, no favourites, no per-indicator settings window. |
-| Indicator templates (save / load / switch / rename / delete) | missing | One hard-coded Naked pack (`NAKED_IND`). No user templates, no dropdown. |
-| BareNakedCrypto presets | partial | EMA 9/30/50/100/200 colours, RSI levels, Keltner, both Stochs, Ichimoku, Watson math already exist in `indicators.js`. They are jammed into one pack, not five switchable templates. |
-| Alerts | missing | No price alerts during replay. |
-| Replay controls in the top bar | partial | Go / Go Live / pause live in the top bar; no TV-style replay bar (because Caleb hid the fast-forward bar). |
-| Undo / redo | missing | |
-| Layout picker | partial | Single vs two-chart in Settings. No saved multi-chart layouts. |
-| Settings gear | have | Costs, colours, layout, log. |
-| Fullscreen | missing | |
-| Snapshot / screenshot | partial | Journal auto-snaps at entry/exit. No toolbar camera that copies/downloads the chart. |
+- Advanced Charts and Trading Platform live in **private** GitHub repos. Access requires submitting TradingView’s access-application form and being invited. We do not have that access, and this run must not stall on a form Caleb did not ask us to file.
+- The library is **not redistributable**. TradingView’s docs say it is prohibited to use any part of it in public repositories, and third-party copies may have legal consequences. This app is a **public** GitHub Pages site (`AiGeneratedRocks/replay-trainer` → `/docs`). Putting the library (or a leaked copy) here would violate that licence even if we obtained a zip.
+- Advanced Charts is “free” only when TradingView attribution stays visible **and** the environment is public and not behind a paywall — but we still cannot host the library files in this public repo.
+- Trading Platform is the paid product and has the same access/redistribution rules.
+- Open-source “trading_platform-like” clones would not be a 1:1 Supercharts copy, and swapping the chart engine would risk the replay engine, 76-hour live session, and Turso sync.
 
-### Right side
-| TV feature | Status | Notes |
-|---|---|---|
-| Icon rail (watchlist, alerts, object tree / data window) | missing | Right side is only the order ticket. |
-| Watchlist with sections | missing | Need Crypto / Forex / Futures / Indices / Metals, add/remove, last / change / % at *replay* time. |
-| Symbol search over every cached asset | missing | 30 instruments already in `instruments.json`; search must cover all of them. |
-| Symbol details under the watchlist | missing | |
-| Calendar / news | skipped | Per the brief. |
+Lightweight Charts v5 is already in `/docs`, is licensed for this use, and already paints our replay/live data. We keep it as the plotter and build the Supercharts chrome (timeframe menu, settings dialogs, drawing flyouts, layouts) ourselves so it looks and behaves like tradingview.com.
 
-### Chart interaction
-| TV feature | Status | Notes |
-|---|---|---|
-| Right-click chart menu | partial | Limit/stop at price only. Missing: reset view, add alert, add horizontal line, lock vertical cursor, remove drawings/indicators, settings. |
-| Right-click a drawing or indicator | missing | Settings, clone, hide, delete, visual order. |
-| Left-click select, drag to move, scroll to zoom | partial | LWC handles pan/zoom. Drawings mostly don't select. |
-| Double-click an indicator → settings | missing | |
-| Drag price scale to zoom, auto-fit | partial | LWC scale drag exists. No obvious auto-fit / reset button. |
-| Log / % toggles, bottom-right | partial | Log is in Settings (`look.log`, default on). No % scale, no always-visible bottom-right toggles. |
+Data limit (honest, not a licence issue): our history is **1-minute** bars. Tick, second, and true range intervals cannot be formed accurately from that. Those sections still appear in the interval menu, like TV, but are disabled with a short explanation. Every time-based interval (including custom 9m, 27m, 81m, 3h, 9h, 3D, and monthly 1M/3M/6M/12M) is aggregated from the 1-minute files.
 
-### Bottom bar
-| TV feature | Status | Notes |
-|---|---|---|
-| Date-range buttons (1D 5D 1M 3M 6M YTD 1Y 5Y All) in *replay* time | missing | |
-| Go to date | partial | Start-modal date picker only, not a mid-session jump. |
-| Time + timezone | partial | Clock and `#tz` live in the top bar. |
-| Log / auto toggle | partial | Log in Settings; no auto-fit toggle on a bottom bar. |
+## 2. 1:1 audit (as of commit 206d391, before this round)
 
-### Keyboard
-| TV feature | Status | Notes |
-|---|---|---|
-| Alt+H / Alt+T / Alt+F, Esc, Del, Ctrl+Z | missing | We have H T R G P E, I A J L, comma, Space, B S F, 1–4. Not TV's Alt- combos, Del, or undo. |
-| Typing a ticker opens symbol search | missing | |
+Status: **have** (good enough match), **partial** (exists but not TV-organised or not as customizable), **missing**.
 
-### Sync, replay, mobile
-| TV feature | Status | Notes |
-|---|---|---|
-| Sync drawings | partial | Per-instrument drawings already sync. New fields (style, extra tools) must stay in that object. |
-| Sync templates, watchlist, alerts | missing | Need new LWW keys in `sync.js`. |
-| Live session + engine | have | Do not break. |
-| Mobile | partial | Tools strip, bottom sheet for the ticket, dock tabs. New panels must become sheets. Watchlist / templates / indicator dialog must still be usable at 412×915. |
+Sources: [Time intervals](https://www.tradingview.com/support/solutions/43000747934-time-intervals-how-much-market-activity-each-candle-shows/), [Custom intervals](https://www.tradingview.com/support/solutions/43000543883-custom-chart-intervals-personalizing-your-analysis/), [How to change the time frame quickly](https://www.tradingview.com/support/solutions/43000762824-how-to-change-the-time-frame-quickly/), [How to configure your Supercharts](https://www.tradingview.com/support/solutions/43000748166-how-to-configure-your-supercharts/), [Getting started with Supercharts](https://www.tradingview.com/support/solutions/43000746464-supercharts-all-you-need-to-know/), [Layouts](https://www.tradingview.com/support/solutions/43000746975-tradingview-layouts-a-quick-guide/).
 
-## Phased order
+### 2.1 Timeframes
 
-Build in verified increments. After each phase: unit tests, a headless desktop + phone check, commit, push, confirm Pages, then run against the live URL (0 JS errors). Screenshots go to `screenshots/tv-*.png`. Never revert Caleb's work, never force-push.
+| # | TV behaviour | Status | Notes |
+|---|---|---|---|
+| T1 | Interval dropdown with sections TICKS, SECONDS, MINUTES (1,2,3,5,10,15,30,45), HOURS (1,2,3,4), DAYS (1D,1W,1M,3M,6M,12M), RANGES | missing | Ours is a flat pill row of mixed intervals, not sectioned. |
+| T2 | Star favourites appear as buttons on the top bar | partial | Custom TFs get auto-pinned; every listed TF is shown as a pill; no star control. |
+| T3 | “Add custom interval” (any number + unit) | partial | A type-in box exists (`22m`, `9h`, `3D`, `1W`). Not a TV “Add custom interval…” row with unit picker. `parseTf` cap is 31 days and `M` is not months. |
+| T4 | Collapse / expand each section | missing | |
+| T5 | Aggregate any custom interval from 1m data (9m, 27m, 81m, 3h, 9h, 3D for BNC) | have | `Engine.aggregate` already does this for ≥ 1m. |
+| T6 | Ticks / seconds / ranges present in the menu | missing | We have no tick/second data; menu should still show them, disabled. |
+| T7 | Type a number on the chart (e.g. `81`, `12D`, `3M`) and Enter | missing | `1`–`4` jump to 1m/5m/15m/1h; other keys open symbol search. |
 
-### Phase 1 — Chrome (the buttons he can see)
-TV-like shell around the existing chart:
+**Timeframes: 1 have, 2 partial, 4 missing.**
 
-- Left toolbar grouped like TV (cursor, lines, fibs, shapes, text, position, measure, then magnet / stay-in-mode / lock / hide / delete).
-- Top bar: type-to-search symbols, timeframe dropdown with favourites (keep `#tfs` so current tests still work), chart-type switcher, Indicators button, **Indicator templates** dropdown, alerts, undo/redo, snapshot, fullscreen. Keep Go Live, sync, settings, analytics.
-- Right icon rail + watchlist panel (sectioned, last/change/%, add/remove, search all 30 assets) and a symbol-details strip. Skip news.
-- Bottom bar: 1D–All in replay time, go-to-date, time zone, log / auto / % .
-- Phone: rail panels and the new dialogs open as sheets.
+### 2.2 Chart settings dialog
 
-### Phase 2 — Drawings that behave like TV
-Selectable, draggable, editable (colour/width/style bar on select), deletable. Add trend ray, horizontal ray, vertical line, channel, circle, text, measure, magnet, stay-in-drawing mode, lock all, hide all. Undo/redo stack. Keep existing `rt.draw` v2 and migrate new kinds under `by[SYM]`.
+TV gear (or double-click price/bars) opens a tabbed dialog: **Symbol**, **Status line**, **Scales and lines**, **Canvas**, **Trading**, **Alerts**, **Events**, plus **Template → Save as / Apply defaults**.
 
-### Phase 3 — Indicators dialog + BareNakedCrypto templates
-A searchable Indicators dialog with favourites and per-indicator settings (double-click a plot to open it). Template dropdown: switch, save current, rename, delete. Ship presets from the spec (unknown inputs flagged as defaults):
+| # | TV behaviour | Status | Notes |
+|---|---|---|---|
+| C1 | Tabbed settings dialog with those exact tabs | missing | One “Settings” modal: trading costs + a few chart colours / log / 1–2 layout. |
+| C2 | Symbol: candle body / border / wick colours, up and down | partial | Body (and wick tied to body) only. No separate border/wick. |
+| C3 | Colour bars based on previous close | missing | |
+| C4 | Precision and timezone on the Symbol tab | partial | Precision comes from the instrument; timezone is a top-bar select. |
+| C5 | Status line: logo/title, OHLC, change, volume, indicator titles / arguments / values | partial | Legend shows name, TF, OHLC, change. No toggles for volume or indicator args/values. |
+| C6 | Scales: price labels, countdown to bar close, scale modes (regular / % / indexed to 100 / log), lock price-to-bar ratio, left/right placement | partial | Bottom-right L / % / A. No countdown, no indexed-to-100, no lock ratio, right scale only. |
+| C7 | Canvas: background solid/gradient, vertical and horizontal grid colour, crosshair colour/style, watermark, text size, margins | partial | Dark background and grid on/off are hard-coded / one checkbox. |
+| C8 | Trading: buy/sell buttons, order lines, executions | partial | Ticket, overlay lines, and fill markers exist; not chart-settings toggles. |
+| C9 | Alerts tab (line colour, only active, toast behaviour) | missing | Price alerts exist in the right panel, not in chart settings. |
+| C10 | Events tab (ideas, earnings, dividends, splits, news) | missing | Skippable in substance (we are not a news terminal); the tab should still exist, mostly off / “not in replay data”. |
+| C11 | Template → Save as / Apply defaults for chart settings | missing | We have **indicator** templates only. |
 
-1. **BNC 1 – Regime** — Ichimoku baseline (Kijun 26, purple) + Leading Span A/B cloud only. Hide Tenkan and Chikou. Intended for BTC/ETH daily/weekly.
-2. **BNC 2 – EMA stack** — 9 white step line, 30 purple, 50 orange, 100 baby blue, 200 red. No 21.
-3. **BNC 3 – RSI** — RSI 14 close *(default, not stated)*, levels 36/46/56/65, with an MA *(length default 14)*.
-4. **BNC 4 – Stoch RSI** — slow at TV default 3-3-14-14 *(not stated)* plus fast 3-3-6-9, lines at 20/50/80.
-5. **BNC 5 – Extension** — Keltner multiplier 1 (length 20 / ATR 10 *defaults*) + Nadaraya–Watson-style envelope, green and red (causal kernel; LuxAlgo's published script repaints, ours will not).
-6. Optional **BNC Intraday core** — 3+4+5 together, no EMAs.
+**Chart settings: 0 have, 5 partial, 6 missing.**
 
-The existing all-on Naked pack stays as **Naked (all)** so current charts do not lose their stack.
+### 2.3 Indicator settings dialog
 
-Chart types: candles, bars, line, area, Heikin Ashi.
+TV: each indicator has **Inputs / Style / Visibility**. Style covers every plot’s colour, opacity, width, line type, plus levels (add/remove, unlimited — RSI can have 36/46/56/65). Also precision, labels on the price scale, and visibility per timeframe range.
 
-### Phase 4 — Clicks, menus, alerts, keys
-- Right-click chart: reset view, alert at price, buy/sell limit or stop, horizontal line, lock vertical cursor, remove drawings, remove indicators, settings.
-- Right-click a drawing or indicator: settings, clone, hide, delete, visual order.
-- Drag the price scale (already LWC); visible auto-fit; log and % in the bottom-right.
-- Alerts: a price line that toasts (and optional sound) when replay/live trades through it. Stored per symbol, synced.
-- Keys: Alt+H, Alt+T, Alt+F, Esc, Del, Ctrl+Z / Ctrl+Y, typing a letter with no input focused opens symbol search.
+| # | TV behaviour | Status | Notes |
+|---|---|---|---|
+| I1 | Inputs / Style / Visibility tabs per indicator | missing | A catalog dialog (search + favourites + on/off) and an older pop of lengths. |
+| I2 | All inputs editable | partial | Lengths live in the old pop, not a per-indicator window. |
+| I3 | Every plot: colour, opacity, width, line type | partial | MA colour and step only. |
+| I4 | Unlimited levels (add/remove) | partial | RSI has four fixed level fields (36/46/56/65). Stoch has 20/50/80 hard-coded. |
+| I5 | Precision and price-scale labels | missing | |
+| I6 | Visibility per timeframe range | missing | |
+| I7 | Double-click an indicator opens **its** settings | partial | Double-click opens the indicators catalog, not that indicator’s Inputs/Style/Visibility. |
 
-### Phase 5 — Sync + polish
-`templates`, `watchlist`, and `alerts` are last-write-wins keys next to `draw` / `settings`. Confirm two devices (or the mock) keep them. One desktop screenshot that matches the layout of Caleb's TradingView image. Mobile sheets stay clean. Live session and existing unit/e2e tests still pass.
+**Indicator settings: 0 have, 3 partial, 4 missing.**
 
-## What we will not pretend to have
-- TradingView's full drawing toolbox (pitchforks, gann, 20 fib variants, brush, etc.).
-- TradingView news, calendar, ideas, or social.
-- Multi-layout workspaces with more than two charts.
-- A pixel-perfect LuxAlgo Nadaraya–Watson (the public script repaints; we ship a causal envelope and label it).
-- Settings that only live in BNC's Discord Chart FAQ — those stay marked as defaults until Caleb sends them.
+### 2.4 Drawing tools
+
+TV left toolbar is grouped flyouts: **Cursors**; **Trend line tools**; **Gann & Fib tools**; **Patterns**; **Prediction & measurement** (long/short, date/price range); **Geometric shapes & brush**; **Annotation** (text, note, callout, price label); **Icons**. Each drawing has a floating toolbar (colour, width, style, settings, lock, delete, more) and a full dialog (**Style / Text / Coordinates / Visibility**). Drawing templates.
+
+| # | TV behaviour | Status | Notes |
+|---|---|---|---|
+| D1 | Tools grouped in those flyouts | missing | Flat vertical list of the tools we have. |
+| D2 | Floating toolbar on select | partial | Colour, width, solid/dashed, delete. No settings, lock, or more. |
+| D3 | Full settings dialog (Style / Text / Coordinates / Visibility) | missing | |
+| D4 | Drawing templates | missing | |
+| D5 | Cursors (cursor, crosshair, eraser) | partial | Cursor, crosshair, eraser exist, not grouped as TV’s cursor flyout. |
+| D6 | Trend line tools (trend, ray, info line, extended, h-line, h-ray, v-line, cross line, channel, regression, …) | partial | Trend, ray, h-line, h-ray, v-line, channel. No extended, regression, info line, cross line. |
+| D7 | Gann & Fib (retracement, extension, channel, timezone, fan, Gann box/fan/square, pitchfork, …) | partial | Retracement only. |
+| D8 | Patterns (XABCD, head & shoulders, Elliott, triangle, …) | missing | |
+| D9 | Prediction & measurement (long/short, date/price range, measure, ghost feed) | partial | Long/short and measure. No date/price range tool as its own TV tool. |
+| D10 | Geometric shapes & brush (rect, circle, ellipse, triangle, polyline, brush, highlighter, …) | partial | Rect, circle. No brush/ellipse/triangle/polyline. |
+| D11 | Annotation (text, note, callout, price label, arrow mark) | partial | Text only. |
+| D12 | Icons / emoji | partial | One emoji stamp, no icon library. |
+
+**Drawings: 0 have, 8 partial, 4 missing.**
+
+### 2.5 Top bar, right rail, bottom bar, object tree, menus, keys, layouts
+
+| # | TV behaviour | Status | Notes |
+|---|---|---|---|
+| U1 | Top bar: symbol search, fav intervals, interval menu, chart type, indicators, indicator templates, compare, alerts, replay, undo/redo, layout, settings, fullscreen, snapshot | partial | Compare symbol missing; replay is our Go/Live/pause, not TV’s replay bar; layout is 1–2 charts only. |
+| U2 | Right rail: watchlist, alerts, object tree, data window (calendar/news can stay skipped) | partial | Watchlist, alerts, object tree. No data window. |
+| U3 | Bottom bar: 1D–All, go-to-date, time + timezone, log/auto/% | have | Present, in replay time. |
+| U4 | Object tree + data window | partial | Object tree only. |
+| U5 | Right-click: chart, price scale, time scale, indicator, drawing | partial | Chart and drawing menus exist. No dedicated price-scale or time-scale menus. |
+| U6 | Keyboard shortcuts matching TV (interval typing, Alt+H/T/F, Esc, Del, Ctrl+Z, …) | partial | Many exist; interval typing and a full TV shortcut map are incomplete. |
+| U7 | Layouts: 1–8 charts, sync symbol / interval / crosshair / time | missing | Single or dual only; no 3–8, no sync toggles. (TV.com allows up to 16 on high tiers; the brief asks for 1–8.) |
+
+**Chrome / layouts: 1 have, 5 partial, 1 missing.**
+
+### Audit totals (before this round)
+
+| Area | Have | Partial | Missing | Items |
+|---|---:|---:|---:|---:|
+| Timeframes | 1 | 2 | 4 | 7 |
+| Chart settings | 0 | 5 | 6 | 11 |
+| Indicator settings | 0 | 3 | 4 | 7 |
+| Drawings | 0 | 8 | 4 | 12 |
+| Chrome / layouts | 1 | 5 | 1 | 7 |
+| **Total** | **2** | **23** | **19** | **44** |
+
+## 3. Build order (what Caleb will feel first)
+
+1. **Timeframes** — TV sectioned dropdown, stars in the top bar, Add custom interval, collapse/extend, custom aggregation (including months). Ticks/seconds/ranges visible but disabled.
+2. **Settings dialogs** — chart settings with TV’s tabs + Template; then each indicator’s Inputs / Style / Visibility (unlimited RSI levels); then each drawing’s Style / Text / Coordinates / Visibility.
+3. **Drawing tool groups** — left toolbar flyouts matching TV’s groups, richer floating toolbar, drawing templates.
+4. **The rest** — data window, price/time-scale context menus, interval typing, layouts 1–8 with sync, compare, dark-theme spacing/type tighter to Supercharts.
+
+Commit and push after each working phase. Verify on the live site (desktop 1440×900 and phone 412×915, zero JS errors). Keep `tests/*.test.js` passing. Screenshots go to `screenshots/tv2-*.png` (timeframe menu, chart settings tabs, an indicator settings dialog, a drawing flyout + its settings).
+
+Keep existing hooks that tests click: `#tfs [data-tf=…]`, `#indBtn`, `#tools [data-tool=…]`, `#moreBtn`, `#newBtn`.

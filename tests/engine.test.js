@@ -11,6 +11,12 @@ test('tickPath starts at open, ends at close, touches H/L, stays in range, deter
   }
 });
 
+test('custom timeframe text and day-aligned buckets', () => {
+  assert.equal(E.parseTf('22'), 1320); assert.equal(E.parseTf('81m'), 4860); assert.equal(E.parseTf('9h'), 32400);
+  assert.equal(E.parseTf('3D'), 259200); assert.equal(E.parseTf('1W'), 604800); assert.equal(E.parseTf('nope'), null);
+  assert.equal(E.bucket(86340, 1320), 65 * 1320); assert.equal(E.bucket(86400, 1320), 86400);
+  const monday = 4 * 86400; assert.equal(E.bucket(monday + 86400, 604800), monday);
+});
 test('aggregate 5m and forming candle never include future bars', () => {
   const bars = []; for (let i = 0; i < 20; i++) bars.push({ t: 600 + i * 60, o: i, h: i + 2, l: i - 1, c: i + 1, v: 1 });
   const a = E.aggregate(bars, 300);

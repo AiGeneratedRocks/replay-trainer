@@ -3,19 +3,43 @@
 const E = Engine, $ = id => document.getElementById(id);
 const LS = { get(k, d) { try { const v = localStorage.getItem('rt.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('rt.' + k, JSON.stringify(v)); } catch (e) {} } };
 const TZS = ['America/Chicago', 'America/New_York', 'America/Regina', 'Europe/London', 'Europe/Berlin', 'Asia/Tokyo', 'UTC'];
-const CHUNK = 7200, PREFETCH = 1800, HIST = 3000;
+const CHUNK = 7200, PREFETCH = 1800, HIST = 70 * 1440;
 const MARKETS = { crypto: 'Crypto', forex: 'Forex', futures: 'Futures / Index' };
-const TFNAME = { 60: '1m', 300: '5m', 900: '15m', 3600: '1h' };
-const IND_DEF0 = { vol: true, vwap: true, ma: [{ type: 'ema', len: 9, color: '#f0b44c', on: true }, { type: 'ema', len: 21, color: '#c77dff', on: true }, { type: 'sma', len: 50, color: '#4c8dff', on: false }, { type: 'sma', len: 200, color: '#d0d6e0', on: false }], bb: false, bbLen: 20, bbMult: 2, rsi: false, rsiLen: 14, macd: false, levels: true, sessions: true };
+const TF_BASE = [60, 180, 300, 540, 900, 1320, 1620, 3600, 4860, 10800, 32400, 86400, 259200, 604800];
+function tfName(tf) {
+  if (tf % 604800 === 0) return (tf / 604800) + 'W';
+  if (tf % 86400 === 0) return (tf / 86400) + 'D';
+  if (tf % 3600 === 0) return (tf / 3600) + 'h';
+  return (tf / 60) + 'm';
+}
+const NAKED_IND = { pack: 'naked1', vol: false, vwap: false, levels: false, sessions: false,
+  ma: [
+    { type: 'ema', len: 9, color: '#e8eef8', on: true, step: true },
+    { type: 'ema', len: 30, color: '#c77dff', on: true },
+    { type: 'ema', len: 50, color: '#f0a04c', on: true },
+    { type: 'ema', len: 100, color: '#7ec8ff', on: true },
+    { type: 'ema', len: 200, color: '#f6465d', on: true },
+  ],
+  bb: false, bbLen: 20, bbMult: 2, rsi: true, rsiLen: 14, rsiLevels: [36, 46, 56, 65], macd: false,
+  keltner: true, kcLen: 20, kcMult: 1, kcAtr: 10,
+  stoch: true, stochK: 3, stochD: 3, stochRsi: 14, stochLen: 14,
+  fstoch: true, fK: 3, fD: 3, fRsi: 6, fLen: 9,
+  ichi: true, ichiTenkan: 9, ichiKijun: 26, ichiSenkou: 52, ichiDisp: 26,
+  watson: true, wH: 8, wMult: 3, wWin: 128 };
 const C = { up: '#2ebd85', dn: '#f6465d', acc: '#4c8dff', warn: '#f0b44c' };
 
 let insts = [], inst = null, S = null;
+const savedSettings = LS.get('settings', {});
 const settings = Object.assign({ ts: 0, tz: 'America/Chicago', speed: 1, strict: false, tf: 60, sound: false, side: true, dock: true, tab: 'positions',
-  ord: { type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' } }, LS.get('settings', {}));
+  ord: { type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' } }, savedSettings);
 settings.ord = Object.assign({ type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' }, settings.ord);
-settings.ind = Object.assign(JSON.parse(JSON.stringify(IND_DEF0)), settings.ind || {});
+settings.ind = Object.assign(JSON.parse(JSON.stringify(NAKED_IND)), settings.ind || {});
 settings.costs = Object.assign({ on: false, crypto: 0.1, forex: 3.5, futures: 2.25, cfd: 0, spread: 1 }, settings.costs || {});
-settings.look = Object.assign({ up: '#2ebd85', dn: '#f6465d', grid: true, layout: 'single', tf2: 900 }, settings.look || {});
+settings.look = Object.assign({ up: '#2ebd85', dn: '#f6465d', grid: true, layout: 'single', tf2: 900, log: true }, settings.look || {});
+settings.tfFav = settings.tfFav || [];
+if (!savedSettings.ind || savedSettings.ind.pack !== 'naked1') { settings.ind = JSON.parse(JSON.stringify(NAKED_IND)); settings.ts = Date.now(); }
+if (!settings.look.logTouched) settings.look.log = true;
+LS.set('settings', settings);
 const account = new E.Account(LS.get('account', null));
 let chart, series, markersApi, loop = null, tool = 'cursor', draw = emptyDraw(), trendStart = null, mouse = null, drag = null, aggTimes = [];
 let pick = { market: 'any', sym: '' };
@@ -29,7 +53,7 @@ function stamp(name, obj, shared) {
   if (lastJ[name] !== undefined && lastJ[name] !== j) obj.ts = Date.now();
   lastJ[name] = j;
 }
-const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, ord: o.ord, ind: o.ind, look: o.look, costs: o.costs, chal: o.chal, tzPinned: LS.get('tzPinned', false) });
+const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, tfFav: o.tfFav, ord: o.ord, ind: o.ind, look: o.look, costs: o.costs, chal: o.chal, tzPinned: LS.get('tzPinned', false) });
 const sharedAccount = a => ({ epoch: a.epoch, startBalance: a.startBalance, pos: a.pos, pending: a.pending, nextOrderId: a.nextOrderId, n: a.trades.length });
 const sharedPlain = r => { const c = Object.assign({}, r); delete c.ts; return c; };
 let cloud = { touch() {}, syncNow: async () => false, flush() {}, enabled: false };
@@ -65,7 +89,7 @@ async function loadDay(i, day) {
       for (let k = 0; k < 3; k++) { try { const r = await fetch(`data/${i.file}/${day}.json.gz`); if (!r.ok) throw new Error('HTTP ' + r.status); return E.unpack(await gunzipJSON(await r.arrayBuffer())); } catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 400 * (k + 1))); } }
       dayCache.delete(key); throw lastErr;
     })());
-    if (dayCache.size > 40) dayCache.delete(dayCache.keys().next().value);
+    if (dayCache.size > 120) dayCache.delete(dayCache.keys().next().value);
   }
   return dayCache.get(key);
 }
@@ -76,9 +100,32 @@ async function rowsFrom(sym, t0, t1) {
   return out;
 }
 async function rowsBefore(sym, before, limit) {
-  const i = insts.find(x => x.sym === sym); let out = [];
-  for (let d = Math.floor(before / 86400) * 86400, n = 0; n < 14 && out.length < limit; d -= 86400, n++) out = (await loadDay(i, dayStr(d))).filter(r => r[0] < before).concat(out);
+  const i = insts.find(x => x.sym === sym), days = [];
+  for (let d = Math.floor(before / 86400) * 86400, n = 0; n < 90 && days.length * 1200 < limit; d -= 86400, n++) { const day = dayStr(d); if (i.days.includes(day)) days.push(day); }
+  days.reverse(); const out = [];
+  for (let k = 0; k < days.length; k += 8) {
+    const part = await Promise.all(days.slice(k, k + 8).map(day => loadDay(i, day)));
+    for (const rows of part) for (const r of rows) if (r[0] < before) out.push(r);
+  }
   return out.slice(-limit);
+}
+// Older than the 1-minute window, kept as 1-hour candles so the daily and weekly read has enough history
+// without holding every minute. Dropped from the cache after it is rolled up.
+async function loadHourly(Sess) {
+  const i = insts.find(x => x.sym === Sess.sym); if (!i) return;
+  const cut = Sess.hist.length ? Sess.hist[0].t : Sess.start;
+  const days = i.days.filter(d => d < dayStr(cut)), hourly = [];
+  for (let k = 0; k < days.length; k += 8) {
+    if (S !== Sess) return;
+    const part = await Promise.all(days.slice(k, k + 8).map(async day => {
+      const rows = await loadDay(i, day); dayCache.delete(i.sym + '|' + day); return E.aggregate(toBars(rows), 3600);
+    }));
+    for (const bars of part) for (const b of bars) if (b.t < cut) hourly.push(b);
+  }
+  if (S !== Sess) return;
+  Sess.hourly = hourly;
+  if (settings.tf >= 3600 && settings.tf % 3600 === 0) setChartData();
+  updateChart2(true);
 }
 const toBars = rows => rows.map(r => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }));
 const fmtTime = (t, o) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: settings.tz, hourCycle: 'h23' }, o)).format(new Date(t * 1000));
@@ -96,6 +143,18 @@ const icon = (n, s) => Icons.svg(n, s || 16);
 const lastPrice = () => S ? (S.forming ? S.forming.c : (S.idx > 0 ? S.bars[S.idx - 1].c : S.last)) : null;
 const nowT = () => S ? (S.bars[S.idx] ? S.bars[S.idx].t + S.tick : S.start) : 0;
 const started = () => !!S && (S.idx > 0 || !!S.forming);
+function tfList() { return [...new Set(TF_BASE.concat(settings.tfFav || [], settings.tf, settings.look.tf2))].filter(v => v >= 60).sort((a, b) => a - b); }
+function renderTfs() {
+  const box = $('tfs'); if (!box) return;
+  const typed = ($('tfCustom') || {}).value || '';
+  box.innerHTML = tfList().map(tf => `<button type="button" data-tf="${tf}">${tfName(tf)}</button>`).join('') + '<input id="tfCustom" placeholder="22m" title="Custom timeframe: 22, 81m, 9h, 3D, 1W" autocomplete="off">';
+  if (typed) $('tfCustom').value = typed;
+}
+function setTf(sec) {
+  settings.tf = sec;
+  if (!TF_BASE.includes(sec)) settings.tfFav = [sec, ...(settings.tfFav || []).filter(v => v !== sec)].slice(0, 8);
+  renderTfs(); saveSettings(); if (S) setChartData(); refresh();
+}
 
 // ---------------- toasts + sound ----------------
 let actx = null;
@@ -152,10 +211,18 @@ function initChart() {
   ['touchend', 'touchcancel'].forEach(n => $('chart').addEventListener(n, () => clearTimeout(lp), { passive: true }));
   requestAnimationFrame(frame);
 }
+function barsForChart(tf) {
+  const recent = S.hist.concat(S.bars.slice(0, S.idx));
+  if (tf >= 3600 && tf % 3600 === 0 && S.hourly && S.hourly.length && recent.length) {
+    const cut = E.bucket(recent[0].t, tf);
+    return S.hourly.filter(b => E.bucket(b.t, tf) < cut).concat(recent);
+  }
+  const need = Math.min(recent.length, Math.max(4000, Math.ceil(tf / 60) * 320));
+  return recent.slice(-need);
+}
 function setChartData() {
   if (!S) { series.setData([]); chartBars = []; updateIndicators(true); return; }
-  const all = S.hist.concat(S.bars.slice(0, S.idx));
-  const agg = E.aggregate(all, settings.tf);
+  const agg = E.aggregate(barsForChart(settings.tf), settings.tf);
   aggTimes = agg.map(b => b.t); chartBars = agg.slice();
   series.setData(agg.map(b => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c })));
   S.lastCandle = agg[agg.length - 1] || null;
@@ -165,8 +232,9 @@ function setChartData() {
   chart.timeScale().setVisibleLogicalRange({ from: n - 110, to: n + 14 });
   updateMarkers(); updateIndicators(true); updateChart2(true);
 }
+function barsForForming(tf) { const n = Math.min(S.idx, Math.ceil(tf / 60) + 2); return S.bars.slice(S.idx - n, S.idx); }
 function pushForming() {
-  const c = E.formingCandle(S.bars.slice(Math.max(0, S.idx - 70), S.idx), S.forming, settings.tf);
+  const c = E.formingCandle(barsForForming(settings.tf), S.forming, settings.tf);
   S.lastCandle = c;
   if (!aggTimes.length || c.t > aggTimes[aggTimes.length - 1]) aggTimes.push(c.t);
   series.update({ time: c.t, open: c.o, high: c.h, low: c.l, close: c.c });
@@ -200,23 +268,31 @@ function dayKey(t) {
   if (!inst || inst.market === 'crypto') return Math.floor(t / 86400);
   const m = tzMinutes(t, 'America/New_York'); return Math.floor((t - m * 60 + 7 * 3600 + 12 * 3600) / 86400);
 }
-function indPanes() { const p = []; if (settings.ind.rsi) p.push('rsi'); if (settings.ind.macd) p.push('macd'); return p; }
+function indPanes() { const p = []; const I = settings.ind; if (I.rsi) p.push('rsi'); if (I.stoch || I.fstoch) p.push('stoch'); if (I.macd) p.push('macd'); return p; }
 function buildIndicatorSeries() {
   for (const k of Object.keys(indS)) { try { chart.removeSeries(indS[k]); } catch (e) {} }
   indS = {};
   while (chart.panes().length > 1) chart.removePane(chart.panes().length - 1);
   const I = settings.ind, L = LightweightCharts, base = { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
+  const line = (id, opt, pane) => { indS[id] = chart.addSeries(L.LineSeries, Object.assign({}, base, opt), pane); };
   if (I.sessions) { indS.sess = chart.addSeries(L.AreaSeries, Object.assign({}, base, { priceScaleId: 'sess', lineWidth: 1, lineColor: 'rgba(0,0,0,0)', topColor: 'rgba(0,0,0,0)', bottomColor: 'rgba(0,0,0,0)', autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) })); chart.priceScale('sess').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false }); }
   if (I.vol) { indS.vol = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { priceScaleId: 'vol', priceFormat: { type: 'volume' } })); chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 }, visible: false }); }
-  I.ma.forEach((m, i) => { if (m.on) indS['ma' + i] = chart.addSeries(L.LineSeries, Object.assign({}, base, { color: m.color, lineWidth: 1.5, title: '' })); });
-  if (I.vwap) indS.vwap = chart.addSeries(L.LineSeries, Object.assign({}, base, { color: '#36c5f0', lineWidth: 1.5, lineStyle: 0 }));
-  if (I.bb) for (const k of ['bbU', 'bbM', 'bbL']) indS[k] = chart.addSeries(L.LineSeries, Object.assign({}, base, { color: k === 'bbM' ? '#8a7dff88' : '#8a7dffcc', lineWidth: 1, lineStyle: k === 'bbM' ? 2 : 0 }));
-  const panes = indPanes();
-  if (I.rsi) { const p = panes.indexOf('rsi') + 1; indS.rsi = chart.addSeries(L.LineSeries, Object.assign({}, base, { color: '#c77dff', lineWidth: 1.5, lastValueVisible: true, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } }), p);
-    indS.rsi.createPriceLine({ price: 70, color: '#f6465d66', lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); indS.rsi.createPriceLine({ price: 30, color: '#2ebd8566', lineStyle: 2, lineWidth: 1, axisLabelVisible: false }); }
+  I.ma.forEach((m, i) => { if (m.on) line('ma' + i, { color: m.color, lineWidth: m.step ? 2 : 1.5, lineType: m.step ? 1 : 0, title: (m.type === 'ema' ? 'EMA ' : 'SMA ') + m.len }); });
+  if (I.vwap) line('vwap', { color: '#36c5f0', lineWidth: 1.5 });
+  if (I.bb) for (const k of ['bbU', 'bbM', 'bbL']) line(k, { color: k === 'bbM' ? '#8a7dff88' : '#8a7dffcc', lineWidth: 1, lineStyle: k === 'bbM' ? 2 : 0 });
+  if (I.keltner) { line('kcU', { color: '#3dd68c', lineWidth: 1 }); line('kcM', { color: '#3dd68c88', lineWidth: 1, lineStyle: 2 }); line('kcL', { color: '#3dd68c', lineWidth: 1 }); }
+  if (I.watson) { line('wU', { color: '#3dd68c', lineWidth: 1, lineStyle: 2 }); line('wM', { color: '#7c88a066', lineWidth: 1 }); line('wL', { color: '#f6465d', lineWidth: 1, lineStyle: 2 }); }
+  if (I.ichi) { line('conv', { color: '#e8eef8', lineWidth: 1, title: 'Tenkan' }); line('base', { color: '#f0a04c', lineWidth: 1, title: 'Kijun' }); line('spanA', { color: '#2ebd85aa', lineWidth: 1 }); line('spanB', { color: '#f6465daa', lineWidth: 1 }); }
+  const panes = indPanes(), osc = { color: '#c77dff', lineWidth: 1.5, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } };
+  if (I.rsi) { const p = panes.indexOf('rsi') + 1; line('rsi', Object.assign({}, osc, { lastValueVisible: true }), p);
+    (I.rsiLevels || [36, 46, 56, 65]).forEach(v => indS.rsi.createPriceLine({ price: v, color: v <= 36 ? '#2ebd8588' : v >= 65 ? '#f6465d88' : '#f0b44c66', lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: String(v) })); }
+  if (I.stoch || I.fstoch) { const p = panes.indexOf('stoch') + 1;
+    if (I.stoch) { line('sK', Object.assign({}, osc, { color: '#e8eef8', title: 'Stoch' }), p); line('sD', Object.assign({}, osc, { color: '#7c88a0', lineWidth: 1 }), p); }
+    if (I.fstoch) { line('fK', Object.assign({}, osc, { color: '#f0b44c', title: 'Fast' }), p); line('fD', Object.assign({}, osc, { color: '#f0a04c88', lineWidth: 1 }), p); }
+    const host = indS.sK || indS.fK; [20, 80].forEach(v => host.createPriceLine({ price: v, color: '#55607888', lineStyle: 2, lineWidth: 1, axisLabelVisible: false })); }
   if (I.macd) { const p = panes.indexOf('macd') + 1;
     indS.macdH = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { priceFormat: { type: 'price', precision: dec() + 1, minMove: Math.pow(10, -dec() - 1) } }), p);
-    indS.macdL = chart.addSeries(L.LineSeries, Object.assign({}, base, { color: '#4c8dff', lineWidth: 1.5 }), p); indS.macdS = chart.addSeries(L.LineSeries, Object.assign({}, base, { color: '#f0b44c', lineWidth: 1.2 }), p); }
+    line('macdL', { color: '#4c8dff', lineWidth: 1.5 }, p); line('macdS', { color: '#f0b44c', lineWidth: 1.2 }, p); }
   const ps = chart.panes(); if (ps.length > 1) { ps[0].setStretchFactor(3); for (let i = 1; i < ps.length; i++) ps[i].setStretchFactor(1); }
   indSig = JSON.stringify(I) + '|' + (inst && inst.sym);
 }
@@ -229,7 +305,14 @@ function indicatorData(bars) {
   I.ma.forEach((m, i) => { if (m.on) out['ma' + i] = line((m.type === 'ema' ? Ind.ema : Ind.sma)(bars, Math.max(1, m.len | 0))); });
   if (I.vwap) { const v = Ind.vwap(bars, dayKey); out.vwap = v.map((x, i) => i && dayKey(bars[i].t) !== dayKey(bars[i - 1].t) ? { time: T(i) } : { time: T(i), value: x }); }
   if (I.bb) { const b = Ind.bollinger(bars, I.bbLen, I.bbMult); out.bbU = line(b.up); out.bbM = line(b.mid); out.bbL = line(b.lo); }
+  if (I.keltner) { const k = Ind.keltner(bars, I.kcLen, I.kcMult, I.kcAtr); out.kcU = line(k.up); out.kcM = line(k.mid); out.kcL = line(k.lo); }
+  if (I.watson) { const w = Ind.watson(bars, I.wH, I.wMult, I.wWin); out.wU = line(w.up); out.wM = line(w.mid); out.wL = line(w.lo); }
+  if (I.ichi) { const ic = Ind.ichimoku(bars, I.ichiTenkan, I.ichiKijun, I.ichiSenkou, I.ichiDisp), tf = settings.tf, t0 = bars[bars.length - 1].t;
+    const lead = (arr, extra) => { const r = line(arr); extra.forEach((v, k) => { if (v != null) r.push({ time: t0 + (k + 1) * tf, value: v }); }); return r; };
+    out.conv = line(ic.conv); out.base = line(ic.base); out.spanA = lead(ic.spanA, ic.leadA); out.spanB = lead(ic.spanB, ic.leadB); }
   if (I.rsi) out.rsi = line(Ind.rsi(bars, I.rsiLen));
+  if (I.stoch) { const s = Ind.stochRsi(bars, I.stochRsi, I.stochLen, I.stochK, I.stochD); out.sK = line(s.k); out.sD = line(s.d); }
+  if (I.fstoch) { const s = Ind.stochRsi(bars, I.fRsi, I.fLen, I.fK, I.fD); out.fK = line(s.k); out.fD = line(s.d); }
   if (I.macd) { const m = Ind.macd(bars); out.macdL = line(m.line); out.macdS = line(m.signal);
     out.macdH = []; m.hist.forEach((v, i) => { if (v != null) out.macdH.push({ time: T(i), value: v, color: v >= 0 ? '#2ebd8599' : '#f6465d99' }); }); }
   return out;
@@ -242,7 +325,7 @@ function updateIndicators(full) {
   const d = indicatorData(chartBars);
   for (const k of Object.keys(indS)) {
     const arr = d[k] || [];
-    if (full) indS[k].setData(arr);
+    if (full || k === 'spanA' || k === 'spanB') indS[k].setData(arr);
     else if (arr.length) { try { indS[k].update(arr[arr.length - 1]); } catch (e) { indS[k].setData(arr); } }
   }
   updateDayLines();
@@ -259,24 +342,41 @@ function updateDayLines() {
   for (const [title, price, color] of want) dayLines.push(series.createPriceLine({ price, color: color + 'aa', lineWidth: 1, lineStyle: 3, axisLabelVisible: true, title }));
 }
 function openIndPop() {
-  const I = settings.ind, chk = (k, label, extra) => `<label class="ck"><input type="checkbox" data-k="${k}" ${I[k] ? 'checked' : ''}> ${label}${extra || ''}</label>`;
-  const num = (k, v, w) => `<input class="n" type="number" data-n="${k}" value="${v}" style="width:${w || 54}px">`;
+  const I = settings.ind, chk = (k, label) => `<label class="ck"><input type="checkbox" data-k="${k}" ${I[k] ? 'checked' : ''}> ${label}</label>`;
+  const num = (k, v, w) => `<input class="n" type="number" step="any" data-n="${k}" value="${v}" style="width:${w || 46}px">`;
+  const lv = I.rsiLevels || [36, 46, 56, 65];
   showPop($('indBtn'), `<div class="pophd">Indicators</div><div class="indlist">
-    ${I.ma.map((m, i) => `<div class="indrow"><label class="ck"><input type="checkbox" data-ma="${i}" ${m.on ? 'checked' : ''}> <select data-mt="${i}"><option ${m.type === 'ema' ? 'selected' : ''} value="ema">EMA</option><option ${m.type === 'sma' ? 'selected' : ''} value="sma">SMA</option></select></label>${num('ma' + i, m.len)}<input type="color" data-mc="${i}" value="${m.color}"></div>`).join('')}
-    <div class="indrow">${chk('vwap', 'VWAP <span class="muted">(daily)</span>')}</div>
-    <div class="indrow">${chk('bb', 'Bollinger')}${num('bbLen', I.bbLen)}${num('bbMult', I.bbMult, 44)}</div>
-    <div class="indrow">${chk('rsi', 'RSI')}${num('rsiLen', I.rsiLen)}</div>
-    <div class="indrow">${chk('macd', 'MACD <span class="muted">12 26 9</span>')}</div>
+    <div class="indrow"><button class="chipbtn" id="nakedReset">Reset to Naked setup</button></div>
+    ${I.ma.map((m, i) => `<div class="indrow"><label class="ck"><input type="checkbox" data-ma="${i}" ${m.on ? 'checked' : ''}> <select data-mt="${i}"><option ${m.type === 'ema' ? 'selected' : ''} value="ema">EMA</option><option ${m.type === 'sma' ? 'selected' : ''} value="sma">SMA</option></select></label>${num('ma' + i, m.len, 44)}<label class="ck" title="Step line"><input type="checkbox" data-ms="${i}" ${m.step ? 'checked' : ''}> step</label><input type="color" data-mc="${i}" value="${m.color}"><button class="icon-btn" data-md="${i}" title="Remove">${icon('x', 14)}</button></div>`).join('')}
+    <div class="indrow"><button class="chipbtn" id="maAdd">Add moving average</button></div>
+    <div class="indrow">${chk('keltner', 'Keltner ×' + I.kcMult)}${num('kcLen', I.kcLen, 44)}${num('kcMult', I.kcMult, 40)}${num('kcAtr', I.kcAtr, 40)}</div>
+    <div class="indrow">${chk('watson', 'Watson envelope')}${num('wH', I.wH, 40)}${num('wMult', I.wMult, 40)}${num('wWin', I.wWin, 52)}</div>
+    <div class="indrow">${chk('ichi', 'Ichimoku')}${num('ichiTenkan', I.ichiTenkan, 40)}${num('ichiKijun', I.ichiKijun, 40)}${num('ichiSenkou', I.ichiSenkou, 44)}${num('ichiDisp', I.ichiDisp, 40)}</div>
+    <div class="indrow">${chk('rsi', 'RSI')}${num('rsiLen', I.rsiLen, 44)}${lv.map((v, i) => num('rsiL' + i, v, 40)).join('')}</div>
+    <div class="indrow">${chk('stoch', 'Stoch RSI')}${num('stochK', I.stochK, 36)}${num('stochD', I.stochD, 36)}${num('stochRsi', I.stochRsi, 40)}${num('stochLen', I.stochLen, 40)}</div>
+    <div class="indrow">${chk('fstoch', 'Fast stoch')}${num('fK', I.fK, 36)}${num('fD', I.fD, 36)}${num('fRsi', I.fRsi, 36)}${num('fLen', I.fLen, 36)}</div>
+    <div class="indrow">${chk('bb', 'Bollinger')}${num('bbLen', I.bbLen)}${num('bbMult', I.bbMult, 40)}</div>
+    <div class="indrow">${chk('vwap', 'VWAP, daily')}</div>
+    <div class="indrow">${chk('macd', 'MACD 12 26 9')}</div>
     <div class="indrow">${chk('vol', 'Volume')}</div>
     <div class="indrow">${chk('levels', 'Prev day H/L/C + session H/L')}</div>
-    <div class="indrow">${chk('sessions', 'Asia / London / NY shading')}</div></div>`);
-  const p = $('pop'), apply = () => { saveSettings(); updateIndicators(true); };
-  p.querySelectorAll('[data-k]').forEach(x => x.onchange = () => { I[x.dataset.k] = x.checked; apply(); });
-  p.querySelectorAll('[data-ma]').forEach(x => x.onchange = () => { I.ma[+x.dataset.ma].on = x.checked; apply(); });
-  p.querySelectorAll('[data-mt]').forEach(x => x.onchange = () => { I.ma[+x.dataset.mt].type = x.value; apply(); });
-  p.querySelectorAll('[data-mc]').forEach(x => x.oninput = () => { I.ma[+x.dataset.mc].color = x.value; apply(); });
+    <div class="indrow">${chk('sessions', 'Asia / London / NY shading')}</div>
+    <p class="muted small">Stoch inputs are K, D, RSI length, stochastic length. Fast defaults are 3, 3, 6, 9. Watson uses only bars already printed.</p></div>`);
+  const p = $('pop'), apply = rebuild => { saveSettings(); updateIndicators(true); if (rebuild) openIndPop(); };
+  const FLOATS = { kcMult: 1, wH: 1, wMult: 1, bbMult: 1 };
+  p.querySelectorAll('[data-k]').forEach(x => x.onchange = () => { I[x.dataset.k] = x.checked; apply(false); });
+  p.querySelectorAll('[data-ma]').forEach(x => x.onchange = () => { I.ma[+x.dataset.ma].on = x.checked; apply(false); });
+  p.querySelectorAll('[data-mt]').forEach(x => x.onchange = () => { I.ma[+x.dataset.mt].type = x.value; apply(false); });
+  p.querySelectorAll('[data-ms]').forEach(x => x.onchange = () => { I.ma[+x.dataset.ms].step = x.checked; apply(false); });
+  p.querySelectorAll('[data-mc]').forEach(x => x.oninput = () => { I.ma[+x.dataset.mc].color = x.value; apply(false); });
+  p.querySelectorAll('[data-md]').forEach(x => x.onclick = () => { I.ma.splice(+x.dataset.md, 1); apply(true); });
   p.querySelectorAll('[data-n]').forEach(x => x.onchange = () => { const v = Number(x.value); if (!(v > 0)) return; const k = x.dataset.n;
-    if (k.startsWith('ma')) I.ma[+k.slice(2)].len = Math.round(v); else I[k] = k === 'bbMult' ? v : Math.round(v); apply(); });
+    if (k.startsWith('ma')) I.ma[+k.slice(2)].len = Math.round(v);
+    else if (k.startsWith('rsiL')) I.rsiLevels[+k.slice(4)] = v;
+    else I[k] = FLOATS[k] ? v : Math.round(v);
+    apply(k === 'kcMult'); });
+  $('nakedReset').onclick = () => { const pack = JSON.parse(JSON.stringify(NAKED_IND)); Object.keys(I).forEach(k => delete I[k]); Object.assign(I, pack); settings.look.log = true; apply(true); applyLook(); };
+  $('maAdd').onclick = () => { if (I.ma.length >= 8) return; I.ma.push({ type: 'ema', len: 21, color: '#f0b44c', on: true }); apply(true); };
 }
 
 // ---------------- trading costs, chart look, dual-chart layout ----------------
@@ -292,9 +392,10 @@ function applyLook() {
   const L = settings.look; if (!chart) return;
   series.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn });
   chart.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } });
+  try { chart.priceScale('right').applyOptions({ mode: L.log ? 1 : 0 }); } catch (e) {}
   document.body.classList.toggle('dual', L.layout === 'dual');
   if (L.layout === 'dual') ensureChart2(); else if (chart2) { chart2.remove(); chart2 = null; series2 = null; }
-  if (chart2) { series2.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn }); chart2.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } }); }
+  if (chart2) { series2.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn }); chart2.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } }); try { chart2.priceScale('right').applyOptions({ mode: L.log ? 1 : 0 }); } catch (e) {} }
   updateChart2(true);
 }
 let chart2 = null, series2 = null, c2Lines = [], c2Last = 0;
@@ -309,12 +410,12 @@ function ensureChart2() {
 }
 function updateChart2(full) {
   if (!chart2) return;
-  $('c2Lbl').textContent = (inst ? (inst.short || inst.sym) + ' · ' : '') + TFNAME[settings.look.tf2];
+  $('c2Lbl').textContent = (inst ? (inst.short || inst.sym) + ' · ' : '') + tfName(settings.look.tf2);
   if (!S) { series2.setData([]); return; }
   const now = performance.now(); if (!full && now - c2Last < 300) return; c2Last = now;
-  const tf = settings.look.tf2, done = S.hist.concat(S.bars.slice(0, S.idx)), agg = E.aggregate(done, tf);
+  const tf = settings.look.tf2, agg = E.aggregate(barsForChart(tf), tf);
   const data = agg.map(b => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c }));
-  if (S.forming) { const c = E.formingCandle(S.bars.slice(Math.max(0, S.idx - tf / 60 - 2), S.idx), S.forming, tf); const d = { time: c.t, open: c.o, high: c.h, low: c.l, close: c.c };
+  if (S.forming) { const c = E.formingCandle(barsForForming(tf), S.forming, tf); const d = { time: c.t, open: c.o, high: c.h, low: c.l, close: c.c };
     if (data.length && data[data.length - 1].time === d.time) data[data.length - 1] = d; else data.push(d); }
   if (full || !series2._n || Math.abs(series2._n - data.length) > 1) { series2.setData(data); series2._n = data.length; series2.applyOptions({ priceFormat: { type: 'price', precision: dec(), minMove: Math.pow(10, -dec()) } }); if (full) chart2.timeScale().scrollToRealTime(); }
   else { series2.update(data[data.length - 1]); series2._n = data.length; }
@@ -335,8 +436,9 @@ function openSettings() {
         <div class="prow"><span>Up candle</span><input type="color" id="lkUp" value="${L.up}"></div>
         <div class="prow"><span>Down candle</span><input type="color" id="lkDn" value="${L.dn}"></div>
         <div class="prow"><span>Grid lines</span><input type="checkbox" id="lkGrid" ${L.grid ? 'checked' : ''}></div>
+        <div class="prow"><span>Log scale</span><input type="checkbox" id="lkLog" ${L.log ? 'checked' : ''}></div>
         <div class="prow"><span>Layout <em class="muted">(L)</em></span><div class="seg tiny" id="lkLay"><button data-v="single" class="${L.layout === 'single' ? 'on' : ''}">1 chart</button><button data-v="dual" class="${L.layout === 'dual' ? 'on' : ''}">2 charts</button></div></div>
-        <div class="prow"><span>Second chart</span><div class="seg tiny" id="lkTf2">${[300, 900, 3600].map(v => `<button data-v="${v}" class="${L.tf2 === v ? 'on' : ''}">${TFNAME[v]}</button>`).join('')}</div></div>
+        <div class="prow"><span>Second chart</span><select id="lkTf2">${tfList().map(v => `<option value="${v}" ${L.tf2 === v ? 'selected' : ''}>${tfName(v)}</option>`).join('')}</select></div>
         <div class="prow"><span></span><button class="btn" id="lkReset">Reset colours</button></div>
       </section>
     </div>`;
@@ -344,9 +446,11 @@ function openSettings() {
   $('cOn').onchange = e => { c.on = e.target.checked; save(); };
   $('setBody').querySelectorAll('[data-c]').forEach(x => x.onchange = () => { const v = Number(x.value); if (v >= 0) { c[x.dataset.c] = v; save(); } });
   const seg = (id, fn) => $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); save(); };
-  seg('sprSeg', v => c.spread = Number(v)); seg('lkLay', v => L.layout = v); seg('lkTf2', v => L.tf2 = Number(v));
+  seg('sprSeg', v => c.spread = Number(v)); seg('lkLay', v => L.layout = v);
+  $('lkTf2').onchange = e => { L.tf2 = +e.target.value; save(); };
   $('lkUp').oninput = e => { L.up = e.target.value; save(); }; $('lkDn').oninput = e => { L.dn = e.target.value; save(); };
   $('lkGrid').onchange = e => { L.grid = e.target.checked; save(); };
+  $('lkLog').onchange = e => { L.log = e.target.checked; L.logTouched = true; save(); };
   $('lkReset').onclick = () => { L.up = LOOK_DEF.up; L.dn = LOOK_DEF.dn; save(); openSettings(); };
   $('setModal').hidden = false;
 }
@@ -644,6 +748,7 @@ async function startSession(market, sym, balance, opt) {
     draw = drawFor(inst.sym);
     $('startModal').hidden = true; $('sumModal').hidden = true;
     resetTicketForInst(); saveSession(); saveSettings(); setChartData(); setPlaying(false); refresh(); renderDock();
+    loadHourly(S);
     toast('info', `${inst.name}`, `${p.rule.label}. Press Space to start.`);
   } catch (e) { toast('error', 'Could not start session', e.message); }
   btn.disabled = false; btn.lastChild.textContent = ' Start session';
@@ -673,7 +778,7 @@ async function restoreSession() {
       { eq: eq && eq.sid === s.id && eq.pts && eq.pts.length ? eq.pts : [[s.start, s.startBalance]] });
     account.setContext(inst, S.id); applyCosts();
     draw = drawFor(inst.sym);
-    setChartData(); resetTicketForInst(true);
+    setChartData(); resetTicketForInst(true); loadHourly(S);
     return true;
   } catch (e) { S = null; return false; }
 }
@@ -859,12 +964,12 @@ function refresh() {
   $('sideBtn').innerHTML = icon(settings.side ? 'panel-right-close' : 'panel-right-open');
   const pp = account.pos; $('mFlat').hidden = !pp; $('mFlat').textContent = pp ? `Close ${money(u, true)}` : '';
   $('mSheetLbl').textContent = (settings.ord.sizeMode === 'risk' ? settings.ord.riskVal + (settings.ord.riskMode === 'pct' ? '%' : '$') + ' risk' : 'Size ' + (num('size') ?? '')) ;
-  updateLegend(); updateLive(); updateTicketInfo(); evalChallenge();
+  updateLegend(); updateLive(); updateNaked(); updateTicketInfo(); evalChallenge();
 }
 function updateLegend() {
   const c = S && S.lastCandle; if (!c) { $('legend').innerHTML = ''; return; }
   const up = c.c >= c.o, col = up ? C.up : C.dn, chg = c.o ? (c.c - c.o) / c.o * 100 : 0;
-  const h = `<b>${esc(inst.name)}</b><span class="muted">${TFNAME[settings.tf]}</span><span style="color:${col}"><span class="k">O</span>${px(c.o)} <span class="k">H</span>${px(c.h)} <span class="k">L</span>${px(c.l)} <span class="k">C</span>${px(c.c)} ${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>`;
+  const h = `<b>${esc(inst.name)}</b><span class="muted">${tfName(settings.tf)}</span><span style="color:${col}"><span class="k">O</span>${px(c.o)} <span class="k">H</span>${px(c.h)} <span class="k">L</span>${px(c.l)} <span class="k">C</span>${px(c.c)} ${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>`;
   if ($('legend')._h !== h) { $('legend').innerHTML = h; $('legend')._h = h; }
 }
 
@@ -904,6 +1009,9 @@ function renderDock() {
     b.querySelectorAll('[data-hf]').forEach(x => x.onchange = () => { hf[x.dataset.hf] = x.value || undefined; renderDock(); });
     b.querySelectorAll('tr[data-uid]').forEach(r => r.onclick = () => openTrade(account.trades.find(x => Sync.tradeUid(x) === r.dataset.uid)));
     if ($('anaOpen')) $('anaOpen').onclick = openAnalytics;
+  } else if (t === 'naked') {
+    b.innerHTML = '<div id="nakedBody"></div>';
+    updateNaked(true);
   } else {
     const ts = S ? account.trades.filter(x => x.sessionId === S.id) : [], s = E.Account.summary(ts, S ? S.eq : []), a = E.Account.summary(account.trades);
     const k = (l, v, c) => `<div class="kpi"><span>${l}</span><b class="${c || ''}">${v}</b></div>`;
@@ -915,6 +1023,23 @@ function renderDock() {
   }
   updateLive();
 }
+function updateNaked(force) {
+  if (settings.tab !== 'naked') return;
+  const el = $('nakedBody'); if (!el) return;
+  const now = performance.now(); if (!force && updateNaked._t && now - updateNaked._t < 300) return; updateNaked._t = now;
+  let r = null; try { r = chartBars.length ? Ind.nakedRead(chartBars, settings.ind) : null; } catch (e) { r = null; }
+  const n = v => v == null ? '—' : (Math.round(v * 10) / 10).toFixed(1);
+  const card = (h, body) => `<div class="ncard"><h5>${h}</h5><p>${body}</p></div>`;
+  const html = !r ? '<div class="empty">Start the clock. This read uses only bars that have already printed.</div>' : `<div class="naked">
+    ${card('Regime', `${esc(r.cloud)}. ${esc(r.cross)}.`)}
+    ${card('EMAs', r.emas.length ? r.emas.map(m => m.len + ' ' + m.vs).join(' · ') : 'Turn on the EMAs')}
+    ${card('RSI', r.rsi == null ? 'Off' : n(r.rsi) + ' · ' + esc(r.rsiZone))}
+    ${card('Stochastic', 'Slow ' + n(r.stochK) + ' / ' + n(r.stochD) + ' · Fast ' + n(r.fastK) + ' / ' + n(r.fastD))}
+    ${card('Keltner and Watson', esc(r.kPos) + (r.wNote ? '. ' + esc(r.wNote) : ''))}
+    ${card('Filters', r.filters.length ? r.filters.map(esc).join('<br>') : 'None of the hard filters are blocking this bar.')}
+    </div><p class="muted small naked-note">Wait for the next candle to close before acting on a break. The higher timeframe wins. Take profit when the stochastic on this timeframe bottoms out, not at a fixed price.</p>`;
+  if (el._h !== html) { el.innerHTML = html; el._h = html; }
+}
 function updateLive() {
   if (settings.tab !== 'positions' || !account.pos || !$('dPx')) return;
   const mid = lastPrice(), p = account.pos, u = account.unrealized(mid);
@@ -922,7 +1047,7 @@ function updateLive() {
 }
 
 // ---------------- journal: tags, chart screenshots, analytics ----------------
-const SETUPS = ['Breakout', 'Pullback', 'Reversal', 'Range fade', 'Trend continuation', 'Opening drive', 'Liquidity sweep', 'News'];
+const SETUPS = ['Confluence short', 'Triple-top stoch', '100/200 cross', 'Keltner fade', 'Cloud regime', 'Breakout', 'Pullback', 'Reversal', 'Range fade', 'Trend continuation', 'Opening drive', 'Liquidity sweep', 'News'];
 const EMOTIONS = ['Calm', 'Confident', 'Patient', 'FOMO', 'Fear', 'Greedy', 'Revenge', 'Bored', 'Tired'];
 const MISTAKES = ['Early entry', 'Late entry / chased', 'No stop', 'Moved stop', 'Oversized', 'Exited too early', 'Held too long', 'Broke my plan', 'Overtraded'];
 const tagKey = t => 'tag:' + Sync.tradeUid(t);
@@ -942,7 +1067,7 @@ function snapChart(keys) {
     try {
       const c = chart.takeScreenshot(), w = Math.min(760, c.width), h = Math.round(c.height * w / c.width), o = document.createElement('canvas');
       o.width = w; o.height = h; const g = o.getContext('2d'); g.drawImage(c, 0, 0, w, h);
-      g.font = '600 13px Inter, sans-serif'; g.fillStyle = '#c3cad8'; g.fillText(`${inst ? inst.short || inst.sym : ''} · ${TFNAME[settings.tf]} · ${full(nowT())}`, 10, h - 10);
+      g.font = '600 13px Inter, sans-serif'; g.fillStyle = '#c3cad8'; g.fillText(`${inst ? inst.short || inst.sym : ''} · ${tfName(settings.tf)} · ${full(nowT())}`, 10, h - 10);
       const url = o.toDataURL('image/jpeg', 0.72); for (const k of keys) Shots.put(k, url).catch(() => {});
     } catch (e) {}
   }, 90);
@@ -1107,7 +1232,7 @@ function openHelp() {
   if (popKind === 'help') return closePop();
   const pop = $('pop'); popKind = 'help'; pop.className = 'help';
   const row = (k, d) => `<div class="krow"><span>${d}</span><span>${k.map(x => `<kbd>${x}</kbd>`).join(' ')}</span></div>`;
-  pop.innerHTML = `<h4>Keyboard shortcuts</h4>${row(['Space'], 'Play / pause')}${row(['B'], 'Buy at market')}${row(['S'], 'Sell at market')}${row(['F'], 'Flatten position')}${row(['→'], 'Next bar (not in strict)')}${row(['1', '2', '3', '4'], 'Timeframe 1m / 5m / 15m / 1h')}${row(['H', 'T', 'R'], 'H-line / trend line / rectangle')}${row(['G', 'P', 'E'], 'Fib / long-short position / eraser')}${row(['I'], 'Indicators')}${EXTRA_HELP.map(x => row(x[0], x[1])).join('')}${row(['?'], 'This help')}${row(['Esc'], 'Close menus')}
+  pop.innerHTML = `<h4>Keyboard shortcuts</h4>${row(['Space'], 'Play / pause')}${row(['B'], 'Buy at market')}${row(['S'], 'Sell at market')}${row(['F'], 'Flatten position')}${row(['→'], 'Next bar (not in strict)')}${row(['1', '2', '3', '4'], 'Timeframe 1m / 5m / 15m / 1h. Type 22m, 9h, 3D or 1W in the box.')}${row(['H', 'T', 'R'], 'H-line / trend line / rectangle')}${row(['G', 'P', 'E'], 'Fib / long-short position / eraser')}${row(['I'], 'Indicators')}${EXTRA_HELP.map(x => row(x[0], x[1])).join('')}${row(['?'], 'This help')}${row(['Esc'], 'Close menus')}
     <p class="muted" style="margin:10px 0 0;font-size:12px">Drag the SL / TP / order tags on the chart to modify them. Right-click the chart for limit and stop orders.</p>`;
   const r = $('helpBtn').getBoundingClientRect(); pop.style.left = Math.min(r.left - 250, innerWidth - 360) + 'px'; pop.style.top = r.bottom + 6 + 'px'; pop.hidden = false;
 }
@@ -1138,10 +1263,12 @@ async function applyMerged(m) {
   let ticketChanged = false;
   if (m.settings) {
     const ms = m.settings; ticketChanged = JSON.stringify(ms.ord) !== JSON.stringify(settings.ord);
-    for (const k of ['tz', 'speed', 'strict', 'tf', 'ind', 'look', 'costs', 'chal']) if (ms[k] !== undefined) settings[k] = ms[k];
+    for (const k of ['tz', 'speed', 'strict', 'tf', 'tfFav', 'ind', 'look', 'costs', 'chal']) if (ms[k] !== undefined) settings[k] = ms[k];
+    const upgraded = settings.ind && settings.ind.pack !== 'naked1';
+    if (upgraded) { settings.ind = JSON.parse(JSON.stringify(NAKED_IND)); settings.look = Object.assign(settings.look || {}, { log: true }); settings.ts = Date.now(); }
     if (ms.ord) settings.ord = Object.assign({}, settings.ord, ms.ord);
-    LS.set('tzPinned', !!ms.tzPinned); settings.ts = ms.ts || 0;
-    $('tz').value = settings.tz; LS.set('settings', settings); lastJ.settings = JSON.stringify(sharedSettings(settings));
+    LS.set('tzPinned', !!ms.tzPinned); if (!upgraded) settings.ts = ms.ts || 0;
+    $('tz').value = settings.tz; renderTfs(); if (chart) applyLook(); LS.set('settings', settings); lastJ.settings = JSON.stringify(sharedSettings(settings));
   }
   if (m.played) LS.set('played', m.played);
   if (m.notes) { LS.set('notes', m.notes); const n = $('notes'); if (n && document.activeElement !== n) n.value = ((m.notes[S ? S.id : '_']) || {}).text || ''; }
@@ -1183,7 +1310,9 @@ async function init() {
   $('tz').innerHTML = TZS.map(z => `<option value="${z}">${z.split('/').pop().replace('_', ' ')}</option>`).join(''); $('tz').value = settings.tz;
   insts = await (await fetch('data/index.json')).json();
   $('tz').onchange = e => { settings.tz = e.target.value; LS.set('tzPinned', true); saveSettings(); if (S) setChartData(); refresh(); renderDock(); };
-  $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.tf = +b.dataset.tf; saveSettings(); if (S) setChartData(); refresh(); };
+  renderTfs();
+  $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTf(+b.dataset.tf); };
+  $('tfs').addEventListener('keydown', e => { if (e.target.id !== 'tfCustom' || e.key !== 'Enter') return; e.preventDefault(); const sec = E.parseTf(e.target.value); if (!sec) { toast('error', 'Timeframe', 'Type 22, 81m, 9h, 3D or 1W'); return; } e.target.value = ''; setTf(sec); });
   $('play').onclick = () => { if (S) setPlaying(!S.playing); };
   $('speeds').onclick = e => { const b = e.target.closest('button'); if (!b || settings.strict) return; settings.speed = +b.dataset.sp; saveSettings(); refresh(); };
   $('skips').onclick = e => { const b = e.target.closest('button'); if (b) skip(+b.dataset.skip); };

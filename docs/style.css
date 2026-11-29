@@ -37,6 +37,9 @@ input[type=number]{-moz-appearance:textfield}input::-webkit-outer-spin-button,in
 .chipbtn:hover:not(:disabled){color:var(--tx);border-color:#3a4a70}
 .chipbtn.on{background:#f0b44c1f;border-color:#f0b44c88;color:var(--warn)}
 .pills{display:inline-flex;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:2px;gap:2px}
+#tfs{max-width:min(560px,46vw);overflow-x:auto;scrollbar-width:thin}
+#tfs button{flex:none;padding:5px 8px;font-size:12px;white-space:nowrap}
+#tfCustom{width:54px;flex:none;margin:0;padding:4px 6px;font-size:12px;background:transparent;border:0;border-left:1px solid var(--bd);border-radius:0}
 .pills button{padding:5px 11px;border-radius:6px;color:var(--mut);font-weight:600}
 .pills button:hover:not(:disabled){color:var(--tx);background:var(--bg3)}
 .pills button.on{background:var(--acc);color:#fff}
@@ -218,7 +221,7 @@ body.mobile .brand,body.mobile #tz,body.mobile #soundBtn,body.mobile #helpBtn,bo
 body.mobile .stat-chip.keep{display:flex}
 body.mobile #newBtn{padding:0 10px;min-width:38px}body.mobile #newBtn span{display:none}
 body.mobile .inst-btn{min-width:0;flex:1;padding:5px 9px}
-body.mobile #tfs{order:5;flex:1 1 100%;display:flex}body.mobile #tfs button{flex:1;padding:7px 0}
+body.mobile #tfs{order:5;flex:1 1 100%;display:flex;max-width:none;overflow-x:auto}body.mobile #tfs button{flex:none;padding:7px 10px}body.mobile #tfCustom{width:64px}
 body.mobile .clockbox{order:3;flex:1 1 100%;display:flex;justify-content:center;align-items:baseline;gap:10px;text-align:center}
 body.mobile #clock{font-size:18px}body.mobile #clockDate{font-size:11px;overflow:hidden;text-overflow:ellipsis;max-width:70%}
 body.mobile #tools{display:none}
@@ -286,7 +289,12 @@ body.mobile .sync{min-height:0;height:30px;padding:0 9px}
 body.mobile .sync .lbl{display:none}
 
 /* generic popovers (indicators, chart settings, …) */
-#pop.gen{width:300px;padding:10px 12px;max-height:80vh;overflow:auto}
+#pop.gen{width:360px;padding:10px 12px;max-height:80vh;overflow:auto}
+.naked{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;padding:8px}
+.ncard{background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:7px 9px}
+.ncard h5{margin:0 0 3px;font-size:10px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.ncard p{margin:0}
+.naked-note{margin:0 10px 8px}
 #pop .pophd{font-weight:700;font-size:13px;margin:2px 0 8px;color:var(--tx)}
 #pop .indrow{display:flex;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--bd)}
 #pop .indrow:last-child{border-bottom:0}

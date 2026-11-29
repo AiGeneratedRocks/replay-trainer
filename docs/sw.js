@@ -1,5 +1,5 @@
 // Offline cache: app shell is network-first (always fresh when online), market data is cache-first (it never changes).
-const V = 'rt-v5', SHELL = ['./', 'index.html', 'style.css', 'app.js', 'engine.js', 'indicators.js', 'analytics.js', 'sync.js', 'config.js', 'icons.js', 'lightweight-charts.js', 'fonts/inter-latin-wght-normal.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'data/index.json'];
+const V = 'rt-v6', SHELL = ['./', 'index.html', 'style.css', 'app.js', 'engine.js', 'indicators.js', 'analytics.js', 'sync.js', 'config.js', 'icons.js', 'lightweight-charts.js', 'fonts/inter-latin-wght-normal.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'data/index.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

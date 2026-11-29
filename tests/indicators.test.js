@@ -32,6 +32,16 @@ test('sessions: 10:00 New York in winter is London + NY, 07:00 Tokyo is between 
   assert.deepEqual(I.sessionAt(E.zonedToUnix(2026, 1, 14, 7, 0, 'Asia/Tokyo'), tzMin), []);
   assert.deepEqual(I.sessionAt(E.zonedToUnix(2026, 1, 14, 10, 0, 'Asia/Tokyo'), tzMin), ['asia']);
 });
+test('Naked stack: flat market sits on every line, a climb pins stochastic at 100', () => {
+  const flat = Array.from({ length: 80 }, (_, i) => ({ t: i * 60, o: 10, h: 10, l: 10, c: 10, v: 1 }));
+  const k = I.keltner(flat, 20, 1, 10); near(k.mid.at(-1), 10); near(k.up.at(-1), 10); near(k.lo.at(-1), 10);
+  const ic = I.ichimoku(flat, 9, 26, 52, 26); near(ic.conv.at(-1), 10); near(ic.spanA.at(-1), 10); near(ic.leadA[25], 10);
+  const w = I.watson(flat, 8, 3, 32); near(w.mid.at(-1), 10); near(w.up.at(-1), 10);
+  const up = Array.from({ length: 40 }, (_, i) => ({ t: i * 60, o: i, h: i + 1, l: i - 1, c: i + 1, v: 1 }));
+  const st = I.stochRsi(up, 6, 9, 3, 3); assert.ok(st.k.at(-1) > 90, st.k.at(-1));
+  const read = I.nakedRead(flat, { ma: [{ type: 'ema', len: 9, on: true }], rsi: true, rsiLen: 14, stoch: true, fstoch: false, keltner: true, watson: true, wWin: 32, ichi: true });
+  assert.equal(read.cloud, 'inside the cloud'); assert.equal(read.emas[0].vs, 'on'); assert.equal(read.kPos, 'holding the middle');
+});
 test('data file v2 unpack matches the packed rows', () => {
   const rows = [[1000, 1.1, 1.2, 1.0, 1.15, 5.5], [1060, 1.15, 1.16, 1.14, 1.141, 0]];
   const S = 1000, pk = { v: 2, p: 3, vp: 1, t0: 1000, c0: 1100, r: [[0, 0, 50, 100, 50, 55], [60, 0, 10, 1, -9, 0]] };

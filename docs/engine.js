@@ -40,7 +40,24 @@
     return out;
   }
 
-  const bucket = (t, tf) => Math.floor(t / tf) * tf;
+  // Intraday buckets start at UTC midnight, so a 22m chart does not drift across the day.
+  // Daily multiples start at the Unix epoch (UTC midnight). Weeks start Monday 00:00 UTC.
+  function bucket(t, tf) {
+    tf |= 0;
+    if (tf <= 60) return t;
+    if (tf % 604800 === 0) { const origin = 4 * 86400; return Math.floor((t - origin) / tf) * tf + origin; }
+    if (tf % 86400 === 0) return Math.floor(t / tf) * tf;
+    const day = Math.floor(t / 86400) * 86400;
+    return day + Math.floor((t - day) / tf) * tf;
+  }
+  // TradingView-style text: "22" or "22m" minutes, "9h", "3D", "1W".
+  function parseTf(s) {
+    const m = String(s == null ? '' : s).trim().toLowerCase().match(/^(\d+)\s*([mhdw]?)$/);
+    if (!m) return null;
+    const n = +m[1]; if (!n) return null;
+    const sec = n * { '': 60, m: 60, h: 3600, d: 86400, w: 604800 }[m[2]];
+    return sec >= 60 && sec <= 86400 * 31 ? sec : null;
+  }
 
   function aggregate(bars, tf) {
     if (tf <= 60) return bars.map(b => ({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v }));
@@ -310,5 +327,5 @@
     }
     return out;
   }
-  return { unpack, dollarsPerPoint, roundStep, sizeFromRisk, resolveStops, mulberry32, tickPath, aggregate, bucket, formingCandle, Account, zonedToUnix, localWeekday, tzOffsetMs };
+  return { unpack, dollarsPerPoint, roundStep, sizeFromRisk, resolveStops, mulberry32, tickPath, aggregate, bucket, parseTf, formingCandle, Account, zonedToUnix, localWeekday, tzOffsetMs };
 });

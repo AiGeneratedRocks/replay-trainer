@@ -24,13 +24,13 @@ it('parses TradingView interval box values (3h, 15, 1D, 2W, 12M, 81)', () => {
   }
 });
 
-it('marks tick, second and range intervals as disabled', () => {
-  for (const txt of ['5s', '1s', '100t', '100T', '10R']) {
-    const r = HK.parseIntervalInput(txt);
-    assert.equal(r.ok, false, txt);
-    assert.equal(r.disabled, true, txt + ' disabled');
-    assert.ok(/do not have|need /.test(r.hint), txt + ' ' + r.hint);
-  }
+it('parses second, tick and range interval box values', () => {
+  const s = HK.parseIntervalInput('5s');
+  assert.equal(s.ok, true); assert.equal(s.sec, 5); assert.match(s.hint, /5 seconds/);
+  const t = HK.parseIntervalInput('10T');
+  assert.equal(t.ok, true); assert.equal(t.kind, 'tick'); assert.equal(t.id, '10T');
+  const r = HK.parseIntervalInput('100R');
+  assert.equal(r.ok, true); assert.equal(r.kind, 'range'); assert.equal(r.id, '100R');
 });
 
 it('a bare number means minutes', () => {

@@ -8,6 +8,34 @@ const CHUNK = 7200, PREFETCH = 1800, HIST = 70 * 1440;
 const MARKETS = { crypto: 'Crypto', forex: 'Forex', futures: 'Futures / Index' };
 const TF_BASE = [60, 180, 300, 540, 900, 1320, 1620, 3600, 4860, 10800, 32400, 86400, 259200, 604800];
 function tfName(tf) { return (window.Intervals ? Intervals.name(tf) : ((tf / 60) + 'm')); }
+function parseFavTok(s) {
+  if (s == null || s === '') return s;
+  if (typeof s === 'number') return s;
+  if (/^\d+$/.test(String(s))) return Number(s); // already stored as seconds (1m = 60)
+  const spec = E.parseSpec(s);
+  if (!spec) return s;
+  return canonTf(spec);
+}
+function canonTf(spec) {
+  if (!spec) return 60;
+  if (typeof spec !== 'object') return parseFavTok(spec);
+  if (spec.kind === 'tick') return spec.n + 'T';
+  if (spec.kind === 'range') return spec.n + 'R';
+  return spec.sec < 60 ? spec.sec + 's' : spec.sec;
+}
+function curSpec() { return E.parseSpec(settings.tf) || { kind: 'time', sec: 60 }; }
+function tfStep() { return E.tfStep(settings.tf); }
+function tfEq(a, b) {
+  if (a === b) return true;
+  const sa = E.parseSpec(a), sb = E.parseSpec(b);
+  if (!sa || !sb || sa.kind !== sb.kind) return String(a) === String(b);
+  if (sa.kind === 'time') return sa.sec === sb.sec;
+  return sa.n === sb.n;
+}
+function needsHiRes() {
+  const s = curSpec();
+  return s.kind !== 'time' || s.sec < 60;
+}
 const NAKED_IND = { pack: 'naked1', vol: false, vwap: false, levels: false, sessions: false,
   ma: [
     { type: 'ema', len: 9, color: '#e8eef8', on: true, step: true },
@@ -63,7 +91,7 @@ const saveSettings = () => { stamp('settings', settings, sharedSettings); LS.set
 const saveAccount = () => { journalWatch(); stamp('account', account, sharedAccount); LS.set('account', account.toJSON()); touchSync(); };
 
 // drawings are kept per instrument: LS 'draw' = { v:2, by: { SYM: { h, tl, rect, fib, pos } }, ts }
-function emptyDraw() { return { h: [], tl: [], ray: [], hray: [], vl: [], ch: [], rect: [], circle: [], fib: [], fx: [], ffan: [], ftz: [], fcirc: [], gbox: [], gfan: [], xabcd: [], abcd: [], hs: [], brush: [], hi: [], plab: [], call: [], pos: [], txt: [], emo: [] }; }
+function emptyDraw() { return { h: [], tl: [], ray: [], eline: [], info: [], xline: [], regr: [], hray: [], vl: [], ch: [], rect: [], circle: [], ellipse: [], tri: [], path: [], fib: [], fx: [], ffan: [], ftz: [], fcirc: [], fchan: [], gbox: [], gfan: [], gsq: [], pitch: [], pitchschiff: [], pitchmod: [], pitchin: [], xabcd: [], abcd: [], hs: [], brush: [], hi: [], plab: [], call: [], pos: [], txt: [], emo: [] }; }
 function normDraw(d) { return Object.assign(emptyDraw(), d || {}); }
 function drawStore() {
   const d = LS.get('draw', null);
@@ -91,6 +119,30 @@ async function loadDay(i, day) {
       dayCache.delete(key); throw lastErr;
     })());
     if (dayCache.size > 120) dayCache.delete(dayCache.keys().next().value);
+  }
+  return dayCache.get(key);
+}
+function kindDays(i, kind) {
+  if (!i) return [];
+  if (kind === '1s') return i.secDays || [];
+  if (kind === 'trd') return i.trdDays || [];
+  return (i.tfDays && i.tfDays[kind]) || [];
+}
+async function loadKindDay(i, day, kind) {
+  const key = i.sym + '|' + kind + '|' + day;
+  if (!dayCache.has(key)) {
+    dayCache.set(key, (async () => {
+      let lastErr;
+      for (let k = 0; k < 3; k++) {
+        try {
+          const r = await fetch(`data/${i.file}/${kind}/${day}.json.gz`);
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          return E.unpack(await gunzipJSON(await r.arrayBuffer()));
+        } catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 400 * (k + 1))); }
+      }
+      dayCache.delete(key); throw lastErr;
+    })());
+    if (dayCache.size > 200) dayCache.delete(dayCache.keys().next().value);
   }
   return dayCache.get(key);
 }
@@ -125,7 +177,7 @@ async function loadHourly(Sess) {
   }
   if (S !== Sess) return;
   Sess.hourly = hourly;
-  if (settings.tf >= 3600 && settings.tf % 3600 === 0) setChartData();
+  if (typeof settings.tf === 'number' && settings.tf >= 3600 && settings.tf % 3600 === 0) setChartData();
   updateChart2(true);
 }
 const toBars = rows => rows.map(r => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }));
@@ -154,20 +206,23 @@ function saveTfMenu(st) {
 }
 function tfList() {
   const st = tfMenuState();
-  return [...new Set(Intervals.allTime().map(i => i.sec).concat(st.custom || [], st.fav || [], settings.tf, settings.look.tf2 || 0))].filter(v => v >= 60).sort((a, b) => a - b);
+  const nums = Intervals.allTime().map(i => i.sec).concat((st.custom || []).filter(v => typeof v === 'number'), (st.fav || []).filter(v => typeof v === 'number'), typeof settings.tf === 'number' ? settings.tf : 0, settings.look.tf2 || 0);
+  return [...new Set(nums)].filter(v => v >= 60).sort((a, b) => a - b);
 }
 function renderTfs() {
   const box = $('tfs'); if (!box) return;
-  const st = tfMenuState(), fav = (st.fav || []).filter(v => v >= 60);
-  box.innerHTML = fav.map(tf => `<button type="button" data-tf="${tf}">${tfName(tf)}</button>`).join('') +
+  const st = tfMenuState(), fav = st.fav || [];
+  box.innerHTML = fav.map(tf => `<button type="button" data-tf="${esc(String(tf))}">${tfName(tf)}</button>`).join('') +
     '<input id="tfCustom" hidden placeholder="81m" title="Custom timeframe" autocomplete="off">';
   const lbl = $('tfMenuLbl'); if (lbl) lbl.textContent = tfName(settings.tf);
   if (window.TVLAY) TVLAY.onMainInterval(settings.tf);
-  document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === settings.tf));
+  document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', tfEq(b.dataset.tf, settings.tf)));
+  applySecondsVisible();
 }
 function setTf(sec) {
-  if (!sec || sec < 60) { toast('warn', 'Interval', 'This replay is built from 1-minute bars, so the shortest interval is 1m. Tick, second and range intervals need data we do not have.'); return; }
-  settings.tf = sec;
+  const spec = E.parseSpec(sec);
+  if (!spec) { toast('warn', 'Interval', 'Unknown interval.'); return; }
+  settings.tf = canonTf(spec);
   renderTfs(); saveSettings(); if (S) setChartData(); refresh();
   if ($('tfMenu') && !$('tfMenu').hidden) renderTfMenu();
 }
@@ -179,12 +234,12 @@ function renderTfMenu() {
     const open = !st.collapsed[sec.id];
     h += `<div class="sec-h" data-sec="${sec.id}"><span>${sec.name}</span><span class="ch">${open ? '▾' : '▸'}</span></div>`;
     if (!open) continue;
-    if (!sec.avail) h += `<div class="why">${esc(sec.reason)}</div>`;
+    if (sec.reason && (sec.id === 'ticks' || sec.id === 'seconds' || sec.id === 'ranges')) h += `<div class="why">${esc(sec.reason)}</div>`;
     for (const it of Intervals.visibleItems(sec, st)) {
-      const key = Intervals.itemKey(it), on = it.sec && it.sec === cur, star = it.sec && st.fav.includes(it.sec);
-      h += `<button class="row ${on ? 'on' : ''} ${it.avail ? '' : 'dis'}" data-sec="${it.sec || ''}" data-key="${esc(String(key))}" ${it.avail ? '' : 'disabled'}>
+      const key = Intervals.itemKey(it), tok = it.id || it.sec, on = tfEq(tok, cur), star = (st.fav || []).some(f => tfEq(f, tok));
+      h += `<button class="row ${on ? 'on' : ''} ${it.avail ? '' : 'dis'}" data-tf="${esc(String(tok))}" data-key="${esc(String(key))}" ${it.avail ? '' : 'disabled'}>
         <span class="grow">${esc(it.label)}</span>
-        <span class="star ${star ? 'on' : ''}" data-star="${it.sec || ''}" title="Favourite">★</span>
+        <span class="star ${star ? 'on' : ''}" data-star="${esc(String(tok))}" title="Favourite">★</span>
         <span class="hide" data-hide="${esc(String(key))}" title="Hide">×</span>
       </button>`;
     }
@@ -193,15 +248,15 @@ function renderTfMenu() {
   if (customs.length) {
     h += `<div class="sec-h" data-sec="custom"><span>CUSTOM</span><span class="ch">▾</span></div>`;
     for (const sec of customs) {
-      h += `<button class="row ${sec === cur ? 'on' : ''}" data-sec="${sec}" data-key="${sec}"><span class="grow">${esc(tfName(sec))}</span>
-        <span class="star ${st.fav.includes(sec) ? 'on' : ''}" data-star="${sec}">★</span></button>`;
+      h += `<button class="row ${tfEq(sec, cur) ? 'on' : ''}" data-tf="${esc(String(sec))}" data-key="${esc(String(sec))}"><span class="grow">${esc(tfName(sec))}</span>
+        <span class="star ${(st.fav || []).some(f => tfEq(f, sec)) ? 'on' : ''}" data-star="${esc(String(sec))}">★</span></button>`;
     }
   }
   h += `<div class="add"><b>Add custom interval…</b>
     <div class="addrow"><input id="tfAddN" type="number" min="1" step="1" placeholder="81">
-      <select id="tfAddU"><option value="m">Minutes</option><option value="h">Hours</option><option value="D">Days</option><option value="W">Weeks</option><option value="M">Months</option></select>
+      <select id="tfAddU"><option value="s">Seconds</option><option value="m">Minutes</option><option value="h">Hours</option><option value="D">Days</option><option value="W">Weeks</option><option value="M">Months</option><option value="T">Ticks</option><option value="R">Range</option></select>
       <button type="button" id="tfAddGo">Add</button></div>
-    <div class="why">Any number and unit is aggregated from 1-minute data (9m, 27m, 81m, 3h, 9h, 3D, …).</div>
+    <div class="why">Seconds, ticks and ranges use recent public trades (or an approximate 1-minute path when those files are not on hand). Minutes and up aggregate from 1-minute data (9m, 27m, 81m, 3h, 9h, 3D, …).</div>
   </div>`;
   menu.innerHTML = h;
 }
@@ -267,13 +322,90 @@ function initChart() {
   ['touchend', 'touchcancel'].forEach(n => $('chart').addEventListener(n, () => clearTimeout(lp), { passive: true }));
   requestAnimationFrame(frame);
 }
-function barsForChart(tf) {
-  const recent = S.hist.concat(S.bars.slice(0, S.idx));
-  if (tf >= 3600 && tf % 3600 === 0 && S.hourly && S.hourly.length && recent.length) {
-    const cut = E.bucket(recent[0].t, tf);
-    return S.hourly.filter(b => E.bucket(b.t, tf) < cut).concat(recent);
+let hiRes = { key: '', src: null, approx: false, kind: '', ready: false };
+function incForInst() { return Math.pow(10, -(inst && inst.dec != null ? inst.dec : 2)); }
+function setApproxBanner(on) {
+  let el = $('approxNote');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'approxNote';
+    const area = $('chartarea'); if (area) area.appendChild(el); else return;
   }
-  const need = Math.min(recent.length, Math.max(4000, Math.ceil(tf / 60) * 320));
+  if (!on) { el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = 'Approximate — this interval is simulated from 1-minute bars (no tick or 1-second file for this day / market).';
+}
+function applySecondsVisible() {
+  if (!chart) return;
+  const s = curSpec();
+  const sec = s.kind === 'time' && s.sec < 60;
+  try { chart.applyOptions({ timeScale: { secondsVisible: sec, timeVisible: true } }); } catch (e) {}
+}
+async function loadHiResForSession() {
+  if (!S || !inst) return;
+  const spec = curSpec();
+  if (spec.kind === 'time' && spec.sec >= 60) {
+    hiRes = { key: '1m', src: null, approx: false, kind: '1m', ready: true };
+    setApproxBanner(false);
+    return;
+  }
+  let kind = '1s';
+  if (spec.kind === 'tick') kind = spec.n === 1 ? 'trd' : (spec.n + 'T');
+  if (spec.kind === 'range') kind = spec.n === 1 ? 'trd' : (spec.n + 'R');
+  const daysNeeded = new Set();
+  const t0 = (S.hist && S.hist.length) ? S.hist[0].t : S.start;
+  const lastBar = S.bars && S.bars.length ? S.bars[S.bars.length - 1].t : (nowT() || S.start);
+  for (let d = Math.floor(t0 / 86400) * 86400; d <= lastBar; d += 86400) daysNeeded.add(dayStr(d));
+  const key = inst.sym + '|' + kind + '|' + [...daysNeeded].sort().join(',');
+  if (hiRes.key === key && hiRes.ready) { setApproxBanner(hiRes.approx); return; }
+  const parts = [];
+  let approx = false;
+  for (const day of [...daysNeeded].sort()) {
+    const has = kindDays(inst, kind).includes(day);
+    const has1s = kindDays(inst, '1s').includes(day);
+    const hasTrd = kindDays(inst, 'trd').includes(day);
+    try {
+      if (has) {
+        parts.push(...(await loadKindDay(inst, day, kind)));
+        if (kind === '1s' && (inst.secApproxDays || []).includes(day)) approx = true;
+      }
+      else if ((spec.kind === 'tick' || spec.kind === 'range') && spec.n === 1 && hasTrd) { parts.push(...(await loadKindDay(inst, day, 'trd'))); }
+      else if (has1s && spec.kind === 'time') { parts.push(...(await loadKindDay(inst, day, '1s'))); }
+      else if (inst.days.includes(day)) {
+        parts.push(...E.secondsFromMinuteBars(toBars(await loadDay(inst, day))));
+        approx = true;
+      }
+    } catch (e) {
+      if (inst.days.includes(day)) {
+        try { parts.push(...E.secondsFromMinuteBars(toBars(await loadDay(inst, day)))); approx = true; } catch (e2) {}
+      }
+    }
+  }
+  const src = parts.map(b => {
+    if (b && b.t != null && (b.p != null || b.c != null || b.o != null)) return b;
+    if (Array.isArray(b)) return { t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], v: b[5] };
+    return b;
+  });
+  hiRes = { key, src, approx, kind, ready: true };
+  setApproxBanner(approx);
+}
+function barsFromHiRes(spec, until) {
+  if (!hiRes.src) return [];
+  const untilT = until != null ? until : nowT();
+  const isTrades = hiRes.kind === 'trd' || (hiRes.src[0] && hiRes.src[0].p != null && hiRes.src[0].c == null);
+  const src = [];
+  for (const b of hiRes.src) { if ((b.t || 0) <= untilT) src.push(b); else break; }
+  if (isTrades) return E.barsFromTrades(src, Object.assign({}, spec, { inc: incForInst() }));
+  if (spec.kind === 'time') return E.aggregate(src, spec.sec);
+  return src;
+}
+function barsForChart(tf) {
+  const step = (typeof tf === 'number') ? tf : tfStep();
+  const recent = S.hist.concat(S.bars.slice(0, S.idx));
+  if (typeof step === 'number' && step >= 3600 && step % 3600 === 0 && S.hourly && S.hourly.length && recent.length) {
+    const cut = E.bucket(recent[0].t, step);
+    return S.hourly.filter(b => E.bucket(b.t, step) < cut).concat(recent);
+  }
+  const need = Math.min(recent.length, Math.max(4000, Math.ceil((step || 60) / 60) * 320));
   return recent.slice(-need);
 }
 function haConvert(bars) {
@@ -331,21 +463,51 @@ function remakeSeries() {
   attachAutoscale(series); applySeriesLook();
   if (S) setChartData(); else { try { series.setData([]); } catch (e) {} }
 }
-function setChartData() {
-  if (!S) { try { series.setData([]); } catch (e) {} chartBars = []; updateIndicators(true); return; }
-  const agg = E.aggregate(barsForChart(settings.tf), settings.tf);
+function applyAgg(agg, snap) {
   aggTimes = agg.map(b => b.t); chartBars = agg.slice();
   series.setData(chartPoints(agg));
   S.lastCandle = agg[agg.length - 1] || null;
-  if (S.forming) pushForming();
-  applySeriesLook();
-  const n = aggTimes.length;
-  chart.timeScale().setVisibleLogicalRange({ from: n - 110, to: n + 14 });
+  applySeriesLook(); applySecondsVisible();
+  if (snap !== false) {
+    const n = aggTimes.length;
+    chart.timeScale().setVisibleLogicalRange({ from: n - 110, to: n + 14 });
+  }
   updateMarkers(); updateIndicators(true); updateChart2(true); if (typeof updateCompare === 'function') updateCompare(); if (window.TVLAY) TVLAY.refreshPanes();
 }
-function barsForForming(tf) { const n = Math.min(S.idx, Math.ceil(tf / 60) + 2); return S.bars.slice(S.idx - n, S.idx); }
+function setChartData() {
+  if (!S) { try { series.setData([]); } catch (e) {} chartBars = []; updateIndicators(true); setApproxBanner(false); return; }
+  if (needsHiRes()) {
+    const gen = (setChartData._g = (setChartData._g || 0) + 1);
+    loadHiResForSession().then(() => {
+      if (setChartData._g !== gen || !S) return;
+      applyAgg(barsFromHiRes(curSpec(), nowT()));
+    }).catch(e => toast('error', 'Interval', e.message || String(e)));
+    return;
+  }
+  setApproxBanner(false);
+  applyAgg(E.aggregate(barsForChart(tfStep()), tfStep()));
+  if (S.forming) pushForming();
+}
+function barsForForming(tf) { const step = (typeof tf === 'number') ? tf : tfStep(); const n = Math.min(S.idx, Math.ceil(step / 60) + 2); return S.bars.slice(S.idx - n, S.idx); }
 function pushForming() {
-  const c = E.formingCandle(barsForForming(settings.tf), S.forming, settings.tf);
+  if (needsHiRes()) {
+    if (!hiRes.ready) return;
+    const agg = barsFromHiRes(curSpec(), nowT());
+    if (!agg.length) return;
+    const c = agg[agg.length - 1];
+    S.lastCandle = c;
+    if (!aggTimes.length || c.t > aggTimes[aggTimes.length - 1] || agg.length !== chartBars.length) {
+      aggTimes = agg.map(b => b.t); chartBars = agg.slice();
+      try { series.setData(chartPoints(agg)); } catch (e) {}
+    } else {
+      chartBars[chartBars.length - 1] = c;
+      const pts = chartPoints(chartBars);
+      try { series.update(pts[pts.length - 1]); } catch (e) { try { series.setData(pts); } catch (e2) {} }
+    }
+    updateIndicators(false); updateChart2(false);
+    return;
+  }
+  const c = E.formingCandle(barsForForming(tfStep()), S.forming, tfStep());
   S.lastCandle = c;
   if (!aggTimes.length || c.t > aggTimes[aggTimes.length - 1]) aggTimes.push(c.t);
   const lb = chartBars[chartBars.length - 1]; if (lb && lb.t === c.t) chartBars[chartBars.length - 1] = c; else if (!lb || c.t > lb.t) chartBars.push(c);
@@ -355,7 +517,7 @@ function pushForming() {
 }
 function updateMarkers() {
   if (!S) { markersApi.setMarkers([]); return; }
-  const tf = settings.tf, m = [], b = t => E.bucket(t, tf);
+  const tf = tfStep(), m = [], b = t => E.bucket(t, tf);
   for (const t of account.trades.filter(t => t.sessionId === S.id)) {
     const long = t.side === 'long';
     m.push({ time: b(t.entryTime), position: long ? 'belowBar' : 'aboveBar', shape: long ? 'arrowUp' : 'arrowDown', color: long ? C.up : C.dn, text: '' });
@@ -421,7 +583,7 @@ function buildIndicatorSeries() {
 const SESS_COL = { asia: 'rgba(76,141,255,0.075)', london: 'rgba(240,180,76,0.065)', ny: 'rgba(46,189,133,0.06)', 'london+ny': 'rgba(240,180,76,0.10)' };
 function indicatorData(bars) {
   const I = settings.ind, out = {}, T = i => bars[i].t, line = arr => { const r = []; for (let i = 0; i < arr.length; i++) if (arr[i] != null) r.push({ time: T(i), value: arr[i] }); return r; };
-  if (I.sessions && settings.tf < 3600 * 4) out.sess = bars.map(b => { const on = Ind.sessionAt(b.t, tzMinutes); const k = on.includes('london') && on.includes('ny') ? 'london+ny' : on[on.length - 1];
+  if (I.sessions && tfStep() < 3600 * 4) out.sess = bars.map(b => { const on = Ind.sessionAt(b.t, tzMinutes); const k = on.includes('london') && on.includes('ny') ? 'london+ny' : on[on.length - 1];
     const col = k ? SESS_COL[k] : 'rgba(0,0,0,0)'; return { time: b.t, value: 1, topColor: col, bottomColor: col, lineColor: 'rgba(0,0,0,0)' }; });
   if (I.vol) out.vol = bars.map(b => ({ time: b.t, value: b.v || 0, color: b.c >= b.o ? '#2ebd8540' : '#f6465d40' }));
   I.ma.forEach((m, i) => { if (m.on) out['ma' + i] = line((m.type === 'ema' ? Ind.ema : Ind.sma)(bars, Math.max(1, m.len | 0))); });
@@ -628,15 +790,15 @@ function evalChallenge() {
 // time <-> logical index (for drawings that extend beyond the data)
 function t2l(t) {
   const a = aggTimes, n = a.length; if (!n) return 0;
-  if (t >= a[n - 1]) return n - 1 + (t - a[n - 1]) / settings.tf;
-  if (t <= a[0]) return (t - a[0]) / settings.tf;
+  if (t >= a[n - 1]) return n - 1 + (t - a[n - 1]) / tfStep();
+  if (t <= a[0]) return (t - a[0]) / tfStep();
   let lo = 0, hi = n - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (a[mid] <= t) lo = mid; else hi = mid; }
   return lo + (t - a[lo]) / (a[lo + 1] - a[lo]);
 }
 function l2t(l) {
   const a = aggTimes, n = a.length; if (!n) return 0;
-  if (l >= n - 1) return a[n - 1] + (l - (n - 1)) * settings.tf;
-  if (l <= 0) return a[0] + l * settings.tf;
+  if (l >= n - 1) return a[n - 1] + (l - (n - 1)) * tfStep();
+  if (l <= 0) return a[0] + l * tfStep();
   const i = Math.floor(l); return a[i] + (l - i) * (a[i + 1] - a[i]);
 }
 const yToPrice = y => series.coordinateToPrice(y);
@@ -658,6 +820,17 @@ function descriptors() {
     html: `<span class="t">${o.side === 'long' ? 'BUY' : 'SELL'} ${o.type.toUpperCase()}</span><span>${o.size}</span>` });
   const hPrice = v => v && typeof v === 'object' ? v.p : v, hCol = v => (v && typeof v === 'object' && v.color) || C.warn;
   draw.h.forEach((p, i) => out.push({ id: 'h' + i, price: hPrice(p), c: hCol(p), dashed: !!(p && p.style), drag: !drawFlags.lock, close: !drawFlags.lock, html: `<span class="t">${px(hPrice(p))}</span>` }));
+  const L = settings.look || {};
+  if (L.alertLines !== false && window.TVUI && TVUI.loadAL) {
+    const onlySym = L.alertOnlySymbol !== false, onlyAct = !!L.alertOnlyActive, col = L.alertColor || '#f0b44c';
+    const list = (TVUI.loadAL().list || []);
+    list.forEach((a, i) => {
+      if (onlySym && inst && a.sym !== inst.sym) return;
+      if (onlyAct && a.fired) return;
+      const lab = L.alertLabels === false ? '' : `<span class="t">ALERT</span><span>${a.note ? esc(a.note) : px(a.price)}</span>`;
+      out.push({ id: 'al' + a.id, price: +a.price, c: col, dashed: (L.alertStyle || 1) !== 0, drag: false, close: true, html: lab || `<span class="t">${px(a.price)}</span>` });
+    });
+  }
   return out;
 }
 function layoutOverlay() {
@@ -691,6 +864,7 @@ function closeOverlay(id) {
   if (id === 'entry') flatten('flatten');
   else if (id[0] === 'o') { account.cancelPending(+id.slice(1)); saveAccount(); renderDock(); toast('info', 'Order cancelled'); }
   else if (id[0] === 'h') { pushUndo(); draw.h.splice(+id.slice(1), 1); saveDraw(); if (window.TVUI) TVUI.renderObjects(); }
+  else if (id.slice(0, 2) === 'al' && window.TVUI && TVUI.removeAlert) TVUI.removeAlert(id.slice(2));
 }
 function startDrag(id, e) {
   e.preventDefault();
@@ -722,10 +896,10 @@ function saveDraw() {
 }
 const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
-const TWO_CLICK = { trend: 'tl', ray: 'ray', hray: 'hray', vline: 'vl', rect: 'rect', circle: 'circle', fib: 'fib', pos: 'pos', measure: 'meas', zoom: 'zoom', text: 'txt', emoji: 'emo', note: 'txt', fibfan: 'ffan', fibtz: 'ftz', fibcirc: 'fcirc', gannbox: 'gbox', gannfan: 'gfan', callout: 'call' };
+const TWO_CLICK = { trend: 'tl', ray: 'ray', eline: 'eline', infoline: 'info', regr: 'regr', hray: 'hray', vline: 'vl', rect: 'rect', circle: 'circle', ellipse: 'ellipse', fib: 'fib', pos: 'pos', measure: 'meas', zoom: 'zoom', text: 'txt', emoji: 'emo', note: 'txt', fibfan: 'ffan', fibtz: 'ftz', fibcirc: 'fcirc', gannbox: 'gbox', gannfan: 'gfan', gannsq: 'gsq', callout: 'call' };
 const THREE_CLICK = { channel: 'ch' };
-const N_CLICK = { channel: 3, fibext: 3, xabcd: 5, abcd: 4, hs: 5 };
-const N_KIND = { channel: 'ch', fibext: 'fx', xabcd: 'xabcd', abcd: 'abcd', hs: 'hs' };
+const N_CLICK = { channel: 3, fibext: 3, xabcd: 5, abcd: 4, hs: 5, pitch: 3, pitchschiff: 3, pitchmod: 3, pitchin: 3, fibchan: 3, triangle: 3 };
+const N_KIND = { channel: 'ch', fibext: 'fx', xabcd: 'xabcd', abcd: 'abcd', hs: 'hs', pitch: 'pitch', pitchschiff: 'pitchschiff', pitchmod: 'pitchmod', pitchin: 'pitchin', fibchan: 'fchan', triangle: 'tri' };
 const STY_DEF = { color: '#4c8dff', width: 1.2, style: 0 };
 let sel = null, measureTmp = null, channelPts = [], drawFlags = { magnet: false, stay: false, lock: false, hide: false }, undoStack = [], redoStack = [], skipUndo = false;
 function hPrice(v) { return v && typeof v === 'object' ? v.p : v; }
@@ -759,7 +933,7 @@ function dash(o) { return sty(o).style ? ' stroke-dasharray="6 4"' : ''; }
 function stroke(o) { const s = sty(o); return `stroke="${s.color}" stroke-width="${s.width}"${dash(o)}`; }
 function shapeSvg(kind, o, i, preview) {
   const ts = chart.timeScale(), X = t => ts.logicalToCoordinate(t2l(t)), svg = $('drawsvg'), W = svg.clientWidth || 800, H = svg.clientHeight || 400;
-  const g = (inner) => preview ? `<g class="pv">${inner}</g>` : `<g data-k="${kind}" data-i="${i}" class="${sel && sel.k === kind && sel.i === i ? 'sel' : ''}">${inner}</g>`;
+  const g = (inner) => preview ? `<g class="pv">${inner}</g>` : `<g data-k="${kind}" data-i="${i}" class="${isSel(kind, i) ? 'sel' : ''}">${inner}</g>`;
   if (kind === 'tl' || kind === 'ray') {
     const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1, x2, y1, y2].some(v => v == null)) return '';
     const pts = kind === 'ray' ? extRay(x1, y1, x2, y2, W, H) : [x1, y1, x2, y2];
@@ -789,8 +963,10 @@ function shapeSvg(kind, o, i, preview) {
     return g(`<circle class="hitf" cx="${x1}" cy="${y1}" r="${r}" fill="transparent"/><circle class="circ" cx="${x1}" cy="${y1}" r="${r}" ${stroke(o)} fill="${sty(o).color}14"/>`);
   }
   if (kind === 'fib') { const x1 = X(o.t1), x2 = X(o.t2); if (x1 == null || x2 == null) return ''; const xa = Math.min(x1, x2), xb = Math.max(x1, x2) + 60; let h = '';
-    for (const f of FIBS) { const p = o.p2 + (o.p1 - o.p2) * f, y = priceToY(p); if (y == null) continue;
-      h += `<line class="hit" x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><line class="fibl${f === 0.5 || f === 0.618 ? ' key' : ''}" ${stroke(o)} x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><text class="fibt" x="${xa + 3}" y="${y - 3}">${f} (${px(p)})</text>`; }
+    const hide = o.hide || [];
+    for (const f of FIBS) { if (hide.includes(f) || hide.includes(String(f))) continue; const p = o.p2 + (o.p1 - o.p2) * f, y = priceToY(p); if (y == null) continue;
+      h += `<line class="hit" data-lv="${f}" x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><line class="fibl${f === 0.5 || f === 0.618 ? ' key' : ''}" data-lv="${f}" ${stroke(o)} x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><text class="fibt" data-lv="${f}" x="${xa + 3}" y="${y - 3}">${f} (${px(p)})</text>`;
+      if (!preview && isSel('fib', i)) h += `<text class="fiblx" data-lv="${f}" x="${xb - 8}" y="${y - 3}" title="Delete this level">×</text>`; }
     const y1 = priceToY(o.p1), y2 = priceToY(o.p2); if (y1 != null && y2 != null) h += `<line class="fibd" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
     return g(h); }
   if (kind === 'pos') { const x1 = X(o.t1), x2 = X(o.t2), ye = priceToY(o.e), ys = priceToY(o.sl), yt = priceToY(o.tp); if ([x1, x2, ye, ys, yt].some(v => v == null)) return '';
@@ -907,6 +1083,105 @@ function shapeSvg(kind, o, i, preview) {
       <rect class="hitf" x="${b.x}" y="${b.y - 18}" width="${Math.max(40, lab.length * 7)}" height="20" rx="3"/><rect x="${b.x}" y="${b.y - 18}" width="${Math.max(40, lab.length * 7)}" height="20" rx="3" fill="#1e222d" stroke="${sty(o).color}"/>
       <text class="note" x="${b.x + 4}" y="${b.y - 4}" fill="${o.textColor || '#e8eef8'}">${esc(lab)}</text>`);
   }
+  if (kind === 'eline' || kind === 'info') {
+    const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1, x2, y1, y2].some(v => v == null)) return '';
+    const fwd = extRay(x1, y1, x2, y2, W, H), back = extRay(x2, y2, x1, y1, W, H);
+    const pts = [back[2], back[3], fwd[2], fwd[3]];
+    let h = `<line class="hit" x1="${pts[0]}" y1="${pts[1]}" x2="${pts[2]}" y2="${pts[3]}"/><line class="vis" ${stroke(o)} x1="${pts[0]}" y1="${pts[1]}" x2="${pts[2]}" y2="${pts[3]}"/>`;
+    if (kind === 'info') {
+      const dp = o.p2 - o.p1, pct = o.p1 ? dp / o.p1 * 100 : 0, bars = Math.round(Math.abs(o.t2 - o.t1) / Math.max(1, tfStep()));
+      const lab = `${dp >= 0 ? '+' : ''}${px(dp)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ${bars} bars  ${dur(Math.abs(o.t2 - o.t1))}`;
+      h += `<text class="fibt" x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 6}">${lab}</text>`;
+    }
+    return g(h);
+  }
+  if (kind === 'xline') {
+    const x = X(o.t1), y = priceToY(o.p1); if (x == null || y == null) return '';
+    return g(`<line class="hit" x1="0" y1="${y}" x2="${W}" y2="${y}"/><line class="vis" ${stroke(o)} x1="0" y1="${y}" x2="${W}" y2="${y}"/><line class="hit" x1="${x}" y1="0" x2="${x}" y2="${H}"/><line class="vis" ${stroke(o)} x1="${x}" y1="0" x2="${x}" y2="${H}"/>`);
+  }
+  if (kind === 'regr') {
+    const t0 = Math.min(o.t1, o.t2), t1 = Math.max(o.t1, o.t2);
+    const pts = (chartBars || []).filter(b => b.t >= t0 && b.t <= t1);
+    if (pts.length < 2) {
+      const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1,x2,y1,y2].some(v => v == null)) return '';
+      return g(`<line class="vis" ${stroke(o)} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`);
+    }
+    let sx=0,sy=0,sxx=0,sxy=0,n=pts.length;
+    pts.forEach((b,i) => { sx+=i; sy+=b.c; sxx+=i*i; sxy+=i*b.c; });
+    const den = n*sxx - sx*sx || 1, slope = (n*sxy - sx*sy)/den, intercept = (sy - slope*sx)/n;
+    const yAt = i => intercept + slope * i;
+    const mid = pts.map((b,i) => b.c - yAt(i));
+    const std = Math.sqrt(mid.reduce((s,v)=>s+v*v,0) / n) || 0;
+    const xA = X(pts[0].t), xB = X(pts[n-1].t), yA = priceToY(yAt(0)), yB = priceToY(yAt(n-1));
+    const yA1 = priceToY(yAt(0)+std), yB1 = priceToY(yAt(n-1)+std), yA2 = priceToY(yAt(0)-std), yB2 = priceToY(yAt(n-1)-std);
+    if ([xA,xB,yA,yB,yA1,yB1,yA2,yB2].some(v => v == null)) return '';
+    const eA = extRay(xB, yB, xA, yA, W, H), eB = extRay(xA, yA, xB, yB, W, H);
+    return g(`<line class="hit" x1="${eA[2]}" y1="${eA[3]}" x2="${eB[2]}" y2="${eB[3]}"/><line class="vis" ${stroke(o)} x1="${eA[2]}" y1="${eA[3]}" x2="${eB[2]}" y2="${eB[3]}"/>
+      <line class="vis" ${stroke(o)} stroke-dasharray="4 4" x1="${xA}" y1="${yA1}" x2="${xB}" y2="${yB1}"/><line class="vis" ${stroke(o)} stroke-dasharray="4 4" x1="${xA}" y1="${yA2}" x2="${xB}" y2="${yB2}"/>`);
+  }
+  if (kind === 'ellipse') {
+    const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1,x2,y1,y2].some(v => v == null)) return '';
+    const cx=(x1+x2)/2, cy=(y1+y2)/2, rx=Math.abs(x2-x1)/2, ry=Math.abs(y2-y1)/2;
+    return g(`<ellipse class="hitf" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="transparent"/><ellipse class="circ" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" ${stroke(o)} fill="${sty(o).color}14"/>`);
+  }
+  if (kind === 'tri' || kind === 'path') {
+    const raw = (o.pts || ptsOf(o)).map(xy).filter(Boolean); if (raw.length < 2) return '';
+    const d = raw.map((p,i) => (i?'L':'M')+p.x+' '+p.y).join(' ') + (kind==='tri' ? ' Z' : '');
+    const fill = kind==='tri' ? `${sty(o).color}22` : 'none';
+    return g(`<path class="hitf" d="${d}" fill="transparent"/><path class="vis" ${stroke(o)} d="${d}" fill="${fill}"/>` + raw.map(p => `<circle cx="${p.x}" cy="${p.y}" r="3" fill="${sty(o).color}"/>`).join(''));
+  }
+  if (kind === 'pitch' || kind === 'pitchschiff' || kind === 'pitchmod' || kind === 'pitchin') {
+    const A = xy({ t: o.t1, p: o.p1 }), B = xy({ t: o.t2, p: o.p2 }), C = xy({ t: o.t3, p: o.p3 }); if (!A||!B||!C) return '';
+    let O = A;
+    if (kind === 'pitchschiff') O = { x: (A.x+B.x)/2, y: (A.y+B.y)/2 };
+    if (kind === 'pitchmod') O = { x: (A.x+B.x)/2, y: A.y };
+    if (kind === 'pitchin') O = { x: (A.x+B.x)/2, y: (A.y+B.y)/2 };
+    const mid = { x: (B.x+C.x)/2, y: (B.y+C.y)/2 };
+    const ray = (x1,y1,x2,y2) => extRay(x1,y1,x2,y2,W,H);
+    const m = ray(O.x, O.y, mid.x, mid.y);
+    const dx = mid.x - O.x, dy = mid.y - O.y;
+    const through = (P) => {
+      const p2 = { x: P.x + dx, y: P.y + dy };
+      return ray(P.x, P.y, p2.x, p2.y);
+    };
+    const b = through(B), c = through(C);
+    let h = `<line class="hit" x1="${m[0]}" y1="${m[1]}" x2="${m[2]}" y2="${m[3]}"/><line class="vis" ${stroke(o)} x1="${m[0]}" y1="${m[1]}" x2="${m[2]}" y2="${m[3]}"/>
+      <line class="vis" ${stroke(o)} x1="${b[0]}" y1="${b[1]}" x2="${b[2]}" y2="${b[3]}"/><line class="vis" ${stroke(o)} x1="${c[0]}" y1="${c[1]}" x2="${c[2]}" y2="${c[3]}"/>
+      <line class="vis" ${stroke(o)} stroke-dasharray="4 4" x1="${B.x}" y1="${B.y}" x2="${C.x}" y2="${C.y}"/>`;
+    ['P0','P1','P2'].forEach((lab,i) => { const P=[A,B,C][i]; h += `<circle cx="${P.x}" cy="${P.y}" r="3" fill="${sty(o).color}"/><text class="fibt" x="${P.x+4}" y="${P.y-4}">${lab}</text>`; });
+    return g(h);
+  }
+  if (kind === 'fchan') {
+    const A = xy({ t: o.t1, p: o.p1 }), B = xy({ t: o.t2, p: o.p2 }), C = xy({ t: o.t3, p: o.p3 }); if (!A||!B||!C) return '';
+    const dy = C.y - A.y, hide = o.hide || [];
+    let h = '';
+    for (const f of [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618]) {
+      if (hide.includes(f) || hide.includes(String(f))) continue;
+      const y1 = A.y + dy * f, y2 = B.y + dy * f;
+      const pts = extRay(A.x, y1, B.x, y2, W, H);
+      h += `<line class="hit" data-lv="${f}" x1="${pts[0]}" y1="${pts[1]}" x2="${pts[2]}" y2="${pts[3]}"/><line class="vis fibl" data-lv="${f}" ${stroke(o)} x1="${pts[0]}" y1="${pts[1]}" x2="${pts[2]}" y2="${pts[3]}"/><text class="fibt" data-lv="${f}" x="${B.x+4}" y="${y2-2}">${f}</text>`;
+    }
+    return g(h);
+  }
+  if (kind === 'gsq') {
+    const a = xy({ t: o.t1, p: o.p1 }), b = xy({ t: o.t2, p: o.p2 }); if (!a||!b) return '';
+    const side = Math.max(Math.abs(b.x-a.x), Math.abs(b.y-a.y));
+    const sx = b.x >= a.x ? 1 : -1, sy = b.y >= a.y ? 1 : -1;
+    const x2 = a.x + side*sx, y2 = a.y + side*sy;
+    const x = Math.min(a.x, x2), y = Math.min(a.y, y2);
+    let h = `<rect class="hitf" x="${x}" y="${y}" width="${side}" height="${side}"/><rect class="box" x="${x}" y="${y}" width="${side}" height="${side}" ${stroke(o)} fill="${sty(o).color}10"/>`;
+    [1/8,1/4,1/3,0.5,2/3,0.75,7/8].forEach(f => {
+      h += `<line class="vis" ${stroke(o)} stroke-dasharray="3 3" x1="${a.x+side*sx*f}" y1="${a.y}" x2="${a.x+side*sx*f}" y2="${y2}"/>`;
+      h += `<line class="vis" ${stroke(o)} stroke-dasharray="3 3" x1="${a.x}" y1="${a.y+side*sy*f}" x2="${x2}" y2="${a.y+side*sy*f}"/>`;
+    });
+    h += `<line class="vis" ${stroke(o)} x1="${a.x}" y1="${a.y}" x2="${x2}" y2="${y2}"/><line class="vis" ${stroke(o)} x1="${a.x}" y1="${y2}" x2="${x2}" y2="${a.y}"/>`;
+    // 1x2 / 2x1 Gann rays
+    [[1,2],[2,1],[1,3],[3,1],[1,4],[4,1]].forEach(([px,py]) => {
+      const pts = extRay(a.x, a.y, a.x + side*sx*px, a.y + side*sy*py, W, H);
+      h += `<line class="vis" ${stroke(o)} stroke-dasharray="2 3" x1="${pts[0]}" y1="${pts[1]}" x2="${pts[2]}" y2="${pts[3]}"/>`;
+    });
+    return g(h);
+  }
   return '';
 }
 function posFromClicks(a, b) {
@@ -915,7 +1190,7 @@ function posFromClicks(a, b) {
 }
 function layoutSvg() {
   const svg = $('drawsvg'); let h = '';
-  for (const kind of ['rect', 'circle', 'fib', 'fx', 'ffan', 'ftz', 'fcirc', 'gbox', 'gfan', 'xabcd', 'abcd', 'hs', 'brush', 'hi', 'plab', 'call', 'pos', 'ch', 'tl', 'ray', 'hray', 'vl', 'txt', 'emo']) (draw[kind] || []).forEach((o, i) => { h += shapeSvg(kind, o, i); });
+  for (const kind of ['rect', 'circle', 'ellipse', 'tri', 'path', 'fib', 'fx', 'ffan', 'ftz', 'fcirc', 'fchan', 'gbox', 'gfan', 'gsq', 'pitch', 'pitchschiff', 'pitchmod', 'pitchin', 'xabcd', 'abcd', 'hs', 'brush', 'hi', 'plab', 'call', 'pos', 'ch', 'tl', 'ray', 'eline', 'info', 'xline', 'regr', 'hray', 'vl', 'txt', 'emo']) (draw[kind] || []).forEach((o, i) => { h += shapeSvg(kind, o, i); });
   if (measureTmp) h += shapeSvg('meas', measureTmp, -1, true);
   if (measureTmp && measureTmp._brush) h += shapeSvg(measureTmp.kind === 'highlighter' ? 'hi' : 'brush', measureTmp, -1, true);
   if (trendStart && mouse && (TWO_CLICK[tool] || THREE_CLICK[tool] || N_CLICK[tool])) {
@@ -936,25 +1211,58 @@ function layoutSvg() {
       g.addEventListener('click', ev => {
         ev.stopPropagation();
         const k = g.dataset.k, i = +g.dataset.i;
-        if (tool === 'eraser') { if (!drawFlags.lock) { pushUndo(); draw[k].splice(i, 1); saveDraw(); sel = null; renderStyleBar(); if (window.TVUI) TVUI.renderObjects(); } return; }
-        selectDraw(k, i);
+        if (tool === 'eraser') { if (!drawFlags.lock) { pushUndo(); draw[k].splice(i, 1); saveDraw(); sel = null; sels = []; renderStyleBar(); if (window.TVUI) TVUI.renderObjects(); } return; }
+        const lv = ev.target.closest && ev.target.closest('[data-lv]');
+        if (lv && ev.target.classList && ev.target.classList.contains('fiblx')) { ev.preventDefault(); hideFibLevel(k, i, lv.dataset.lv); return; }
+        selectDraw(k, i, ev.ctrlKey || ev.metaKey);
       });
       g.addEventListener('pointerdown', ev => {
         if (tool !== 'cursor' && tool !== 'crosshair') return;
         if (drawFlags.lock) return;
         ev.stopPropagation(); ev.preventDefault();
-        selectDraw(g.dataset.k, +g.dataset.i);
-        startDrawMove(ev, g.dataset.k, +g.dataset.i);
+        selectDraw(g.dataset.k, +g.dataset.i, ev.ctrlKey || ev.metaKey);
+        if (!(ev.ctrlKey || ev.metaKey) || selectedAll().length <= 1) startDrawMove(ev, g.dataset.k, +g.dataset.i);
       });
       g.addEventListener('contextmenu', ev => { ev.preventDefault(); ev.stopPropagation(); selectDraw(g.dataset.k, +g.dataset.i); drawingMenu(ev, g.dataset.k, +g.dataset.i); });
     });
     svg.querySelectorAll('circle.hd').forEach(c => c.addEventListener('pointerdown', e => startShapeDrag(e, +c.parentNode.dataset.i, c.dataset.h)));
   }
 }
-function selectDraw(k, i) { sel = { k, i }; renderStyleBar(); layoutSvg(); }
-function deselectDraw() { sel = null; measureTmp = null; renderStyleBar(); if ($('drawsvg')) $('drawsvg')._h = ''; layoutSvg(); }
+let sels = [];
+function isSel(k, i) { return (sel && sel.k === k && sel.i === i) || sels.some(s => s.k === k && s.i === i); }
+function selectDraw(k, i, add) {
+  if (add) {
+    if (isSel(k, i)) sels = sels.filter(s => !(s.k === k && s.i === i));
+    else sels.push({ k, i });
+    sel = sels[sels.length - 1] || null;
+  } else { sel = { k, i }; sels = [{ k, i }]; }
+  renderStyleBar(); layoutSvg();
+}
+function deselectDraw() { sel = null; sels = []; measureTmp = null; renderStyleBar(); if ($('drawsvg')) $('drawsvg')._h = ''; layoutSvg(); }
 function selectedObj() { return sel && draw[sel.k] && draw[sel.k][sel.i]; }
-function deleteSelected() { if (!sel || drawFlags.lock) return; pushUndo(); draw[sel.k].splice(sel.i, 1); sel = null; saveDraw(); renderStyleBar(); if (window.TVUI) TVUI.renderObjects(); }
+function selectedAll() {
+  const raw = (sels.length ? sels : (sel ? [sel] : [])).filter(s => draw[s.k] && draw[s.k][s.i]);
+  const seen = new Set(); const out = [];
+  raw.forEach(s => { const k = s.k + ':' + s.i; if (!seen.has(k)) { seen.add(k); out.push(s); } });
+  return out;
+}
+function deleteSelected() {
+  if (drawFlags.lock) return;
+  const list = selectedAll(); if (!list.length) return;
+  pushUndo();
+  const by = {};
+  list.forEach(s => { (by[s.k] || (by[s.k] = [])).push(s.i); });
+  Object.keys(by).forEach(k => { by[k].sort((a,b)=>b-a).forEach(i => draw[k].splice(i, 1)); });
+  sel = null; sels = []; saveDraw(); renderStyleBar(); if (window.TVUI) TVUI.renderObjects();
+}
+function hideFibLevel(k, i, lv) {
+  const o = draw[k] && draw[k][i]; if (!o) return;
+  const f = Number(lv);
+  pushUndo();
+  o.hide = o.hide || [];
+  if (!o.hide.includes(f)) o.hide.push(f);
+  saveDraw(); layoutSvg(); renderStyleBar();
+}
 function renderStyleBar() {
   const bar = $('styleBar'); if (!bar) return;
   const o = selectedObj();
@@ -1047,7 +1355,7 @@ function drawingMenu(e, k, i) {
     if (window.TVUI) TVUI.renderObjects();
   };
 }
-function frame() { try { if (chart) { layoutOverlay(); layoutSvg(); } } catch (e) { console.error(e); } requestAnimationFrame(frame); }
+function frame() { try { if (chart) { layoutOverlay(); layoutSvg(); renderEvents(); } } catch (e) { console.error(e); } requestAnimationFrame(frame); }
 
 function setTool(t) {
   tool = t; trendStart = null; channelPts = []; measureTmp = null;
@@ -1063,11 +1371,16 @@ function clickPoint(p) {
 }
 function onChartClick(p) {
   if (!S || !p.point) return;
-  if (tool === 'cursor' || tool === 'crosshair') { deselectDraw(); return; }
+  const pt0 = clickPoint(p);
+  if (tool === 'cursor' || tool === 'crosshair') {
+    if (replayPick && pt0) { pickReplayBar(pt0); return; }
+    if (!(lastMod && lastMod.ctrl)) deselectDraw();
+    return;
+  }
   if (drawFlags.lock && tool !== 'zoom' && tool !== 'measure') return;
-  const pt = clickPoint(p); if (!pt) return;
+  const pt = pt0; if (!pt) return;
   if (tool === 'hline') { pushUndo(); draw.h.push({ p: pt.price, color: STY_DEF.color, width: 1, style: 1 }); saveDraw(); finishTool(); }
-  else if (tool === 'xline') { pushUndo(); draw.h.push({ p: pt.price, color: STY_DEF.color, width: 1, style: 1 }); draw.vl.push({ t1: pt.t, p1: pt.price, color: STY_DEF.color, width: 1, style: 0 }); saveDraw(); finishTool(); }
+  else if (tool === 'xline') { pushUndo(); draw.xline.push({ t1: pt.t, p1: pt.price, color: STY_DEF.color, width: STY_DEF.width, style: 0 }); saveDraw(); finishTool(); }
   else if (tool === 'text' || tool === 'emoji' || tool === 'note') {
     if (tool === 'emoji') { openIconPal(pt); return; }
     const text = prompt(tool === 'note' ? 'Note' : 'Text', 'Note') || '';
@@ -1076,6 +1389,9 @@ function onChartClick(p) {
   }
   else if (tool === 'pricelabel') {
     pushUndo(); draw.plab.push({ t1: pt.t, p1: pt.price, text: px(pt.price), color: STY_DEF.color }); saveDraw(); finishTool();
+  }
+  else if (tool === 'path') {
+    channelPts.push(pt); trendStart = channelPts[0];
   }
   else if (N_CLICK[tool]) {
     channelPts.push(pt);
@@ -1329,7 +1645,7 @@ async function startSession(market, sym, balance, opt) {
       startBalance: account.balance, eq: [[p.rule.start, account.balance]], playing: false, acc: 0 };
     if (opt.live) { S.live = Live.create(p.rule.start, Date.now()); S.liveT = p.rule.start; S.id = inst.sym + '-live-' + S.live.wall0; }
     if (!LS.get('tzPinned', false) && TZS.includes(p.rule.tz)) { settings.tz = p.rule.tz; $('tz').value = p.rule.tz; }
-    account.setContext(inst, S.id); applyCosts();
+    account.setContext(inst, S.id); applyCosts(); loadEvents();
     draw = drawFor(inst.sym);
     $('startModal').hidden = true; $('sumModal').hidden = true;
     resetTicketForInst(); saveSession(); saveSettings(); setChartData(); setPlaying(false); refresh(); renderDock();
@@ -1432,7 +1748,7 @@ function saveSession() {
 }
 async function restoreSession() {
   const s = LS.get('session', null); if (!s) return false;
-  inst = insts.find(i => i.sym === s.sym); if (!inst) return false;
+  inst = insts.find(i => i.sym === s.sym); if (!inst) return false; loadEvents();
   try {
     const hist = toBars(await rowsBefore(s.sym, s.start, HIST));
     const to = s.start + Math.max(CHUNK, Math.ceil((s.idx * 60 + 1800) / CHUNK) * CHUNK);
@@ -1475,13 +1791,14 @@ function setPlaying(on) {
   const b = $('pauseBtn'); if (b) { b.hidden = !S || !!(S.live && !S.ended); b.innerHTML = icon(on ? 'pause' : 'play', 18); b.title = on ? 'Pause' : 'Resume'; }
   if (on) { S.lastWall = performance.now(); if (!loop) loop = setInterval(tickLoop, 100); if (settings.sound && !actx) beep([[1, 0.01]]); }
   else if (loop) { clearInterval(loop); loop = null; saveSession(); }
-  refresh();
+  refresh(); renderReplayBar();
 }
 function tickLoop() {
   if (!S || !S.playing) return;
   if (S.live) { liveTick(); return; }
   const now = performance.now(), dt = Math.min(now - S.lastWall, 5000); S.lastWall = now;
-  S.acc += dt / 1000;
+  const spd = (S.live ? 1 : replaySpeed());
+  S.acc += dt / 1000 * spd;
   let n = Math.floor(S.acc); S.acc -= n;
   while (n-- > 0) { if (!step()) { S.acc = 0; break; } }
   maybeLoadMore(); refresh();
@@ -1724,9 +2041,9 @@ function refresh() {
     $('bidPx').textContent = px(bid); $('askPx').textContent = px(ask); $('mBid').textContent = px(bid); $('mAsk').textContent = px(ask);
     const spr = inst.spread && account.spreadOn ? (inst.spread / inst.pip) : 0; $('sprd').textContent = spr ? (spr < 10 ? spr.toFixed(1) : Math.round(spr)) + (inst.pipLabel === 'pips' ? 'p' : '') : '0';
   }
-  document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === settings.tf));
+  document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', tfEq(b.dataset.tf, settings.tf)));
   $('gate').hidden = have;
-  document.body.classList.toggle('live', have); renderLiveBar();
+  document.body.classList.toggle('live', have); renderLiveBar(); renderReplayBar();
   document.body.classList.toggle('dock-off', !settings.dock);
   applyTicketChrome();
   $('soundBtn').innerHTML = icon(settings.sound ? 'volume-2' : 'volume-x'); $('soundBtn').classList.toggle('on', settings.sound);
@@ -2169,30 +2486,33 @@ async function init() {
   insts = await (await fetch('data/index.json')).json();
   $('tz').onchange = e => { settings.tz = e.target.value; LS.set('tzPinned', true); saveSettings(); if (S) setChartData(); refresh(); renderDock(); };
   renderTfs();
-  $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTf(+b.dataset.tf); };
-  $('tfs').addEventListener('keydown', e => { if (e.target.id !== 'tfCustom' || e.key !== 'Enter') return; e.preventDefault(); const sec = E.parseTf(e.target.value); if (!sec) { toast('error', 'Timeframe', 'Type 22, 81m, 9h, 3D or 1W'); return; } e.target.value = ''; setTf(sec); });
+  $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTf(parseFavTok(b.dataset.tf)); };
+  $('tfs').addEventListener('keydown', e => { if (e.target.id !== 'tfCustom' || e.key !== 'Enter') return; e.preventDefault(); const sec = E.parseTf(e.target.value); if (!sec) { toast('error', 'Timeframe', 'Type 22, 81m, 5s, 10T, 9h, 3D or 1W'); return; } e.target.value = ''; setTf(sec); });
   $('tfMenuBtn') && ($('tfMenuBtn').onclick = ev => { ev.stopPropagation(); openTfMenu(); });
   document.addEventListener('pointerdown', e => { if (!e.target.closest('#tfMenu,#tfMenuBtn')) closeTfMenu(); });
   if ($('tfMenu')) $('tfMenu').addEventListener('click', e => {
     const secH = e.target.closest('[data-sec].sec-h');
     if (secH) { saveTfMenu(Intervals.toggleSection(tfMenuState(), secH.dataset.sec)); renderTfMenu(); return; }
     const star = e.target.closest('[data-star]');
-    if (star && star.dataset.star) { e.preventDefault(); e.stopPropagation(); saveTfMenu(Intervals.toggleFav(tfMenuState(), +star.dataset.star)); renderTfMenu(); return; }
+    if (star && star.dataset.star) { e.preventDefault(); e.stopPropagation(); saveTfMenu(Intervals.toggleFav(tfMenuState(), parseFavTok(star.dataset.star))); renderTfMenu(); return; }
     const hide = e.target.closest('[data-hide]');
     if (hide) { e.preventDefault(); e.stopPropagation(); saveTfMenu(Intervals.hideItem(tfMenuState(), hide.dataset.hide)); renderTfMenu(); return; }
-    const row = e.target.closest('.row[data-sec]');
-    if (row && row.dataset.sec && !row.disabled) { setTf(+row.dataset.sec); closeTfMenu(); }
+    const row = e.target.closest('.row[data-tf]');
+    if (row && row.dataset.tf && !row.disabled) { setTf(parseFavTok(row.dataset.tf)); closeTfMenu(); }
   });
   document.addEventListener('click', e => {
     if (e.target && e.target.id === 'tfAddGo') {
       const n = ($('tfAddN') && $('tfAddN').value) || '', u = ($('tfAddU') && $('tfAddU').value) || 'm';
       const sec = E.parseTf(n + u);
-      if (!sec) { toast('error', 'Interval', 'Enter a number and a unit (minutes, hours, days, weeks or months).'); return; }
-      saveTfMenu(Intervals.addCustom(tfMenuState(), sec)); setTf(sec); closeTfMenu();
+      if (!sec) { toast('error', 'Interval', 'Enter a number and a unit (seconds, minutes, hours, days, weeks, months, ticks or range).'); return; }
+      saveTfMenu(Intervals.addCustom(tfMenuState(), canonTf(E.parseSpec(sec) || sec))); setTf(sec); closeTfMenu();
     }
   });
 
   $('pauseBtn').onclick = () => { if (S) setPlaying(!S.playing); };
+  bindReplayBar(); bindMarquee();
+  $('paneMaxBtn') && ($('paneMaxBtn').onclick = ev => { ev.stopPropagation(); togglePaneMax(0); });
+  if ($('chartarea')) $('chartarea').addEventListener('dblclick', ev => { if (tool === 'path' && channelPts.length >= 2) { ev.preventDefault(); finishPath(); return; } if (ev.target.closest('#drawsvg g, #overlay, #replayBar, #liveBar')) return; if (window.TVLAY && TVLAY.mode() !== '1') togglePaneMax(0); });
   $('goBtn').onclick = goLive;
   $('moreBtn').onclick = openMore;
   $('liveGoBtn').onclick = openLiveModal; $('lvInst').onchange = liveDefault; $('lvGo').onclick = goLiveFromModal; $('lvCancel').onclick = $('lvClose').onclick = () => { $('liveModal').hidden = true; };
@@ -2260,7 +2580,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax };
   bindHotkeys();
   if (S && !S.ended) setPlaying(true);
 }
@@ -2310,6 +2630,143 @@ function snapLocked(a, b, kind) {
   return { t, price: rnd(pr) };
 }
 
+
+let replayPick = false, evCache = { key: '', list: [] };
+
+function replaySpeed() {
+  const el = $('rbSpeed');
+  const v = el ? Number(el.value) : Number(settings.speed || 1);
+  return (v > 0 && isFinite(v)) ? v : 1;
+}
+function renderReplayBar() {
+  const bar = $('replayBar'); if (!bar) return;
+  const live = !!(S && S.live && !S.ended);
+  bar.hidden = !S || live;
+  if (bar.hidden) { replayPick = false; return; }
+  const play = $('rbPlay');
+  if (play) { play.innerHTML = icon(S.playing ? 'pause' : 'play', 16); play.title = S.playing ? 'Pause' : 'Play'; play.classList.toggle('on', !!S.playing); }
+  const pick = $('rbPick'); if (pick) pick.classList.toggle('on', !!replayPick);
+  const spd = $('rbSpeed'); if (spd && document.activeElement !== spd) spd.value = String(settings.speed || 1);
+  const hint = $('rbHint');
+  if (hint) hint.textContent = replayPick ? 'Click a bar to start the replay there.' : (S.playing ? 'Playing' : 'Paused');
+  const maxBtn = $('paneMaxBtn');
+  if (maxBtn) maxBtn.hidden = !window.TVLAY || TVLAY.mode() === '1';
+}
+function pickReplayBar(pt) {
+  if (!S || S.live || !pt) return;
+  replayPick = false;
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < S.bars.length; i++) { const d = Math.abs(S.bars[i].t - pt.t); if (d < bd) { bd = d; best = i; } }
+  S.idx = best; S.tick = 0; S.forming = null;
+  setPlaying(false);
+  setChartData(); refresh(); renderReplayBar();
+  toast('info', 'Replay', 'Started at ' + full(S.bars[best] && S.bars[best].t || pt.t));
+}
+async function jumpReplayToRealtime() {
+  if (!S || S.live) return;
+  while (S.idx < S.bars.length - 1) { if (!step()) break; }
+  S.idx = Math.max(0, S.bars.length - 1); S.tick = 0; S.forming = S.bars[S.idx] ? Object.assign({}, S.bars[S.idx]) : null;
+  setPlaying(false); setChartData(); refresh(); renderReplayBar();
+}
+function finishPath() {
+  if (tool !== 'path' || channelPts.length < 2) return false;
+  pushUndo();
+  const pts = channelPts.map(p => ({ t: p.t, p: p.price }));
+  draw.path.push({ pts, t1: pts[0].t, p1: pts[0].p, t2: pts[pts.length-1].t, p2: pts[pts.length-1].p, color: STY_DEF.color, width: STY_DEF.width, style: 0 });
+  channelPts = []; saveDraw(); finishTool(); if (window.TVUI) TVUI.renderObjects();
+  return true;
+}
+function bindReplayBar() {
+  if (!$('replayBar') || $('replayBar')._b) return; $('replayBar')._b = 1;
+  $('rbPlay') && ($('rbPlay').onclick = () => { if (S && !S.live) setPlaying(!S.playing); });
+  $('rbStep') && ($('rbStep').onclick = () => { if (S && !S.live) { setPlaying(false); stepBar(); renderReplayBar(); } });
+  $('rbPick') && ($('rbPick').onclick = () => { replayPick = !replayPick; if (replayPick) setPlaying(false); renderReplayBar(); });
+  $('rbLive') && ($('rbLive').onclick = () => jumpReplayToRealtime());
+  $('rbSpeed') && ($('rbSpeed').onchange = () => { settings.speed = Number($('rbSpeed').value) || 1; saveSettings(); renderReplayBar(); });
+  const stepIco = $('rbStep'); if (stepIco) stepIco.innerHTML = icon('step-forward', 16);
+}
+
+function bindMarquee() {
+  const el = $('chartarea') || $('chart'); if (!el || el._mq) return; el._mq = 1;
+  el.addEventListener('pointerdown', ev => {
+    if (!(ev.ctrlKey || ev.metaKey) || ev.button !== 0) return;
+    if (tool !== 'cursor' && tool !== 'crosshair') return;
+    if (ev.target.closest && ev.target.closest('#drawsvg g[data-k]')) return;
+    ev.preventDefault();
+    const rect0 = $('drawsvg').getBoundingClientRect();
+    const x0 = ev.clientX, y0 = ev.clientY;
+    let box = $('selBox');
+    if (!box) { box = document.createElement('div'); box.id = 'selBox'; $('chartarea').appendChild(box); }
+    const move = ev2 => {
+      const x = Math.min(x0, ev2.clientX), y = Math.min(y0, ev2.clientY), w = Math.abs(ev2.clientX-x0), h = Math.abs(ev2.clientY-y0);
+      box.style.left = (x - rect0.left + $('drawsvg').offsetLeft) + 'px';
+      box.style.top = (y - rect0.top + $('drawsvg').offsetTop) + 'px';
+      box.style.width = w + 'px'; box.style.height = h + 'px'; box.hidden = false;
+    };
+    const up = ev2 => {
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      box.hidden = true;
+      const x = Math.min(x0, ev2.clientX), y = Math.min(y0, ev2.clientY), r = Math.max(x0, ev2.clientX), b = Math.max(y0, ev2.clientY);
+      if (Math.hypot(ev2.clientX-x0, ev2.clientY-y0) < 4) return;
+      const hits = [];
+      document.querySelectorAll('#drawsvg g[data-k]').forEach(g => {
+        const bb = g.getBBox && g.getBBox(); if (!bb) return;
+        const gr = g.getBoundingClientRect();
+        if (gr.right >= x && gr.left <= r && gr.bottom >= y && gr.top <= b) hits.push({ k: g.dataset.k, i: +g.dataset.i });
+      });
+      sels = hits; sel = sels[0] || null; renderStyleBar(); layoutSvg();
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  });
+}
+
+function evYahooSym(i) {
+  if (!i) return null;
+  if (i.source === 'yahoo') return i.sym;
+  return null;
+}
+async function loadEvents() {
+  evCache = { key: inst ? inst.sym : '', list: [] };
+  if (!inst) { renderEvents(); return; }
+  try {
+    const r = await fetch('data/events/' + inst.file + '.json');
+    if (r.ok) evCache.list = await r.json() || [];
+  } catch (e) {}
+  renderEvents();
+}
+function describeEvents() {
+  const L = settings.look || {};
+  const on = [L.evEarn && 'earnings', L.evDiv && 'dividends', L.evSplit && 'splits', L.evNews && 'news', L.evIdeas && 'ideas'].filter(Boolean);
+  if (!on.length) return 'No event types are switched on.';
+  if (!evYahooSym(inst)) return 'This market has no public Yahoo corporate calendar. News and ideas have no public feed without an API key.';
+  const n = visibleEvents().length;
+  return n ? (n + ' event' + (n===1?'':'s') + ' in the public Yahoo list for this symbol.') : 'No dividends, splits or earnings in the public Yahoo list for this symbol.';
+}
+function visibleEvents() {
+  const L = settings.look || {};
+  return (evCache.list || []).filter(e => (e.type === 'earn' && L.evEarn) || (e.type === 'div' && L.evDiv) || (e.type === 'split' && L.evSplit) || (e.type === 'news' && L.evNews) || (e.type === 'idea' && L.evIdeas));
+}
+function renderEvents() {
+  let box = $('eventMarks');
+  if (!box) { box = document.createElement('div'); box.id = 'eventMarks'; const area = $('chartarea'); if (area) area.appendChild(box); else return; }
+  const L = settings.look || {};
+  if (!S || !(L.evEarn || L.evDiv || L.evSplit || L.evNews || L.evIdeas)) { box.innerHTML = ''; return; }
+  const evs = visibleEvents();
+  const now = nowT();
+  box.innerHTML = evs.map(e => {
+    if (!chart || e.t > now) return '';
+    const x = chart.timeScale().logicalToCoordinate(t2l(e.t)); if (x == null) return '';
+    const lab = e.type === 'div' ? ('Div ' + (e.amt != null ? e.amt : '')) : e.type === 'split' ? ('Split ' + (e.ratio || '')) : e.type === 'earn' ? 'Earnings' : (e.title || e.type);
+    return `<div class="ev-mark ${e.type}" style="left:${x}px;top:18px">${esc(String(lab))}</div>`;
+  }).join('');
+  const st = $('evStatus'); if (st) st.textContent = describeEvents();
+}
+
+function togglePaneMax(idx) {
+  if (window.TVLAY && TVLAY.toggleMax) return TVLAY.toggleMax(idx);
+  return false;
+}
+
 function placeAtPointer(kind) {
   const pt = lastChartPoint();
   if (!pt) { setTool(kind === 'xline' ? 'xline' : kind); return; }
@@ -2319,8 +2776,7 @@ function placeAtPointer(kind) {
   else if (kind === 'hray') draw.hray.push({ t1: pt.t, p1: pt.price, t2: pt.t + (settings.tf || 60) * 80, p2: pt.price, ...sty, width: STY_DEF.width });
   else if (kind === 'vline') draw.vl.push({ t1: pt.t, p1: pt.price, ...sty, width: STY_DEF.width });
   else if (kind === 'xline') {
-    draw.h.push({ p: pt.price, color: STY_DEF.color, width: 1, style: 1 });
-    draw.vl.push({ t1: pt.t, p1: pt.price, color: STY_DEF.color, width: 1, style: 0 });
+    draw.xline.push({ t1: pt.t, p1: pt.price, color: STY_DEF.color, width: STY_DEF.width, style: 0 });
   } else { setTool(kind); return; }
   saveDraw(); layoutSvg(); if (window.TVUI) TVUI.renderObjects(); finishTool();
 }
@@ -2339,17 +2795,21 @@ function shiftObj(o, dt, dp) {
   if (o.pts) o.pts.forEach(pt => { if (pt.t != null) pt.t = Math.round(pt.t + dt); if (pt.p != null) pt.p = rnd(pt.p + dp); });
 }
 function nudgeSel(dxBar, dyDir) {
-  if (!sel || !draw[sel.k] || !draw[sel.k][sel.i]) return;
-  const o = draw[sel.k][sel.i]; if (o.lock) return;
+  const list = typeof selectedAll === 'function' ? selectedAll() : (sel ? [sel] : []);
+  if (!list.length) return;
+  const first = list[0];
+  if (!draw[first.k] || !draw[first.k][first.i]) return;
+  const o0 = draw[first.k][first.i]; if (o0.lock) return;
   pushUndo();
-  const dt = dxBar * (settings.tf || 60);
+  const dt = dxBar * tfStep();
   let dp = 0;
-  const p0 = o.p != null ? o.p : o.p1 != null ? o.p1 : o.e;
+  const p0 = o0.p != null ? o0.p : o0.p1 != null ? o0.p1 : o0.e;
   if (dyDir && p0 != null && typeof priceToY === 'function') {
     const y = priceToY(p0), p1 = yToPrice((y || 0) - dyDir);
     if (p1 != null) dp = p1 - p0;
   }
-  shiftObj(o, dt, dp); saveDraw(); layoutSvg();
+  list.forEach(s => { const o = draw[s.k] && draw[s.k][s.i]; if (o && !o.lock) shiftObj(o, dt, dp); });
+  saveDraw(); layoutSvg();
 }
 function copySel() {
   if (!sel || !draw[sel.k]) return;
@@ -2449,7 +2909,9 @@ function bindChartHotkeys() {
     if (ev.button === 1) {
       ev.preventDefault();
       const hit = hitDrawingAt(ev.clientX, ev.clientY);
-      if (hit && !drawFlags.lock) { sel = hit; deleteSelected(); }
+      const lv = ev.target.closest && ev.target.closest('[data-lv]');
+      if (hit && lv && (ev.ctrlKey || ev.metaKey) && !drawFlags.lock) { hideFibLevel(hit.k, hit.i, lv.dataset.lv); return; }
+      if (hit && !drawFlags.lock) { sel = hit; sels = [hit]; deleteSelected(); }
       return;
     }
     if (ev.shiftKey && ev.button === 0 && (tool === 'cursor' || tool === 'crosshair') && !ev.target.closest('#drawsvg g[data-k]')) {
@@ -2470,7 +2932,8 @@ function bindHotkeys() {
     setTool, setPlaying, step, flatten: () => flatten('flatten'),
     openTicket, closeTicket, toggleTicket, marketOrder, placePendingFromTicket,
     undoDraw, redoDraw, deleteSelected, deselectDraw,
-    hasSelection: () => !!(sel && draw[sel.k] && draw[sel.k][sel.i]),
+    hasSelection: () => selectedAll().length > 0,
+    finishPath, togglePaneMax,
     getChart: () => chart, getS: () => S, getInst: () => inst, lastPrice, yToPrice,
     applyLook, openSettings, openAnalytics,
     isLive: () => !!(S && S.live && !S.ended),

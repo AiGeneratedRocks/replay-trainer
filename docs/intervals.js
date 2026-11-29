@@ -8,10 +8,10 @@
   const DAY = 86400, MONTH = 30 * DAY;
   const item = (n, u, sec, label, avail) => ({ n, u, sec: sec || null, label: label || (u === 'm' || u === '' ? n + 'm' : n + u), avail: avail !== false });
   const SECTIONS = [
-    { id: 'ticks', name: 'TICKS', avail: false, reason: 'Tick charts need trade-by-trade data. This replay only has 1-minute bars.',
-      items: [1, 10, 100, 1000].map(n => item(n, 'T', null, n + ' tick' + (n > 1 ? 's' : ''), false)) },
-    { id: 'seconds', name: 'SECONDS', avail: false, reason: 'Second charts need second data. This replay only has 1-minute bars.',
-      items: [1, 5, 10, 15, 30, 45].map(n => item(n, 's', null, n + 's', false)) },
+    { id: 'ticks', name: 'TICKS', avail: true, reason: 'Built from recent public trades (Binance / Dukascopy). Older days fall back to an approximate path from 1-minute bars.',
+      items: [1, 10, 100, 1000].map(n => Object.assign(item(n, 'T', null, n + ' tick' + (n > 1 ? 's' : ''), true), { kind: 'tick', id: n + 'T' })) },
+    { id: 'seconds', name: 'SECONDS', avail: true, reason: 'Crypto uses real 1-second bars for recent days. Forex majors use Dukascopy ticks. Other markets are approximate, from 1-minute bars.',
+      items: [1, 5, 10, 15, 30, 45].map(n => Object.assign(item(n, 's', n, n + 's', true), { kind: 'time' })) },
     { id: 'minutes', name: 'MINUTES', avail: true,
       items: [1, 2, 3, 5, 10, 15, 30, 45].map(n => item(n, 'm', n * 60, n + 'm', true)) },
     { id: 'hours', name: 'HOURS', avail: true,
@@ -25,11 +25,19 @@
         item(6, 'M', 6 * MONTH, '6M', true),
         item(12, 'M', 12 * MONTH, '12M', true),
       ] },
-    { id: 'ranges', name: 'RANGES', avail: false, reason: 'Range bars need tick data. This replay only has 1-minute bars.',
-      items: [1, 10, 100, 1000].map(n => item(n, 'R', null, n + 'R', false)) },
+    { id: 'ranges', name: 'RANGES', avail: true, reason: 'Built from recent public trades. The unit is the instrument tick (min price increment).',
+      items: [1, 10, 100, 1000].map(n => Object.assign(item(n, 'R', null, n + 'R', true), { kind: 'range', id: n + 'R' })) },
   ];
   function name(sec) {
-    if (sec == null || !isFinite(sec)) return '';
+    if (sec == null) return '';
+    if (typeof sec === 'object') {
+      if (sec.kind === 'tick') return sec.n + 'T';
+      if (sec.kind === 'range') return sec.n + 'R';
+      if (sec.kind === 'time') sec = sec.sec;
+    }
+    if (typeof sec === 'string') return sec;
+    if (!isFinite(sec)) return '';
+    if (sec < 60) return sec + 's';
     if (sec % MONTH === 0 && sec >= MONTH) return (sec / MONTH) + 'M';
     if (sec % (7 * DAY) === 0) return (sec / (7 * DAY)) + 'W';
     if (sec % DAY === 0) return (sec / DAY) + 'D';
@@ -43,7 +51,11 @@
     return out;
   }
   function find(sec) {
-    for (const s of SECTIONS) for (const it of s.items) if (it.sec === sec) return it;
+    const id = (sec && typeof sec === 'object') ? (sec.id || name(sec)) : sec;
+    for (const s of SECTIONS) for (const it of s.items) {
+      if (it.sec != null && it.sec === sec) return it;
+      if (it.id && (it.id === sec || it.id === id)) return it;
+    }
     return { n: null, u: 'custom', sec, label: name(sec), avail: true };
   }
   function loadMenu(raw) {
@@ -71,7 +83,7 @@
     return st;
   }
   function addCustom(st, sec) {
-    if (!sec || sec < 60) throw new Error('Interval must be at least 1 minute.');
+    if (sec == null || (typeof sec === 'number' && sec < 1)) throw new Error('Interval must be at least 1 second.');
     st = JSON.parse(JSON.stringify(st));
     if (!st.custom.includes(sec)) st.custom.push(sec);
     if (!st.fav.includes(sec)) st.fav.push(sec);
@@ -84,7 +96,7 @@
     st.ts = Date.now();
     return st;
   }
-  function itemKey(it) { return it.sec || (it.u + ':' + it.n); }
+  function itemKey(it) { return it.id || it.sec || (it.u + ':' + it.n); }
   function visibleItems(section, st) {
     return section.items.filter(it => !st.hidden.includes(itemKey(it)) && !st.hidden.includes(it.sec));
   }

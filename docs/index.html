@@ -64,6 +64,10 @@
           <button data-tool="hray" title="Horizontal ray"><i data-icon="minus"></i> Horizontal ray</button>
           <button data-tool="vline" title="Vertical line"><i data-icon="unfold-vertical"></i> Vertical line</button>
           <button data-tool="channel" title="Parallel channel"><i data-icon="rows-2"></i> Parallel channel</button>
+          <button data-tool="eline" title="Extended line"><i data-icon="trending-up"></i> Extended line</button>
+          <button data-tool="infoline" title="Info line"><i data-icon="info"></i> Info line</button>
+          <button data-tool="xline" title="Cross line (Alt+C)"><i data-icon="crosshair"></i> Cross line</button>
+          <button data-tool="regr" title="Regression trend"><i data-icon="activity"></i> Regression trend</button>
         </div>
       </div>
       <div class="tg" data-g="fib">
@@ -78,6 +82,12 @@
           <button data-tool="fibcirc" title="Fib circles"><i data-icon="circle"></i> Fib circles</button>
           <button data-tool="gannbox" title="Gann box"><i data-icon="square"></i> Gann box</button>
           <button data-tool="gannfan" title="Gann fan"><i data-icon="trending-up"></i> Gann fan</button>
+          <button data-tool="gannsq" title="Gann square"><i data-icon="square"></i> Gann square</button>
+          <button data-tool="fibchan" title="Fib channel"><i data-icon="rows-2"></i> Fib channel</button>
+          <button data-tool="pitch" title="Andrews pitchfork"><i data-icon="layers"></i> Andrews pitchfork</button>
+          <button data-tool="pitchschiff" title="Schiff pitchfork"><i data-icon="layers"></i> Schiff pitchfork</button>
+          <button data-tool="pitchmod" title="Modified Schiff pitchfork"><i data-icon="layers"></i> Modified Schiff</button>
+          <button data-tool="pitchin" title="Inside pitchfork"><i data-icon="layers"></i> Inside pitchfork</button>
         </div>
       </div>
       <div class="tg" data-g="patterns">
@@ -105,7 +115,10 @@
         <div class="fly">
           <div class="g-lab">Geometric shapes &amp; brush</div>
           <button data-tool="rect" title="Rectangle (R)"><i data-icon="square"></i> Rectangle</button>
-          <button data-tool="circle" title="Circle"><i data-icon="circle"></i> Circle / Ellipse</button>
+          <button data-tool="circle" title="Circle"><i data-icon="circle"></i> Circle</button>
+          <button data-tool="ellipse" title="Ellipse"><i data-icon="circle"></i> Ellipse</button>
+          <button data-tool="triangle" title="Triangle"><i data-icon="layers"></i> Triangle</button>
+          <button data-tool="path" title="Polyline / path"><i data-icon="activity"></i> Polyline / path</button>
           <button data-tool="brush" title="Brush"><i data-icon="pencil"></i> Brush</button>
           <button data-tool="highlighter" title="Highlighter"><i data-icon="pencil"></i> Highlighter</button>
         </div>
@@ -141,15 +154,33 @@
     </nav>
 
     <div id="centercol">
-      <div id="chartgrid"><div id="chartarea">
+      <div id="chartgrid"><div id="chartarea"><button type="button" class="pane-max-btn" id="paneMaxBtn" title="Maximize pane" hidden>⛶</button>
         <div id="wmMark" hidden></div>
         <div id="barCd" hidden></div>
         <div id="chart"></div>
+        <div id="approxNote" hidden></div>
         <div id="chart2wrap"><div id="c2Lbl"></div><div id="chart2"></div></div>
         <div id="legend"></div>
         <svg id="drawsvg"></svg>
         <div id="overlay"></div>
         <div id="gate"><div class="gatebox"><button id="goBtn" class="btn primary big">Go</button><button id="liveGoBtn" class="btn big live-go"><span class="dot"></span> Go Live · 76 h</button></div></div>
+        <div id="replayBar" hidden>
+          <button type="button" id="rbPick" title="Select a bar as the replay start">Select bar</button>
+          <button type="button" id="rbPlay" title="Play / pause" class="icon-btn"></button>
+          <button type="button" id="rbStep" title="Step forward one bar" class="icon-btn"></button>
+          <label class="rbl">Speed
+            <select id="rbSpeed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="5">5×</option>
+              <option value="10">10×</option>
+              <option value="30">30×</option>
+            </select>
+          </label>
+          <button type="button" id="rbLive" title="Jump to the latest bar in this practice session">Jump to real time</button>
+          <span id="rbHint" class="muted"></span>
+        </div>
         <div id="liveBar" hidden><span class="lvdot"></span><b>LIVE</b><span class="lvk">Elapsed <b id="lvEl">0:00:00</b></span><span class="lvk">Left <b id="lvLeft">76:00:00</b></span><span id="lvMkt" hidden></span><span id="lvSync"></span><button id="lvEnd" class="chipbtn">End session</button></div>
               <div id="ctxmenu" hidden></div>
       </div>

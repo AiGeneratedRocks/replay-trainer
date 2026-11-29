@@ -11,9 +11,9 @@ test('TV interval sections and labels match Supercharts', () => {
   assert.deepEqual(hours, [1, 2, 3, 4]);
   const days = I.SECTIONS.find(s => s.id === 'days').items.map(x => x.label);
   assert.deepEqual(days, ['1D', '1W', '1M', '3M', '6M', '12M']);
-  assert.equal(I.SECTIONS.find(s => s.id === 'ticks').avail, false);
-  assert.equal(I.SECTIONS.find(s => s.id === 'seconds').avail, false);
-  assert.equal(I.SECTIONS.find(s => s.id === 'ranges').avail, false);
+  assert.equal(I.SECTIONS.find(s => s.id === 'ticks').avail, true);
+  assert.equal(I.SECTIONS.find(s => s.id === 'seconds').avail, true);
+  assert.equal(I.SECTIONS.find(s => s.id === 'ranges').avail, true);
   assert.equal(I.name(81 * 60), '81m');
   assert.equal(I.name(9 * 3600), '9h');
   assert.equal(I.name(3 * 86400), '3D');
@@ -43,4 +43,20 @@ test('favourites, hide, custom, and collapse are stored on the menu state', () =
   const nine = I.SECTIONS.find(s => s.id === 'minutes').items.find(x => x.n === 1);
   st = I.hideItem(st, I.itemKey(nine));
   assert.ok(!I.visibleItems(I.SECTIONS.find(s => s.id === 'minutes'), st).some(x => x.n === 1));
+});
+
+test('SECONDS, TICKS and RANGES are available', () => {
+  const ids = I.SECTIONS.map(s => s.id + ':' + s.avail);
+  assert.ok(I.SECTIONS.find(s => s.id === 'seconds').avail);
+  assert.ok(I.SECTIONS.find(s => s.id === 'ticks').avail);
+  assert.ok(I.SECTIONS.find(s => s.id === 'ranges').avail);
+  const five = I.find(5);
+  assert.equal(five.sec, 5);
+  assert.equal(I.name(5), '5s');
+  assert.equal(I.name('10T'), '10T');
+  let st = I.loadMenu({});
+  st = I.addCustom(st, '15s');
+  assert.ok(st.custom.includes('15s'));
+  st = I.toggleFav(st, '10T');
+  assert.ok(st.fav.includes('10T'));
 });

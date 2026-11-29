@@ -14,14 +14,14 @@
     const n = Number(m[1]), u = m[2] || '', ul = u.toLowerCase();
     if (!n) return { text, hint: 'Enter an interval', sec: null, ok: false, disabled: false, unit: u };
     const plural = w => (n === 1 ? '1 ' + w : n + ' ' + w + 's');
-    if (ul === 't' || ul === 'tick' || ul === 'ticks') {
-      return { text, hint: plural('tick') + ' — tick charts need tick data we do not have', sec: null, ok: false, disabled: true, unit: 't' };
+    if (ul === 't' || ul === 'tick' || ul === 'ticks' || u === 'T') {
+      return { text, hint: plural('tick'), sec: null, ok: true, disabled: false, unit: 'T', kind: 'tick', n, id: n + 'T' };
     }
     if (ul === 's' || ul === 'sec' || ul === 'secs' || ul === 'second' || ul === 'seconds') {
-      return { text, hint: plural('second') + ' — second charts need second data we do not have', sec: null, ok: false, disabled: true, unit: 's' };
+      return { text, hint: plural('second'), sec: n, ok: n >= 1, disabled: false, unit: 's', kind: 'time' };
     }
     if (ul === 'r' || ul === 'rng' || ul === 'range') {
-      return { text, hint: n + 'R — range bars need tick data we do not have', sec: null, ok: false, disabled: true, unit: 'R' };
+      return { text, hint: n + 'R', sec: null, ok: true, disabled: false, unit: 'R', kind: 'range', n, id: n + 'R' };
     }
     let sec = null, hint = '', unit = u || 'm';
     if (!u || u === 'm' || ul === 'min' || ul === 'mins' || ul === 'minute' || ul === 'minutes') {
@@ -79,7 +79,7 @@
     { group: 'Chart and scale', action: 'Invert the price scale', win: 'Alt + I', mac: '⌥ + I', status: 'implemented' },
     { group: 'Chart and scale', action: 'Logarithmic scale on / off', win: 'Alt + L', mac: '⌥ + L', status: 'implemented' },
     { group: 'Chart and scale', action: 'Percent scale on / off', win: 'Alt + P', mac: '⌥ + P', status: 'implemented' },
-    { group: 'Chart and scale', action: 'Toggle maximize pane', win: 'Double-click the pane', mac: 'Double-click the pane', status: 'partial', note: 'Alt+Enter / Shift+F fullscreen the page; per-pane maximize is only the layout grid.' },
+    { group: 'Chart and scale', action: 'Toggle maximize pane', win: 'Double-click the pane', mac: 'Double-click the pane', status: 'implemented', note: 'Also the ⛶ button on the pane and Alt+Enter when a multi-chart layout is open.' },
     { group: 'Chart and scale', action: 'Toggle collapse pane', win: 'Ctrl + double-click the pane', mac: '⌘ + double-click the pane', status: 'n/a', note: 'Indicator-pane collapse is not a separate control here.' },
 
     { group: 'Drawings', action: 'Trend line', win: 'Alt + T', mac: '⌥ + T', status: 'implemented' },
@@ -95,7 +95,7 @@
     { group: 'Drawings', action: 'Copy the selected drawing', win: 'Ctrl + C', mac: '⌘ + C', status: 'implemented' },
     { group: 'Drawings', action: 'Paste a drawing', win: 'Ctrl + V', mac: '⌘ + V', status: 'implemented' },
     { group: 'Drawings', action: 'Clone a drawing', win: 'Ctrl + drag', mac: '⌘ + drag', status: 'implemented' },
-    { group: 'Drawings', action: 'Select multiple drawings', win: 'Ctrl + click', mac: '⌘ + click', status: 'partial', note: 'One drawing is selected at a time; Ctrl+click still selects.' },
+    { group: 'Drawings', action: 'Select multiple drawings', win: 'Ctrl + click', mac: '⌘ + click', status: 'implemented', note: 'Ctrl-click toggles a drawing; Ctrl-drag draws a selection box.' },
     { group: 'Drawings', action: 'Move a drawing horizontally or vertically', win: 'Drag + Shift', mac: 'Drag + Shift', status: 'implemented' },
     { group: 'Drawings', action: 'Move the selected drawing', win: 'Arrow keys (Shift = 10×)', mac: 'Arrow keys (⇧ = 10×)', status: 'implemented' },
     { group: 'Drawings', action: 'Delete the selected drawing', win: 'Delete  or  Backspace', mac: 'Delete  or  Backspace', status: 'implemented' },
@@ -104,9 +104,9 @@
     { group: 'Drawings', action: 'Redo', win: 'Ctrl + Y  or  Ctrl + Shift + Z', mac: '⌘ + Y  or  ⌘ + ⇧ + Z', status: 'implemented' },
     { group: 'Drawings', action: 'Temporary magnet on / off', win: 'Ctrl + move a point', mac: '⌘ + move a point', status: 'implemented' },
     { group: 'Drawings', action: 'Delete a drawing or indicator under the cursor', win: 'Middle-click', mac: 'Middle-click', status: 'implemented' },
-    { group: 'Drawings', action: 'Delete one Fibonacci level', win: 'Ctrl + middle-click', mac: '⌘ + middle-click', status: 'partial', note: 'Middle-click removes the whole Fib object.' },
+    { group: 'Drawings', action: 'Delete one Fibonacci level', win: 'Ctrl + middle-click', mac: '⌘ + middle-click', status: 'implemented', note: 'Or click the × on a level when the Fib is selected.' },
     { group: 'Drawings', action: 'Gann box fixed increments', win: 'Hold Shift', mac: 'Hold ⇧', status: 'implemented' },
-    { group: 'Drawings', action: 'Finish a path or polyline', win: 'Enter', mac: 'Enter', status: 'n/a', note: 'Path / polyline / ghost feed tools are not in this app yet.' },
+    { group: 'Drawings', action: 'Finish a path or polyline', win: 'Enter', mac: 'Enter', status: 'implemented', note: 'Double-click also finishes the path. Ghost Feed is still not in this app.' },
     { group: 'Drawings', action: 'Partially erase a drawing', win: 'Eraser + Ctrl', mac: 'Eraser + ⌘', status: 'n/a', note: 'The eraser removes the whole object.' },
 
     { group: 'Watchlist and layouts', action: 'Next / previous chart in a multi-chart layout', win: 'Tab  /  Shift + Tab', mac: 'Tab  /  ⇧ + Tab', status: 'implemented' },
@@ -178,7 +178,7 @@
     if (r.disabled) { if (host.toast) host.toast('warn', 'Interval', r.hint); return; }
     if (!r.ok) { if (host.toast) host.toast('warn', 'Interval', r.hint || ('Cannot use “' + inp.value + '”.')); return; }
     closeInterval();
-    if (host.setTf) host.setTf(r.sec);
+    if (host.setTf) host.setTf(r.id || r.sec);
   }
 
   function openHelp() {
@@ -311,6 +311,10 @@
       return false;
     }
 
+    if (!mod && !alt && !sh && k === 'Enter') {
+      if (host.finishPath && host.finishPath()) { e.preventDefault(); return true; }
+    }
+
     // Ctrl+Alt…
     if (mod && alt && !sh && letter === 'h') { e.preventDefault(); host.toggleHideDrawings && host.toggleHideDrawings(); return true; }
     if (mod && alt && !sh && letter === 's') { e.preventDefault(); host.snapshot && host.snapshot(); return true; }
@@ -323,7 +327,7 @@
 
     // Alt+arrows / Alt+Enter / Alt+0 / Alt letters
     if (alt && !mod) {
-      if (k === 'Enter') { e.preventDefault(); host.fullscreen && host.fullscreen(); return true; }
+      if (k === 'Enter') { e.preventDefault(); if (host.togglePaneMax && host.layoutMode && host.layoutMode() !== '1') { const ok = host.togglePaneMax(0); if (ok) return true; } host.fullscreen && host.fullscreen(); return true; }
       if (k === 'ArrowLeft') { e.preventDefault(); host.scrollBars && host.scrollBars(-Math.round(host.pageBars ? host.pageBars() * 0.25 : 20)); return true; }
       if (k === 'ArrowRight') { e.preventDefault(); host.scrollBars && host.scrollBars(Math.round(host.pageBars ? host.pageBars() * 0.25 : 20)); return true; }
       if (k === '0' || k === 'Digit0') { e.preventDefault(); host.resetChart && host.resetChart(); return true; }

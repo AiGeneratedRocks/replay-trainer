@@ -22,7 +22,9 @@
     watermark: false, watermarkOp: 12, fontSize: 12,
     marginTop: 10, marginBottom: 16, rightOffset: 12,
     buySellBtns: true, orderLines: true, execMarkers: true,
-    alertColor: '#f0b44c',
+    alertColor: '#f0b44c', alertWidth: 1, alertStyle: 1,
+    alertLines: true, alertLabels: true, alertExtend: true,
+    alertOnlyActive: false, alertOnlySymbol: true, alertToast: true, alertSound: true, alertOnce: true,
     evEarn: false, evDiv: false, evSplit: false, evNews: false, evIdeas: false,
     grid: true, layout: 'single', tf2: 900, ctype: 'candles'
   };
@@ -160,16 +162,28 @@
     }
     if (tab === 'alerts') {
       return `<h4>Alerts</h4>
+        ${prow('Show alert lines on the chart', ck('alLines', L.alertLines !== false))}
+        ${prow('Show labels', ck('alLab', L.alertLabels !== false))}
+        ${prow('Extend lines', ck('alExt', L.alertExtend !== false))}
+        ${prow('Only active (unfired) alerts', ck('alAct', !!L.alertOnlyActive))}
+        ${prow('Only this symbol', ck('alSym', L.alertOnlySymbol !== false))}
+        ${prow('Toast when an alert fires', ck('alToast', L.alertToast !== false))}
+        ${prow('Sound when an alert fires', ck('alSnd', L.alertSound !== false))}
+        ${prow('Fire once, then disable', ck('alOnce', L.alertOnce !== false))}
         ${prow('Alert line colour', col('alCol', L.alertColor || '#f0b44c'))}
-        <p class="muted small">Create price alerts from the bell on the right rail. Lines use this colour on the chart.</p>`;
+        ${prow('Line width', `<input class="n" id="alW" type="number" min="1" max="4" step="1" value="${L.alertWidth || 1}">`)}
+        ${prow('Line style', `<select id="alSt">${LINE_STYLES.map(([v,n]) => `<option value="${v}" ${+(L.alertStyle||1)===+v?'selected':''}>${n}</option>`).join('')}</select>`)}
+        <p class="muted small">Create alerts from the bell on the right rail, the header bell, or right-click the chart. Lines, toasts and sound follow these switches.</p>`;
     }
     if (tab === 'events') {
       return `<h4>Events</h4>
-        <p class="muted small">Dividends, earnings, splits and ideas need a corporate-event feed. This replay only has OHLCV bars, so these stay off.</p>
-        ${prow('Earnings', '<input type="checkbox" disabled>')}
-        ${prow('Dividends', '<input type="checkbox" disabled>')}
-        ${prow('Splits', '<input type="checkbox" disabled>')}
-        ${prow('News / ideas', '<input type="checkbox" disabled>')}`;
+        ${prow('Earnings', ck('evEarn', !!L.evEarn))}
+        ${prow('Dividends', ck('evDiv', !!L.evDiv))}
+        ${prow('Splits', ck('evSplit', !!L.evSplit))}
+        ${prow('News', ck('evNews', !!L.evNews))}
+        ${prow('Ideas', ck('evIdeas', !!L.evIdeas))}
+        <div id="evStatus" class="muted small" style="padding:8px 0 0"></div>
+        <p class="muted small">Earnings, dividends and splits come from the public Yahoo Finance event list when the instrument has a Yahoo symbol (futures such as ES, NQ, CL, GC). Crypto, spot forex and most CFDs have no corporate calendar, so those flags stay empty. News and ideas have no public feed without an API key, so those lists stay honestly empty.</p>`;
     }
     /* Replay / costs — trainer-only tab so costs stay available */
     const COST_LBL = window.COST_LBL || { crypto: ['Crypto', '% / side'], forex: ['Forex', '$ / lot'], futures: ['Futures', '$ / contract'], cfd: ['CFD', '$ / unit'] };
@@ -243,7 +257,29 @@
       set('trOL', el => { L.orderLines = el.checked; });
       set('trEx', el => { L.execMarkers = el.checked; });
     }
-    if (tab === 'alerts') set('alCol', el => { L.alertColor = el.value; });
+    if (tab === 'alerts') {
+      set('alCol', el => { L.alertColor = el.value; });
+      set('alW', el => { L.alertWidth = +el.value || 1; });
+      set('alSt', el => { L.alertStyle = +el.value; });
+      set('alLines', el => { L.alertLines = el.checked; });
+      set('alLab', el => { L.alertLabels = el.checked; });
+      set('alExt', el => { L.alertExtend = el.checked; });
+      set('alAct', el => { L.alertOnlyActive = el.checked; });
+      set('alSym', el => { L.alertOnlySymbol = el.checked; });
+      set('alToast', el => { L.alertToast = el.checked; });
+      set('alSnd', el => { L.alertSound = el.checked; });
+      set('alOnce', el => { L.alertOnce = el.checked; });
+    }
+    if (tab === 'events') {
+      set('evEarn', el => { L.evEarn = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
+      set('evDiv', el => { L.evDiv = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
+      set('evSplit', el => { L.evSplit = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
+      set('evNews', el => { L.evNews = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
+      set('evIdeas', el => { L.evIdeas = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
+      if (window.__rt && window.__rt.describeEvents) {
+        const st = $('evStatus'); if (st) st.textContent = window.__rt.describeEvents();
+      }
+    }
     if (tab === 'replay' && c) {
       const el = $('cOn'); if (el) el.onchange = e => { c.on = e.target.checked; save(); apply(); };
       document.querySelectorAll('#setPane [data-c]').forEach(x => x.onchange = () => { const v = Number(x.value); if (v >= 0) { c[x.dataset.c] = v; save(); apply(); } });

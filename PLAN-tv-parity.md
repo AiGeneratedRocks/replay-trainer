@@ -202,3 +202,33 @@ Still partial:
 
 Screenshots: `screenshots/tv3-desktop.png` (1440×900), `tv3-data-window.png`, `tv3-price-scale-menu.png`, `tv3-time-scale-menu.png`, `tv3-layout-menu.png`, `tv3-layout-2h.png`, `tv3-compare-menu.png`, `tv3-drawing-fib.png`, `tv3-drawing-patterns.png`, `tv3-phone.png`, plus ticket shots `tv3-ticket-desktop.png`, `tv3-ticket-drag.png`, `tv3-ticket-phone.png`.
 
+
+### Audit totals after closing every leftover partial
+
+| Area | Have | Partial | Missing | Items |
+|---|---:|---:|---:|---:|
+| Timeframes | 7 | 0 | 0 | 7 |
+| Chart settings | 11 | 0 | 0 | 11 |
+| Indicator settings | 7 | 0 | 0 | 7 |
+| Drawings | 12 | 0 | 0 | 12 |
+| Chrome / layouts | 7 | 0 | 0 | 7 |
+| **Total** | **44** | **0** | **0** | **44** |
+
+After phase 4: **35 have / 9 partial / 0 missing**.
+
+What closed the last nine:
+
+- T6 — Seconds (1s/5s/15s/30s), ticks (1T/10T/100T/1000T) and range bars (1R/10R/100R/1000R) are enabled. Crypto uses Binance 1s klines and aggTrades for recent days; EURUSD/GBPUSD/USDJPY/XAUUSD use Dukascopy ticks; other forex, CFDs and Yahoo futures use 1-second paths simulated from 1-minute bars and are labelled Approximate. The daily Action also runs `--sec-days 5 --trd-days 2`.
+- C9 — Full Alerts tab: line colour/width/style, show lines and labels, extend, only active, only this symbol, toast, sound, fire once. Wired to the alerts rail and chart lines.
+- C10 — Full Events tab with working earnings/dividends/splits/news/ideas toggles, chart marks, and an honest empty state. This basket has no corporate calendar (crypto, spot FX, futures, CFDs), and news/ideas have no public feed without an API key, so those lists stay empty on purpose.
+- D6 — Extended line, info line, cross line (single object), regression trend.
+- D7 — Andrews / Schiff / modified Schiff / inside pitchfork, Gann square, Fib channel.
+- D10 — Ellipse, triangle, polyline/path (Enter or double-click to finish).
+- U1 — TradingView-style replay bar on practice sessions: select bar, play/pause, step forward, speed, jump to real time. Strict 1× live sessions are unchanged and have no speed or pause.
+- U6 — Per-pane maximize (button, double-click, Alt+Enter in a multi-chart layout), multi-select drawings (Ctrl-click and Ctrl-drag box), and delete one Fib level (Ctrl+middle-click or the × on a selected level). The three leftover partial hotkeys are now implemented.
+
+Keyboard catalog: 0 partial (see `TV-HOTKEYS.md`).
+
+Anything that stays honestly empty or approximate is called out above, not left as a partial feature.
+
+Screenshots: `screenshots/tv5-*.png`.

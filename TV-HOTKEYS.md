@@ -66,7 +66,7 @@ Status: **implemented** (works like TradingView, for features this app has), **p
 | Invert the price scale | Alt + I | ⌥ + I | implemented |  |
 | Logarithmic scale on / off | Alt + L | ⌥ + L | implemented |  |
 | Percent scale on / off | Alt + P | ⌥ + P | implemented |  |
-| Toggle maximize pane | Double-click the pane | Double-click the pane | partial | Alt+Enter / Shift+F fullscreen the page; per-pane maximize is only the layout grid. |
+| Toggle maximize pane | Double-click the pane | Double-click the pane | implemented | Also the maximize button on the pane, and Alt+Enter in a multi-chart layout. |
 | Toggle collapse pane | Ctrl + double-click the pane | ⌘ + double-click the pane | n/a | Indicator-pane collapse is not a separate control here. |
 ## Drawings
 
@@ -85,7 +85,7 @@ Status: **implemented** (works like TradingView, for features this app has), **p
 | Copy the selected drawing | Ctrl + C | ⌘ + C | implemented |  |
 | Paste a drawing | Ctrl + V | ⌘ + V | implemented |  |
 | Clone a drawing | Ctrl + drag | ⌘ + drag | implemented |  |
-| Select multiple drawings | Ctrl + click | ⌘ + click | partial | One drawing is selected at a time; Ctrl+click still selects. |
+| Select multiple drawings | Ctrl + click | ⌘ + click | implemented | Ctrl-click toggles; Ctrl-drag draws a selection box. |
 | Move a drawing horizontally or vertically | Drag + Shift | Drag + Shift | implemented |  |
 | Move the selected drawing | Arrow keys (Shift = 10×) | Arrow keys (⇧ = 10×) | implemented |  |
 | Delete the selected drawing | Delete  or  Backspace | Delete  or  Backspace | implemented |  |
@@ -94,9 +94,9 @@ Status: **implemented** (works like TradingView, for features this app has), **p
 | Redo | Ctrl + Y  or  Ctrl + Shift + Z | ⌘ + Y  or  ⌘ + ⇧ + Z | implemented |  |
 | Temporary magnet on / off | Ctrl + move a point | ⌘ + move a point | implemented |  |
 | Delete a drawing or indicator under the cursor | Middle-click | Middle-click | implemented |  |
-| Delete one Fibonacci level | Ctrl + middle-click | ⌘ + middle-click | partial | Middle-click removes the whole Fib object. |
+| Delete one Fibonacci level | Ctrl + middle-click | ⌘ + middle-click | implemented | Or click the × on a level when the Fib is selected. |
 | Gann box fixed increments | Hold Shift | Hold ⇧ | implemented |  |
-| Finish a path or polyline | Enter | Enter | n/a | Path / polyline / ghost feed tools are not in this app yet. |
+| Finish a path or polyline | Enter | Enter | implemented | Double-click also finishes. Ghost Feed is still not in this app. |
 | Partially erase a drawing | Eraser + Ctrl | Eraser + ⌘ | n/a | The eraser removes the whole object. |
 ## Watchlist and layouts
 

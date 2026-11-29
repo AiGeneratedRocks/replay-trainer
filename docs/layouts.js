@@ -117,7 +117,7 @@
     for (let i = 1; i < n; i++) {
       const el = document.createElement('div');
       el.className = 'cpane';
-      el.innerHTML = `<div class="cp-h"></div><div class="cp-chart" id="cpChart${i}"></div>`;
+      el.innerHTML = `<div class="cp-h"></div><button type="button" class="pane-max-btn" data-pmax="${i}" title="Maximize pane">⛶</button><div class="cp-chart" id="cpChart${i}"></div>`;
       box.appendChild(el);
       const chart = LightweightCharts.createChart(el.querySelector('.cp-chart'), paneOpts());
       const L = (settings().look) || {};
@@ -125,9 +125,12 @@
       const p = { el, chart, series, i };
       panes.push(p);
       bindSync(p);
+      el.querySelector('[data-pmax]').onclick = ev => { ev.stopPropagation(); toggleMax(i); };
+      el.addEventListener('dblclick', ev => { if (ev.target.closest('.pane-max-btn, .cp-h')) return; toggleMax(i); });
       fillPane(p, i);
     }
     hookMainCrosshair();
+    applyMax();
   }
 
   function hookMainCrosshair() {
@@ -145,9 +148,32 @@
     if (typeof un === 'function') unsub.push(un);
   }
 
+
+  function applyMax() {
+    const s = settings();
+    const i = s.paneMax;
+    const grid = $('chartgrid'); if (!grid) return;
+    grid.classList.toggle('pane-max', i != null);
+    const main = $('chartarea');
+    if (main) {
+      main.classList.toggle('is-max', i === 0);
+      const btn = $('paneMaxBtn'); if (btn) { btn.hidden = mode() === '1'; btn.textContent = i === 0 ? '⛶' : '⛶'; btn.title = i === 0 ? 'Restore pane' : 'Maximize pane'; }
+    }
+    panes.forEach((p, k) => p.el && p.el.classList.toggle('is-max', i === k + 1));
+    document.querySelectorAll('.pane-max-btn').forEach(b => b.classList.toggle('on', String(s.paneMax) === (b.id === 'paneMaxBtn' ? '0' : b.dataset.pmax)));
+  }
+  function toggleMax(i) {
+    const s = settings();
+    if (mode() === '1') return false;
+    s.paneMax = (s.paneMax === i) ? null : i;
+    if (host.saveSettings) host.saveSettings();
+    applyMax();
+    try { if (host.getChart) host.getChart().timeScale().fitContent && host.getChart().applyOptions({}); } catch (e) {}
+    return true;
+  }
   function setMode(m) {
     const s = settings();
-    s.layoutMode = PRESETS[m] ? m : '1';
+    s.layoutMode = PRESETS[m] ? m : '1'; s.paneMax = null;
     if (s.look) s.look.layout = (s.layoutMode === '2v' || s.layoutMode === '2h') ? 'dual' : 'single';
     if (host.saveSettings) host.saveSettings();
     closeMenus();
@@ -271,5 +297,5 @@
     setTimeout(() => { if (mode() !== '1') rebuild(); }, 400);
   }
 
-  return { bind, setMode, mode, rebuild, refreshPanes, onMainSymbol, onMainInterval, openLayoutMenu, openCompare, addCompare, removeCompare, compares, closeMenus, cycle, PRESETS };
+  return { bind, setMode, mode, rebuild, refreshPanes, onMainSymbol, onMainInterval, openLayoutMenu, openCompare, addCompare, removeCompare, compares, closeMenus, cycle, toggleMax, applyMax, PRESETS };
 }));

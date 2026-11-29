@@ -43,37 +43,122 @@
   // Intraday buckets start at UTC midnight, so a 22m chart does not drift across the day.
   // Daily multiples start at the Unix epoch (UTC midnight). Weeks start Monday 00:00 UTC.
   function bucket(t, tf) {
-    tf |= 0;
-    if (tf <= 60) return t;
+    tf = +tf;
+    if (!tf || tf <= 1 || !isFinite(tf)) return t;
     if (tf % 604800 === 0) { const origin = 4 * 86400; return Math.floor((t - origin) / tf) * tf + origin; }
-    if (tf % 86400 === 0) return Math.floor(t / tf) * tf;
+    if (tf >= 86400 && tf % 86400 === 0) return Math.floor(t / tf) * tf;
     const day = Math.floor(t / 86400) * 86400;
     return day + Math.floor((t - day) / tf) * tf;
   }
   // TradingView-style text: "22" or "22m" minutes, "9h", "3D", "1W".
-  function parseTf(s) {
+  function parseSpec(s) {
+    if (s && typeof s === 'object' && s.kind) return s;
     const raw = String(s == null ? '' : s).trim();
+    if (!raw) return null;
+    if (/^\d+$/.test(raw) && Number(raw) >= 1 && Number(raw) < 60 && raw.length <= 2 && false) {}
     const m = raw.match(/^(\d+(?:\.\d+)?)\s*([a-zA-Z]*)$/);
     if (!m) return null;
     const n = Number(m[1]); if (!n) return null;
     const u = m[2] || '', ul = u.toLowerCase();
+    if (ul === 't' || ul === 'tick' || ul === 'ticks' || u === 'T') return { kind: 'tick', n, id: n + 'T' };
+    if (ul === 'r' || ul === 'rng' || ul === 'range') return { kind: 'range', n, id: n + 'R' };
     let sec = null;
-    if (!u || u === 'm' || ul === 'min' || ul === 'mins') sec = n * 60;
+    if (ul === 's' || ul === 'sec' || ul === 'secs' || ul === 'second' || ul === 'seconds') sec = n;
+    else if (!u || u === 'm' || ul === 'min' || ul === 'mins') sec = n * 60;
     else if (ul === 'h' || ul === 'hr' || ul === 'hrs') sec = n * 3600;
     else if (ul === 'd' || ul === 'day' || ul === 'days') sec = n * 86400;
     else if (ul === 'w' || ul === 'wk' || ul === 'week' || ul === 'weeks') sec = n * 604800;
     else if (u === 'M' || ul === 'mo' || ul === 'mon' || ul === 'month' || ul === 'months') sec = n * 30 * 86400;
-    else return null; // seconds, ticks, ranges: not formed from 1-minute data
-    return sec >= 60 && sec <= 86400 * 366 ? Math.round(sec) : null;
+    else return null;
+    if (!(sec >= 1 && sec <= 86400 * 366)) return null;
+    return { kind: 'time', sec: Math.round(sec), id: sec < 60 ? sec + 's' : null };
+  }
+  function parseTf(s) {
+    const spec = parseSpec(s);
+    if (!spec) return null;
+    if (spec.kind === 'time') return spec.sec;
+    return spec;
+  }
+  function specId(spec) {
+    if (spec == null) return '';
+    if (typeof spec !== 'object') {
+      const n = Number(spec);
+      if (isFinite(n)) return n < 60 ? n + 's' : null;
+      return String(spec);
+    }
+    if (spec.kind === 'tick') return spec.n + 'T';
+    if (spec.kind === 'range') return spec.n + 'R';
+    if (spec.kind === 'time' && spec.sec < 60) return spec.sec + 's';
+    return spec.sec;
+  }
+  function tfStep(spec) {
+    if (typeof spec === 'number' && isFinite(spec)) return Math.max(1, spec);
+    const s = (spec && typeof spec === 'object') ? spec : parseSpec(spec) || { kind: 'time', sec: +spec || 60 };
+    if (s.kind === 'time') return Math.max(1, s.sec || 60);
+    return 1;
   }
 
   function aggregate(bars, tf) {
-    if (tf <= 60) return bars.map(b => ({ t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v }));
+    const spec = (tf && typeof tf === 'object') ? tf : (typeof tf === 'string' && /[TR]$/i.test(tf) ? parseSpec(tf) : null);
+    if (spec && spec.kind === 'tick') return barsFromTrades(bars, spec);
+    if (spec && spec.kind === 'range') return barsFromTrades(bars, spec);
+    const step = spec ? spec.sec : +tf;
+    if (!bars || !bars.length) return [];
+    let res = 60;
+    if (bars.length >= 2) {
+      const d = (bars[1].t || bars[1][0]) - (bars[0].t || bars[0][0]);
+      if (d > 0 && d < 60) res = d;
+    }
+    const mapped = bars.map(b => b.t != null ? { t: b.t, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v } : { t: b[0], o: b[1], h: b[2], l: b[3], c: b[4], v: b[5] });
+    if (!step || step <= res) return mapped;
     const out = []; let cur = null;
-    for (const b of bars) {
-      const k = bucket(b.t, tf);
+    for (const b of mapped) {
+      const k = bucket(b.t, step);
       if (!cur || cur.t !== k) { cur = { t: k, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v || 0 }; out.push(cur); }
       else { cur.h = Math.max(cur.h, b.h); cur.l = Math.min(cur.l, b.l); cur.c = b.c; cur.v += b.v || 0; }
+    }
+    return out;
+  }
+
+  // trades: [{t,p,v}] or [t,p,v] (t in unix seconds or ms), or already bars with o/h/l/c
+  function barsFromTrades(src, spec, inc) {
+    const trades = [];
+    for (const x of src || []) {
+      if (x && x.p != null) trades.push({ t: x.t, p: x.p, v: x.v || 0 });
+      else if (Array.isArray(x)) trades.push({ t: x[0], p: x[1], v: x[2] || 0 });
+      else if (x && x.c != null) trades.push({ t: x.t, p: x.c, v: x.v || 0 });
+    }
+    if (!trades.length) return [];
+    const toSec = t => t > 1e11 ? Math.floor(t / 1000) : t;
+    if (spec.kind === 'tick') {
+      const n = Math.max(1, spec.n || 1);
+      const out = []; let cur = null, cnt = 0;
+      for (const tr of trades) {
+        const t = toSec(tr.t), p = tr.p;
+        if (!cur || cnt >= n) { cur = { t, o: p, h: p, l: p, c: p, v: tr.v || 0 }; out.push(cur); cnt = 1; }
+        else { cur.h = Math.max(cur.h, p); cur.l = Math.min(cur.l, p); cur.c = p; cur.v += tr.v || 0; cnt++; }
+      }
+      return out;
+    }
+    const rng = (spec.n || 1) * (inc || spec.inc || 0.01);
+    const out = []; let cur = null;
+    for (const tr of trades) {
+      const t = toSec(tr.t), p = tr.p;
+      if (!cur) { cur = { t, o: p, h: p, l: p, c: p, v: tr.v || 0 }; out.push(cur); continue; }
+      cur.h = Math.max(cur.h, p); cur.l = Math.min(cur.l, p); cur.c = p; cur.v += tr.v || 0;
+      if (cur.h - cur.l >= rng) cur = null;
+    }
+    return out;
+  }
+
+  function secondsFromMinuteBars(bars) {
+    const out = [];
+    for (const b of bars || []) {
+      const path = tickPath(b, 60), vol = (b.v || 0) / 60;
+      for (let i = 0; i < 60; i++) {
+        const p = path[i];
+        out.push({ t: b.t + i, o: p, h: p, l: p, c: p, v: vol });
+      }
     }
     return out;
   }
@@ -326,6 +411,7 @@
   // data files: v1 = [[t,o,h,l,c,v],...]; v2 = compact integer deltas (see fetch.py pack())
   function unpack(obj) {
     if (Array.isArray(obj)) return obj;
+    if (obj && obj.kind === 'trd') return unpackTrades(obj);
     const S = Math.pow(10, obj.p), V = Math.pow(10, obj.vp), out = new Array(obj.r.length);
     let t = obj.t0, pc = obj.c0;
     for (let i = 0; i < obj.r.length; i++) {
@@ -335,5 +421,15 @@
     }
     return out;
   }
-  return { unpack, dollarsPerPoint, roundStep, sizeFromRisk, resolveStops, mulberry32, tickPath, aggregate, bucket, parseTf, formingCandle, Account, zonedToUnix, localWeekday, tzOffsetMs };
+  function unpackTrades(obj) {
+    const S = Math.pow(10, obj.p), V = Math.pow(10, obj.vp || 0), out = new Array(obj.r.length);
+    let t = obj.t0, p = obj.p0;
+    for (let i = 0; i < obj.r.length; i++) {
+      const r = obj.r[i]; t += i ? r[0] : 0; if (!i) t = obj.t0;
+      p += r[1];
+      out[i] = { t, p: p / S, v: (r[2] || 0) / V };
+    }
+    return out;
+  }
+  return { unpack, unpackTrades, dollarsPerPoint, roundStep, sizeFromRisk, resolveStops, mulberry32, tickPath, aggregate, bucket, parseTf, parseSpec, specId, tfStep, barsFromTrades, secondsFromMinuteBars, formingCandle, Account, zonedToUnix, localWeekday, tzOffsetMs };
 });

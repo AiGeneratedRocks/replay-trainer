@@ -150,3 +150,59 @@ test('commissions (per unit and % of notional) and spread multiplier', () => {
   b.order('long', 1, 1000, 1); const t2 = b.order('short', 1, 1000, 2)[0].trade; near(t2.comm, 2); near(t2.pnl, -2);
   assert.ok(Math.abs(b.rebalance() - 998) < 1e-9);
 });
+
+test('parses second, tick and range specs', () => {
+  assert.equal(E.parseTf('5s'), 5);
+  assert.equal(E.parseTf('1s'), 1);
+  assert.deepEqual(E.parseSpec('10T'), { kind: 'tick', n: 10, id: '10T' });
+  assert.deepEqual(E.parseSpec('100R'), { kind: 'range', n: 100, id: '100R' });
+  assert.equal(E.parseTf('15'), 900);
+  assert.equal(E.specId({ kind: 'time', sec: 5 }), '5s');
+  assert.equal(E.tfStep('10T'), 1);
+  assert.equal(E.tfStep(300), 300);
+});
+
+test('aggregates 1-second bars into 5s and 15s', () => {
+  const src = [];
+  for (let i = 0; i < 60; i++) src.push({ t: 1700000000 + i, o: 1 + i * 0.01, h: 1 + i * 0.01 + 0.01, l: 1 + i * 0.01, c: 1 + i * 0.01 + 0.005, v: 1 });
+  const a = E.aggregate(src, 5);
+  assert.equal(a.length, 12);
+  assert.equal(a[0].t, 1700000000);
+  assert.equal(a[1].t, 1700000005);
+  assert.equal(a[0].v, 5);
+  const b = E.aggregate(src, 15);
+  // 15s buckets are day-aligned, so a start time not on a 15s boundary yields a short first/last bar
+  assert.equal(b.length, 5);
+  assert.equal(b[0].t, 1700000000 - (1700000000 % 15));
+});
+
+test('builds tick and range bars from trades', () => {
+  const trades = [];
+  let p = 100;
+  for (let i = 0; i < 250; i++) { p += (i % 5 === 0 ? 0.05 : -0.01); trades.push({ t: 1700000000 + i, p, v: 2 }); }
+  const t10 = E.barsFromTrades(trades, { kind: 'tick', n: 10 });
+  assert.equal(t10.length, 25);
+  assert.equal(t10[0].v, 20);
+  const r = E.barsFromTrades(trades, { kind: 'range', n: 10, inc: 0.01 });
+  assert.ok(r.length >= 1);
+  assert.ok(r[0].h - r[0].l >= 0.1 || r.length === 1);
+});
+
+test('simulates 1-second bars from a 1-minute bar', () => {
+  const out = E.secondsFromMinuteBars([{ t: 1700000000, o: 10, h: 12, l: 9, c: 11, v: 60 }]);
+  assert.equal(out.length, 60);
+  assert.equal(out[0].t, 1700000000);
+  assert.equal(out[59].t, 1700000059);
+  assert.ok(Math.abs(out.reduce((s, b) => s + b.v, 0) - 60) < 1e-9);
+});
+
+test('unpacks compact v3 trades', () => {
+  const obj = { v: 3, kind: 'trd', p: 2, vp: 0, t0: 1700000000, p0: 10000, r: [[0, 0, 5], [1, 3, 2], [1, -1, 1]] };
+  const rows = E.unpack(obj);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].t, 1700000000);
+  assert.equal(rows[0].p, 100);
+  assert.equal(rows[1].t, 1700000001);
+  assert.equal(rows[1].p, 100.03);
+  assert.equal(rows[2].p, 100.02);
+});

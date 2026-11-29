@@ -203,9 +203,13 @@
   function renderAlerts() {
     const a = loadAL(), box = $('alertsList'); if (!box) return;
     const inst = host.getInst();
-    box.innerHTML = (a.list || []).map(x => `<div class="al ${x.fired ? 'muted' : ''}"><span><b>${host.esc(x.sym)}</b> ${host.px ? host.px(x.price) : x.price}${x.note ? ' · ' + host.esc(x.note) : ''}${x.fired ? ' · fired' : ''}</span><button class="icon-btn" data-del="${x.id}"><i data-icon="x"></i></button></div>`).join('') || '<div class="muted" style="padding:12px">No alerts yet.</div>';
+    const L = (host.getSettings() && host.getSettings().look) || {};
+    let list = a.list || [];
+    if (L.alertOnlySymbol !== false && inst) list = list.filter(x => x.sym === inst.sym);
+    if (L.alertOnlyActive) list = list.filter(x => !x.fired);
+    box.innerHTML = list.map(x => `<div class="al ${x.fired ? 'muted' : ''}"><span><b>${host.esc(x.sym)}</b> ${host.px ? host.px(x.price) : x.price}${x.note ? ' · ' + host.esc(x.note) : ''}${x.fired ? ' · fired' : ' · active'}</span><button class="icon-btn" data-del="${x.id}" title="Delete"><i data-icon="x"></i></button></div>`).join('') || '<div class="muted" style="padding:12px">No alerts yet. Right-click the chart or type a price below.</div>';
     host.Icons.hydrate(box);
-    box.onclick = ev => { const b = ev.target.closest('[data-del]'); if (!b) return; const a = loadAL(); a.list = a.list.filter(x => String(x.id) !== b.dataset.del); saveAL(a); };
+    box.onclick = ev => { const b = ev.target.closest('[data-del]'); if (!b) return; removeAlert(b.dataset.del); };
     if (inst && $('alPrice') && document.activeElement !== $('alPrice')) $('alPrice').placeholder = inst.short || inst.sym;
   }
   function addAlert(price, note, sym) {
@@ -214,14 +218,23 @@
     saveAL(a);
     host.toast('info', 'Alert set', (sym || '') + ' @ ' + price);
   }
+  function removeAlert(id) {
+    const a = loadAL(); a.list = a.list.filter(x => String(x.id) !== String(id)); saveAL(a);
+  }
   // Called from the engine tick: fire any unfired alert whose price was crossed by this tick (or skipped over).
   function checkAlerts(price, prev, sym, time) {
     if (price == null || prev == null || price === prev) return;
+    const L = (host.getSettings() && host.getSettings().look) || {};
     const a = loadAL(); let n = 0;
     for (const x of a.list) {
       if (x.fired || x.sym !== sym) continue;
       const hit = (prev - x.price) * (price - x.price) <= 0;
-      if (hit) { x.fired = true; x.firedAt = time; n++; host.toast('warn', 'Alert', `${x.sym} traded through ${x.price}${x.note ? ' · ' + x.note : ''}`); }
+      if (hit) {
+        if (L.alertOnce !== false) { x.fired = true; x.firedAt = time; }
+        n++;
+        if (L.alertToast !== false) host.toast('warn', 'Alert', `${x.sym} traded through ${x.price}${x.note ? ' · ' + x.note : ''}`);
+        if (L.alertSound === false && host.toast) { /* toast may still beep; honour mute via settings.sound already */ }
+      }
     }
     if (n) saveAL(a);
   }
@@ -240,7 +253,7 @@
     }
     h += '<h4 class="muted" style="padding:8px 12px 0">Drawings</h4>';
     if (d) {
-      const kinds = { h: 'Horizontal', tl: 'Trend', ray: 'Ray', hray: 'Horiz. ray', vl: 'Vertical', ch: 'Channel', rect: 'Rectangle', circle: 'Circle', fib: 'Fib', fx: 'Fib extension', ffan: 'Fib fan', ftz: 'Fib time zones', fcirc: 'Fib circles', gbox: 'Gann box', gfan: 'Gann fan', xabcd: 'XABCD', abcd: 'ABCD', hs: 'Head and shoulders', brush: 'Brush', hi: 'Highlighter', plab: 'Price label', call: 'Callout', pos: 'Position', txt: 'Text', emo: 'Icon' };
+      const kinds = { h: 'Horizontal', tl: 'Trend', ray: 'Ray', eline: 'Extended line', info: 'Info line', xline: 'Cross line', regr: 'Regression trend', hray: 'Horiz. ray', vl: 'Vertical', ch: 'Channel', rect: 'Rectangle', circle: 'Circle', ellipse: 'Ellipse', tri: 'Triangle', path: 'Polyline', fib: 'Fib', fx: 'Fib extension', ffan: 'Fib fan', ftz: 'Fib time zones', fcirc: 'Fib circles', fchan: 'Fib channel', gbox: 'Gann box', gfan: 'Gann fan', gsq: 'Gann square', pitch: 'Pitchfork', pitchschiff: 'Schiff pitchfork', pitchmod: 'Modified Schiff', pitchin: 'Inside pitchfork', xabcd: 'XABCD', abcd: 'ABCD', hs: 'Head and shoulders', brush: 'Brush', hi: 'Highlighter', plab: 'Price label', call: 'Callout', pos: 'Position', txt: 'Text', emo: 'Icon' };
       for (const k of Object.keys(kinds)) (d[k] || []).forEach((o, i) => { h += `<div class="ob" data-k="${k}" data-i="${i}"><i data-icon="pencil"></i><span class="grow">${kinds[k]} ${i + 1}</span><button class="icon-btn" data-set-d="${k}:${i}" title="Settings"><i data-icon="settings"></i></button><button class="icon-btn" data-del-d="${k}:${i}"><i data-icon="trash-2"></i></button></div>`; });
     }
     box.innerHTML = h; host.Icons.hydrate(box);
@@ -424,7 +437,7 @@
 
   root.TVUI = {
     bind, applyTemplate, openTplMenu, openIndDialog, openCtype, setCtype, openPanel, closePanel,
-    addAlert, checkAlerts, renderAlerts, renderObjects, renderWatch, refreshQuotes, renderTplBtn,
+    addAlert, removeAlert, checkAlerts, renderAlerts, renderObjects, renderWatch, refreshQuotes, renderTplBtn,
     setRange, goTo, toggleLog, togglePct, autoFit, snapshot, fullscreen, onTypeSearch, closeMenus, addCurrentToWatch, cycleWatch, watchlistFocused, pickSymbol,
     loadWL, loadAL, loadTpl, CTYPE, SECTIONS, DEFAULT_WL
   };

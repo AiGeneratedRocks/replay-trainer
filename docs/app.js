@@ -750,7 +750,9 @@ async function startSession(market, sym, balance, opt) {
     $('startModal').hidden = true; $('sumModal').hidden = true;
     resetTicketForInst(); saveSession(); saveSettings(); setChartData(); setPlaying(false); refresh(); renderDock();
     loadHourly(S);
-    toast('info', inst.name, 'Market open');
+    if (S.live) await liveEnsure(S.start);
+    const mkt = S.live ? Live.marketState(S.bars, S.idx, S.liveT || S.start) : { open: true };
+    toast('info', inst.name, mkt.open ? 'Market open' : (mkt.until ? 'Market closed · opens ' + fmtTime(mkt.until, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Market closed'));
   } catch (e) { toast('error', 'Could not start session', e.message); }
   btn.disabled = false; btn.lastChild.textContent = ' Start session';
 }

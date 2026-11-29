@@ -134,3 +134,42 @@ TV left toolbar is grouped flyouts: **Cursors**; **Trend line tools**; **Gann & 
 Commit and push after each working phase. Verify on the live site (desktop 1440×900 and phone 412×915, zero JS errors). Keep `tests/*.test.js` passing. Screenshots go to `screenshots/tv2-*.png` (timeframe menu, chart settings tabs, an indicator settings dialog, a drawing flyout + its settings).
 
 Keep existing hooks that tests click: `#tfs [data-tf=…]`, `#indBtn`, `#tools [data-tool=…]`, `#moreBtn`, `#newBtn`.
+
+
+## 4. Progress (after phases 1–3)
+
+Foundation is unchanged: keep Lightweight Charts, copy the Supercharts UI ourselves.
+
+| Phase | Commit | What shipped |
+|---|---|---|
+| Plan + audit | `07cd766` | Foundation decision and the 44-item audit. |
+| 1. Timeframes | `00bedad` | Sectioned interval menu, stars, custom intervals, collapse, type-to-set, month-aware `parseTf`. |
+| 2–3. Settings + drawing groups | (this push) | Chart settings tabs (Symbol, Status line, Scales and lines, Canvas, Trading, Alerts, Events, Replay costs) + Template Save as / Apply defaults. Per-indicator Inputs / Style / Visibility with unlimited levels. Drawing Style / Text / Coordinates / Visibility, floating toolbar (settings, lock, more), TV grouped flyouts. |
+
+### Audit totals after phases 1–3
+
+| Area | Have | Partial | Missing | Items |
+|---|---:|---:|---:|---:|
+| Timeframes | 6 | 1 | 0 | 7 |
+| Chart settings | 8 | 3 | 0 | 11 |
+| Indicator settings | 7 | 0 | 0 | 7 |
+| Drawings | 5 | 7 | 0 | 12 |
+| Chrome / layouts | 1 | 5 | 1 | 7 |
+| **Total** | **27** | **16** | **1** | **44** |
+
+Before this round: **2 have / 23 partial / 19 missing**.
+
+Still partial or missing (phase 4):
+
+- T6 — ticks / seconds / ranges are listed but disabled (1-minute history only).
+- C5 — status line shows indicator titles and arguments; live numeric values are not yet in the legend.
+- C9 — Alerts tab has the line colour; “only active” / toast options are thinner than TV.
+- C10 — Events tab exists and is off, because there is no corporate-event feed.
+- D4 — “Save as drawing template” exists; applying a saved template is still thin.
+- D6–D12 — flyout groups are in place; several TV tools (Fib extension/fan, Gann, XABCD, brush, price label, icon library) are visible but disabled.
+- U2 / U4 — no Data Window yet.
+- U5 — no dedicated price-scale or time-scale right-click menus.
+- U7 — layouts are still 1 or 2 charts, not 1–8 with sync symbol / interval / crosshair / time.
+- U1 — no Compare symbol.
+
+Screenshots: `screenshots/tv2-tf-menu.png`, `tv2-tf-menu-phone.png`, `tv2-chart-settings.png`, `tv2-indicator-settings.png`, `tv2-drawing-flyout.png`, `tv2-drawing-settings.png`.

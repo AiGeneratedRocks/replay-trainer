@@ -63,6 +63,73 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
   await pg.keyboard.press('Escape');
 
+  // ---- chart settings ----
+  await pg.click('#setBtn');
+  await pg.waitForSelector('#setModal:not([hidden]) #chartSet');
+  const tabs = await pg.evaluate(() => [...document.querySelectorAll('#setTabs [data-tab]')].map(b => b.textContent.trim()));
+  ok(tabs.join('|').includes('Symbol') && tabs.includes('Status line') && tabs.includes('Scales and lines') && tabs.includes('Canvas') && tabs.includes('Trading') && tabs.includes('Alerts') && tabs.includes('Events'),
+    'chart settings tabs: ' + tabs.join(' | '));
+  ok(await pg.evaluate(() => !!document.getElementById('lkUp') && !!document.getElementById('lkUpWick') && !!document.getElementById('lkPrev')), 'Symbol tab has body/wick colours and previous-close toggle');
+  await pg.waitForTimeout(400);
+  await pg.screenshot({ path: `${SHOTS}/tv2-chart-settings.png` });
+  await pg.click('#setTabs [data-tab="canvas"]');
+  await pg.waitForTimeout(200);
+  ok(await pg.evaluate(() => !!document.getElementById('cvBg') && !!document.getElementById('cvXh')), 'Canvas tab has background and crosshair');
+  await pg.click('#setDone');
+
+  // ---- indicator settings (RSI) ----
+  const openedInd = await pg.evaluate(() => { if (window.TVSET) { TVSET.openIndicator('rsi', 'inputs'); return true; } return false; });
+  ok(openedInd, 'opened RSI settings');
+  await pg.waitForSelector('#setModal:not([hidden]) #indSet');
+  const itabs = await pg.evaluate(() => [...document.querySelectorAll('#indSet [data-itab]')].map(b => b.textContent.trim()));
+  ok(itabs.join(' ').toLowerCase().includes('inputs') && itabs.join(' ').toLowerCase().includes('style') && itabs.join(' ').toLowerCase().includes('visibility'),
+    'indicator tabs: ' + itabs.join(' | '));
+  if (!LIVE) {
+    const before = await pg.locator('#lvlList .prow').count();
+    await pg.click('#lvlAdd');
+    await pg.waitForTimeout(200);
+    const after = await pg.locator('#lvlList .prow').count();
+    ok(after === before + 1, 'RSI can add a level (' + before + ' -> ' + after + ')');
+  }
+  await pg.waitForTimeout(300);
+  await pg.screenshot({ path: `${SHOTS}/tv2-indicator-settings.png` });
+  await pg.click('#setDone');
+
+  // ---- drawing flyout + settings ----
+  const chev = pg.locator('#tools .tg[data-g="trend"] .tg-chev');
+  await chev.click();
+  await pg.waitForSelector('#tools .tg[data-g="trend"].open .fly');
+  ok(await pg.evaluate(() => [...document.querySelectorAll('#tools .tg[data-g="trend"] .fly [data-tool]')].map(b => b.dataset.tool).join(',')),
+    'trend flyout lists ' + await pg.evaluate(() => [...document.querySelectorAll('#tools .tg[data-g="trend"] .fly [data-tool]')].map(b => b.dataset.tool).join(',')));
+  await pg.waitForTimeout(200);
+  await pg.screenshot({ path: `${SHOTS}/tv2-drawing-flyout.png` });
+  await pg.click('#tools .tg[data-g="trend"] .fly [data-tool="hline"]');
+  // draw a line if a session is running (local mid-replay may already have one); otherwise open settings on a synthetic object
+  const drew = await pg.evaluate(() => {
+    if (!window.__rt || !window.__rt.draw || !window.TVSET) return null;
+    const d = window.__rt.draw;
+    if (!d.h) d.h = [];
+    const added = !d.h.length;
+    if (added) d.h.push({ t1: 0, p1: 1, color: '#4c8dff', width: 1, style: 0, _tmp: 1 });
+    TVSET.openDrawing('h', 0, 'style');
+    return { added };
+  });
+  if (drew) {
+    await pg.waitForSelector('#setModal:not([hidden]) #drawSet');
+    const dtabs = await pg.evaluate(() => [...document.querySelectorAll('#drawSet [data-dtab]')].map(b => b.textContent.trim()));
+    ok(dtabs.includes('Style') && dtabs.includes('Text') && dtabs.includes('Coordinates') && dtabs.includes('Visibility'),
+      'drawing settings tabs: ' + dtabs.join(' | '));
+    await pg.waitForTimeout(400);
+  await pg.screenshot({ path: `${SHOTS}/tv2-drawing-settings.png` });
+    await pg.click('#setDone');
+    if (drew.added) await pg.evaluate(() => {
+      const d = window.__rt && window.__rt.draw;
+      if (!d || !d.h) return;
+      const i = d.h.findIndex(o => o && o._tmp);
+      if (i >= 0) d.h.splice(i, 1);
+    });
+  } else ok(false, 'could not open drawing settings');
+
   const js = errs.filter(e => !/favicon|service worker|Failed to load/i.test(e));
   ok(js.length === 0, 'desktop: zero JS errors' + (js.length ? ' :: ' + js.join(' | ') : ''));
 

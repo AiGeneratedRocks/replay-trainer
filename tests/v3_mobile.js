@@ -3,6 +3,19 @@
 const { chromium } = require('playwright'), assert = require('assert');
 const URL = process.env.URL || 'http://localhost:8777/', SHOTS = process.env.SHOTS || 'screenshots', P = process.env.PREFIX || 'v3-m-';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
+
+async function pickTool(pg, name) {
+  const nodes = pg.locator(`#tools [data-tool="${name}"]`);
+  const n = await nodes.count();
+  for (let i = 0; i < n; i++) {
+    const el = nodes.nth(i);
+    if (await el.isVisible()) { await el.tap(); return; }
+  }
+  const chev = pg.locator(`#tools .tg:has([data-tool="${name}"]) .tg-chev`).first();
+  await chev.tap();
+  await pg.locator(`#tools .tg.open .fly [data-tool="${name}"]`).tap();
+}
+
 (async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: 'block',
     userAgent: 'Mozilla/5.0 (Linux; Android 16; SM-S938B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Mobile Safari/537.36' });
@@ -17,7 +30,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.evaluate(() => __rt.skip(120));
   await pg.tap('#mToolBtn'); await pg.waitForTimeout(200); await shot('tools');
   const cb = await (await pg.$('#chart')).boundingBox();
-  await pg.tap('#tools [data-tool="pos"]'); await pg.tap('#chart', { position: { x: cb.width * .5, y: cb.height * .45 } }); await pg.waitForTimeout(800); await pg.tap('#chart', { position: { x: cb.width * .7, y: cb.height * .52 } }); await pg.waitForTimeout(450);
+  await pickTool(pg, 'pos'); await pg.tap('#chart', { position: { x: cb.width * .5, y: cb.height * .45 } }); await pg.waitForTimeout(800); await pg.tap('#chart', { position: { x: cb.width * .7, y: cb.height * .52 } }); await pg.waitForTimeout(450);
   ok(await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw')).by.XRPUSDT.pos.length) === 1, 'position tool drawn by touch on phone'); await shot('position-tool');
   const vis = await pg.evaluate(() => ['indBtn', 'anaBtn', 'setBtn'].map(id => { const e = document.getElementById(id); const r = e && e.getBoundingClientRect(); return !!(r && r.width && r.right <= innerWidth); }));
   ok(vis.every(Boolean), 'indicators, analytics and settings buttons reachable on phone');

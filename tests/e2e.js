@@ -3,6 +3,19 @@
 const { chromium } = require('playwright'), assert = require('assert');
 const URL = process.env.URL || 'http://localhost:8777', SHOTS = process.env.SHOTS || 'screenshots';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
+
+async function pickTool(pg, name) {
+  const nodes = pg.locator(`#tools [data-tool="${name}"]`);
+  const n = await nodes.count();
+  for (let i = 0; i < n; i++) {
+    const el = nodes.nth(i);
+    if (await el.isVisible()) { await el.click(); return; }
+  }
+  const chev = pg.locator(`#tools .tg:has([data-tool="${name}"]) .tg-chev`).first();
+  await chev.click();
+  await pg.locator(`#tools .tg.open .fly [data-tool="${name}"]`).click();
+}
+
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 1470, height: 956 } }); const pg = await ctx.newPage();
   const errs = []; pg.on('pageerror', e => errs.push(e.message)); pg.on('console', m => m.type() === 'error' && errs.push(m.text())); pg.on('dialog', d => d.accept());
@@ -88,8 +101,8 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   ok(await pg.isVisible('.toast'), 'SL/TP toast');
 
   // 11. trendline + h-line tools
-  await pg.click('#tools [data-tool="hline"]'); await pg.mouse.click(chartBox.x + 400, chartBox.y + 200); await pg.waitForTimeout(600);
-  await pg.click('#tools [data-tool="trend"]'); await pg.mouse.click(chartBox.x + 300, chartBox.y + 250); await pg.waitForTimeout(500); await pg.mouse.move(chartBox.x + 500, chartBox.y + 150, { steps: 5 }); await pg.mouse.click(chartBox.x + 500, chartBox.y + 150);
+  await pickTool(pg, 'hline'); await pg.mouse.click(chartBox.x + 400, chartBox.y + 200); await pg.waitForTimeout(600);
+  await pickTool(pg, 'trend'); await pg.mouse.click(chartBox.x + 300, chartBox.y + 250); await pg.waitForTimeout(500); await pg.mouse.move(chartBox.x + 500, chartBox.y + 150, { steps: 5 }); await pg.mouse.click(chartBox.x + 500, chartBox.y + 150);
   const d = await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw')).by[__rt.inst.sym]); ok(d.h.length === 1 && d.tl.length === 1, 'h-line and trend line drawn ' + JSON.stringify(d));
 
   // 12. instrument popover + shortcuts help

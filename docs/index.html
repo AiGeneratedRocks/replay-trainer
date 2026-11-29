@@ -41,23 +41,86 @@
   </header>
 
   <div id="workspace">
-    <nav id="tools">
-      <button data-tool="cursor" class="on" title="Cursor / select"><i data-icon="mouse-pointer-2"></i></button>
-      <button data-tool="crosshair" title="Crosshair"><i data-icon="crosshair"></i></button>
+        <nav id="tools">
+      <div class="tg" data-g="cursors">
+        <button data-tool="cursor" class="tg-main on" title="Cursor / select"><i data-icon="mouse-pointer-2"></i></button>
+        <button type="button" class="tg-chev" title="Cursors">▾</button>
+        <div class="fly">
+          <div class="g-lab">Cursors</div>
+          <button data-tool="cursor" title="Cursor / select"><i data-icon="mouse-pointer-2"></i> Cursor</button>
+          <button data-tool="crosshair" title="Crosshair"><i data-icon="crosshair"></i> Cross / Dot</button>
+        </div>
+      </div>
+      <div class="tg" data-g="trend">
+        <button data-tool="trend" class="tg-main" title="Trend line (Alt+T)"><i data-icon="trending-up"></i></button>
+        <button type="button" class="tg-chev" title="Trend line tools">▾</button>
+        <div class="fly">
+          <div class="g-lab">Trend line tools</div>
+          <button data-tool="trend" title="Trend line (Alt+T)"><i data-icon="trending-up"></i> Trend line</button>
+          <button data-tool="ray" title="Ray"><i data-icon="trending-up"></i> Ray</button>
+          <button data-tool="hline" title="Horizontal line (Alt+H)"><i data-icon="minus"></i> Horizontal line</button>
+          <button data-tool="hray" title="Horizontal ray"><i data-icon="minus"></i> Horizontal ray</button>
+          <button data-tool="vline" title="Vertical line"><i data-icon="unfold-vertical"></i> Vertical line</button>
+          <button data-tool="channel" title="Parallel channel"><i data-icon="rows-2"></i> Parallel channel</button>
+        </div>
+      </div>
+      <div class="tg" data-g="fib">
+        <button data-tool="fib" class="tg-main" title="Fib retracement (Alt+F / G)"><i data-icon="chart-no-axes-gantt"></i></button>
+        <button type="button" class="tg-chev" title="Gann and Fib tools">▾</button>
+        <div class="fly">
+          <div class="g-lab">Gann &amp; Fib tools</div>
+          <button data-tool="fib" title="Fib retracement (Alt+F / G)"><i data-icon="chart-no-axes-gantt"></i> Fib retracement</button>
+          <button type="button" class="dis" disabled title="Needs more drawing primitives">Fib extension</button>
+          <button type="button" class="dis" disabled title="Needs more drawing primitives">Fib fan / Gann box</button>
+        </div>
+      </div>
+      <div class="tg" data-g="patterns">
+        <button type="button" class="tg-main" title="Patterns"><i data-icon="layers"></i></button>
+        <button type="button" class="tg-chev" title="Patterns">▾</button>
+        <div class="fly">
+          <div class="g-lab">Patterns</div>
+          <button type="button" class="dis" disabled>XABCD pattern</button>
+          <button type="button" class="dis" disabled>Head and shoulders</button>
+          <button type="button" class="dis" disabled>Triangle / Elliott</button>
+        </div>
+      </div>
+      <div class="tg" data-g="predict">
+        <button data-tool="pos" class="tg-main" title="Long / short position (P)"><i data-icon="arrow-up-down"></i></button>
+        <button type="button" class="tg-chev" title="Prediction and measurement">▾</button>
+        <div class="fly">
+          <div class="g-lab">Prediction &amp; measurement</div>
+          <button data-tool="pos" title="Long / short position (P)"><i data-icon="arrow-up-down"></i> Long / short position</button>
+          <button data-tool="measure" title="Measure (date / price range)"><i data-icon="ruler"></i> Date and price range</button>
+        </div>
+      </div>
+      <div class="tg" data-g="shapes">
+        <button data-tool="rect" class="tg-main" title="Rectangle (R)"><i data-icon="square"></i></button>
+        <button type="button" class="tg-chev" title="Geometric shapes">▾</button>
+        <div class="fly">
+          <div class="g-lab">Geometric shapes &amp; brush</div>
+          <button data-tool="rect" title="Rectangle (R)"><i data-icon="square"></i> Rectangle</button>
+          <button data-tool="circle" title="Circle"><i data-icon="circle"></i> Circle / Ellipse</button>
+          <button type="button" class="dis" disabled>Brush / highlighter</button>
+        </div>
+      </div>
+      <div class="tg" data-g="annot">
+        <button data-tool="text" class="tg-main" title="Text / note"><i data-icon="type"></i></button>
+        <button type="button" class="tg-chev" title="Annotation">▾</button>
+        <div class="fly">
+          <div class="g-lab">Annotation</div>
+          <button data-tool="text" title="Text / note"><i data-icon="type"></i> Text / note / callout</button>
+          <button type="button" class="dis" disabled>Price label / anchor</button>
+        </div>
+      </div>
+      <div class="tg" data-g="icons">
+        <button data-tool="emoji" class="tg-main" title="Icon stamp"><i data-icon="smile"></i></button>
+        <button type="button" class="tg-chev" title="Icons">▾</button>
+        <div class="fly">
+          <div class="g-lab">Icons</div>
+          <button data-tool="emoji" title="Icon stamp"><i data-icon="smile"></i> Icons</button>
+        </div>
+      </div>
       <span class="sep"></span>
-      <button data-tool="trend" title="Trend line (Alt+T)"><i data-icon="trending-up"></i></button>
-      <button data-tool="ray" title="Ray"><i data-icon="trending-up"></i></button>
-      <button data-tool="hline" title="Horizontal line (Alt+H)"><i data-icon="minus"></i></button>
-      <button data-tool="hray" title="Horizontal ray"><i data-icon="minus"></i></button>
-      <button data-tool="vline" title="Vertical line"><i data-icon="unfold-vertical"></i></button>
-      <button data-tool="channel" title="Parallel channel"><i data-icon="rows-2"></i></button>
-      <button data-tool="fib" title="Fib retracement (Alt+F / G)"><i data-icon="chart-no-axes-gantt"></i></button>
-      <button data-tool="rect" title="Rectangle (R)"><i data-icon="square"></i></button>
-      <button data-tool="circle" title="Circle"><i data-icon="circle"></i></button>
-      <button data-tool="text" title="Text / note"><i data-icon="type"></i></button>
-      <button data-tool="emoji" title="Icon stamp"><i data-icon="smile"></i></button>
-      <button data-tool="pos" title="Long / short position (P)"><i data-icon="arrow-up-down"></i></button>
-      <button data-tool="measure" title="Measure"><i data-icon="ruler"></i></button>
       <button data-tool="zoom" title="Box zoom"><i data-icon="zoom-in"></i></button>
       <button data-tool="eraser" title="Eraser"><i data-icon="eraser"></i></button>
       <span class="sep"></span>
@@ -70,6 +133,8 @@
 
     <div id="centercol">
       <div id="chartarea">
+        <div id="wmMark" hidden></div>
+        <div id="barCd" hidden></div>
         <div id="chart"></div>
         <div id="chart2wrap"><div id="c2Lbl"></div><div id="chart2"></div></div>
         <div id="legend"></div>
@@ -264,6 +329,7 @@
 <script src="analytics.js"></script>
 <script src="config.js"></script>
 <script src="sync.js"></script>
+<script src="tvsettings.js"></script>
 <script src="tvui.js"></script>
 <script src="app.js"></script>
 </body></html>

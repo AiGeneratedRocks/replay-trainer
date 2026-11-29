@@ -235,17 +235,25 @@
     for (const [k, name] of flags) {
       const on = k.startsWith('ma') ? true : !!I[k];
       if (!on && !k.startsWith('ma')) continue;
-      h += `<div class="ob" data-ind="${k}"><i data-icon="activity"></i><span class="grow">${name}</span><button class="icon-btn" data-hide-ind="${k}" title="Hide"><i data-icon="eye-off"></i></button></div>`;
+      h += `<div class="ob" data-ind="${k}"><i data-icon="activity"></i><span class="grow">${name}</span><button class="icon-btn" data-set-ind="${k}" title="Settings"><i data-icon="settings"></i></button><button class="icon-btn" data-hide-ind="${k}" title="Hide"><i data-icon="eye-off"></i></button></div>`;
     }
     h += '<h4 class="muted" style="padding:8px 12px 0">Drawings</h4>';
     if (d) {
       const kinds = { h: 'Horizontal', tl: 'Trend', ray: 'Ray', hray: 'Horiz. ray', vl: 'Vertical', ch: 'Channel', rect: 'Rectangle', circle: 'Circle', fib: 'Fib', pos: 'Position', txt: 'Text', emo: 'Icon' };
-      for (const k of Object.keys(kinds)) (d[k] || []).forEach((o, i) => { h += `<div class="ob" data-k="${k}" data-i="${i}"><i data-icon="pencil"></i><span class="grow">${kinds[k]} ${i + 1}</span><button class="icon-btn" data-del-d="${k}:${i}"><i data-icon="trash-2"></i></button></div>`; });
+      for (const k of Object.keys(kinds)) (d[k] || []).forEach((o, i) => { h += `<div class="ob" data-k="${k}" data-i="${i}"><i data-icon="pencil"></i><span class="grow">${kinds[k]} ${i + 1}</span><button class="icon-btn" data-set-d="${k}:${i}" title="Settings"><i data-icon="settings"></i></button><button class="icon-btn" data-del-d="${k}:${i}"><i data-icon="trash-2"></i></button></div>`; });
     }
     box.innerHTML = h; host.Icons.hydrate(box);
     box.onclick = ev => {
       const hi = ev.target.closest('[data-hide-ind]');
       if (hi) { const k = hi.dataset.hideInd, settings = host.getSettings(); if (k.startsWith('ma')) { const i = +k.slice(2); if (settings.ind.ma[i]) settings.ind.ma[i].on = false; } else settings.ind[k] = false; host.saveSettings(); host.buildIndicatorSeries && host.buildIndicatorSeries(); host.updateIndicators && host.updateIndicators(true); renderObjects(); return; }
+      const si = ev.target.closest('[data-set-ind]');
+      if (si && window.TVSET) { TVSET.openIndicator(si.dataset.setInd, 'inputs'); return; }
+      const row = ev.target.closest('.ob[data-ind]');
+      if (row && window.TVSET && !ev.target.closest('button')) { TVSET.openIndicator(row.dataset.ind, 'inputs'); return; }
+      const sd = ev.target.closest('[data-set-d]');
+      if (sd && window.TVSET) { const [k, i] = sd.dataset.setD.split(':'); TVSET.openDrawing(k, +i, 'style'); return; }
+      const drow = ev.target.closest('.ob[data-k]');
+      if (drow && !ev.target.closest('button')) { if (host.selectDraw) host.selectDraw(drow.dataset.k, +drow.dataset.i); else if (window.TVSET) TVSET.openDrawing(drow.dataset.k, +drow.dataset.i, 'style'); return; }
       const del = ev.target.closest('[data-del-d]');
       if (del) { const [k, i] = del.dataset.delD.split(':'); const d = host.getDraw(); if (d[k]) { d[k].splice(+i, 1); host.saveDraw(); host.layoutSvg(); renderObjects(); } }
     };

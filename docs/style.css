@@ -541,3 +541,78 @@ body.mobile #topbar #indBtn,body.mobile #topbar #tplBtn,body.mobile #topbar #cty
 #tfHint{position:fixed;left:50%;top:72px;transform:translateX(-50%);z-index:95;background:#1e222d;border:1px solid #2a2e39;color:#f0b44c;font-weight:700;font-size:18px;padding:6px 16px;border-radius:6px;box-shadow:0 8px 24px #0008}
 #tfHint[hidden]{display:none}
 body.mobile #tfMenu{left:8px!important;right:8px;width:auto;bottom:0;top:auto!important;max-height:70vh;border-radius:16px 16px 0 0}
+
+/* TradingView chart / indicator / drawing settings */
+.mbox.tvset{width:min(780px,100%);padding:0;overflow:hidden;display:flex;flex-direction:column;max-height:calc(100vh - 30px)}
+.mbox.tvset .mhead{padding:14px 16px 8px;border-bottom:1px solid #2a2e39}
+.mbox.tvset .mhead h2{font-size:15px}
+.mbox.tvset #setBody{padding:0;flex:1;min-height:0;overflow:hidden}
+.mbox.tvset .mfoot{padding:10px 16px;border-top:1px solid #2a2e39}
+.tv-set{display:flex;min-height:420px;max-height:min(70vh,620px)}
+.tv-tabs{width:168px;flex:none;background:#131722;border-right:1px solid #2a2e39;overflow:auto;padding:8px 0}
+.tv-tabs button{display:block;width:100%;text-align:left;background:none;border:0;color:#b2b5be;padding:8px 14px;font-size:13px;cursor:pointer;border-left:3px solid transparent}
+.tv-tabs button:hover{background:#1c212e;color:#e8eef8}
+.tv-tabs button.on{background:#1e222d;color:#e8eef8;border-left-color:#2962ff;font-weight:600}
+.tv-pane{flex:1;overflow:auto;padding:12px 18px 20px;background:#1e222d}
+.tv-pane h4{margin:14px 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#787b86}
+.tv-pane .prow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #2a2e39;font-size:13px;color:#d1d4dc}
+.tv-pane .prow .ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tv-pane .prow input[type=color]{width:28px;height:22px;padding:0;border:0;background:none;cursor:pointer}
+.tv-pane .prow input.n, .tv-pane .prow select, .tv-pane .prow input[type=text]{background:#131722;border:1px solid #2a2e39;color:#e8eef8;border-radius:4px;padding:3px 6px;font-size:12px}
+.tv-pane .prow input.n{width:72px}
+.tv-fly{position:absolute;bottom:36px;left:16px;background:#1e222d;border:1px solid #2a2e39;border-radius:6px;min-width:200px;padding:6px 0;box-shadow:0 8px 24px #000a;z-index:8}
+.tv-fly button{display:block;width:100%;text-align:left;background:none;border:0;color:#d1d4dc;padding:7px 12px;font-size:13px;cursor:pointer}
+.tv-fly button:hover{background:#2962ff;color:#fff}
+.tv-fly .sep{height:1px;background:#2a2e39;margin:4px 0}
+.tpl-wrap{position:relative}
+#wmMark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 64px "Trebuchet MS",Inter,sans-serif;color:#d1d4dc;pointer-events:none;z-index:1;letter-spacing:.04em}
+#barCd{position:absolute;right:58px;top:8px;z-index:4;font:600 12px ui-monospace,Menlo,monospace;color:#d1d4dc;background:#131722cc;border:1px solid #2a2e39;border-radius:4px;padding:2px 6px;pointer-events:none}
+body.hide-buysell #buy, body.hide-buysell #sell, body.hide-buysell #mBuy, body.hide-buysell #mSell{display:none !important}
+
+/* Left toolbar flyouts — Supercharts groups */
+#tools .tg{position:relative;display:flex;align-items:center}
+#tools .tg-main{flex:1}
+#tools .tg-chev{width:12px;min-width:12px;padding:0;font-size:9px;opacity:.7;background:none;border:0;color:inherit;cursor:pointer;height:28px}
+#tools .tg-chev:hover{opacity:1;color:#e8eef8}
+#tools .fly{display:none;position:absolute;left:100%;top:0;margin-left:6px;background:#1e222d;border:1px solid #2a2e39;border-radius:6px;min-width:210px;padding:6px 0;box-shadow:0 8px 24px #000a;z-index:20}
+#tools .tg.open .fly{display:block}
+#tools .fly button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:0;color:#d1d4dc;padding:7px 12px;font-size:12.5px;border-radius:0;height:auto}
+#tools .fly button:hover{background:#2962ff;color:#fff}
+#tools .fly button.dis, #tools .fly button[disabled]{opacity:.4;cursor:default;color:#787b86}
+#tools .fly button.dis:hover{background:none;color:#787b86}
+#tools .fly .g-lab{padding:6px 12px 2px;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#787b86}
+#styleBar{gap:4px}
+#styleBar .icon-btn{width:26px;height:26px}
+@media (max-width: 900px) {
+  .tv-set{flex-direction:column;min-height:0;max-height:none}
+  .tv-tabs{width:auto;display:flex;overflow:auto;border-right:0;border-bottom:1px solid #2a2e39;padding:0}
+  .tv-tabs button{flex:none;border-left:0;border-bottom:3px solid transparent;white-space:nowrap;padding:10px 12px}
+  .tv-tabs button.on{border-bottom-color:#2962ff;border-left-color:transparent}
+  #tools .fly{left:44px;top:auto;bottom:0;margin-left:0}
+  #wmMark{font-size:36px}
+}
+body.mobile .tv-set{flex-direction:column;min-height:0;max-height:none}
+body.mobile .tv-tabs{width:auto;display:flex;overflow:auto;border-right:0;border-bottom:1px solid #2a2e39;padding:0}
+body.mobile .tv-tabs button{flex:none;border-left:0;border-bottom:3px solid transparent;white-space:nowrap;padding:10px 12px}
+body.mobile .tv-tabs button.on{border-bottom-color:#2962ff;border-left-color:transparent}
+body.mobile #tools .fly{left:44px;top:auto;bottom:0;margin-left:0}
+body.mobile #wmMark{font-size:36px}
+
+#legend .ind-leg{margin-left:8px;cursor:pointer;color:#b2b5be;font-size:12px}
+#legend .ind-leg:hover{color:#e8eef8;text-decoration:underline}
+
+/* Settings pane is one column, like Supercharts. */
+.tv-pane.sgrid{display:block;grid-template-columns:none}
+#lvlAdd{display:inline-flex;margin:8px 0 4px;width:auto}
+#tools{overflow:visible !important;z-index:30}
+#tools .fly{display:none;position:fixed;left:52px;top:80px;margin-left:0;z-index:80;min-width:220px}
+#tools .tg.open .fly{display:block}
+#tools .fly button{width:auto !important;min-width:200px;height:auto !important;justify-content:flex-start !important;border-radius:0 !important;padding:7px 12px !important;color:#d1d4dc}
+#tools .fly button:hover{background:#2962ff;color:#fff}
+#tools .fly button.dis,#tools .fly button[disabled]{opacity:.45;cursor:default}
+#tools .tg{width:100%;justify-content:center}
+#tools .tg-main{width:28px;height:28px}
+#tools .tg-chev{width:12px;min-width:12px;height:28px}
+
+.modal{z-index:200}
+.mbox.tvset{background:#1e222d;animation:none}

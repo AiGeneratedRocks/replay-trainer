@@ -3,6 +3,7 @@
 const E = Engine, $ = id => document.getElementById(id);
 const LS = { get(k, d) { try { const v = localStorage.getItem('rt.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('rt.' + k, JSON.stringify(v)); } catch (e) {} } };
 const TZS = ['America/Chicago', 'America/New_York', 'America/Regina', 'Europe/London', 'Europe/Berlin', 'Asia/Tokyo', 'UTC'];
+window.TZS = TZS;
 const CHUNK = 7200, PREFETCH = 1800, HIST = 70 * 1440;
 const MARKETS = { crypto: 'Crypto', forex: 'Forex', futures: 'Futures / Index' };
 const TF_BASE = [60, 180, 300, 540, 900, 1320, 1620, 3600, 4860, 10800, 32400, 86400, 259200, 604800];
@@ -30,7 +31,7 @@ const settings = Object.assign({ ts: 0, tz: 'America/Chicago', speed: 1, strict:
 settings.ord = Object.assign({ type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' }, settings.ord);
 settings.ind = Object.assign(JSON.parse(JSON.stringify(NAKED_IND)), settings.ind || {});
 settings.costs = Object.assign({ on: false, crypto: 0.1, forex: 3.5, futures: 2.25, cfd: 0, spread: 1 }, settings.costs || {});
-settings.look = Object.assign({ up: '#2ebd85', dn: '#f6465d', grid: true, layout: 'single', tf2: 900, log: true }, settings.look || {});
+settings.look = Object.assign({}, (window.TVSET && TVSET.LOOK) || { up: '#2ebd85', dn: '#f6465d', grid: true, layout: 'single', tf2: 900, log: true }, settings.look || {});
 settings.tfFav = settings.tfFav || [];
 if (settings.tfFavV !== 2) {
   settings.tfFav = [...new Set([60, 180, 300, 900, 3600].concat(settings.tfFav))];
@@ -130,7 +131,7 @@ const toBars = rows => rows.map(r => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r
 const fmtTime = (t, o) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: settings.tz, hourCycle: 'h23' }, o)).format(new Date(t * 1000));
 const hhmm = t => fmtTime(t, { hour: '2-digit', minute: '2-digit' });
 const full = t => fmtTime(t, { weekday: 'short', month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const dec = () => inst ? inst.dec : 2;
+const dec = () => { const p = settings.look && settings.look.precision; if (p != null && p !== '' && p !== 'default') return Number(p); return inst ? inst.dec : 2; };
 const money = (v, sign) => (v < 0 ? '-$' : (sign && v > 0 ? '+$' : '$')) + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const px = v => v == null || !isFinite(v) ? '-' : v.toFixed(dec());
 const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
@@ -282,14 +283,16 @@ function haConvert(bars) {
   }
   return out;
 }
-function toPoint(b) {
+function toPoint(b, prev) {
   const ctype = (settings.look.ctype || 'candles');
   if (ctype === 'line' || ctype === 'area') return { time: b.t, value: b.c };
-  return { time: b.t, open: b.o, high: b.h, low: b.l, close: b.c };
+  const pt = { time: b.t, open: b.o, high: b.h, low: b.l, close: b.c };
+  if (window.TVSET) TVSET.colorPoint(pt, b, prev, settings.look, ctype);
+  return pt;
 }
 function chartPoints(agg) {
   const src = (settings.look.ctype || 'candles') === 'ha' ? haConvert(agg) : agg;
-  return src.map(toPoint);
+  return src.map((b, i) => toPoint(b, src[i - 1]));
 }
 function seriesCtor(ctype) {
   const L = LightweightCharts;
@@ -309,7 +312,8 @@ function attachAutoscale(s) {
 function applySeriesLook() {
   if (!series) return;
   const L = settings.look, ctype = L.ctype || 'candles';
-  if (ctype === 'line') series.applyOptions({ color: L.up, lineWidth: 2, lastValueVisible: true, priceLineVisible: true });
+  if (window.TVSET) series.applyOptions(TVSET.seriesLook({ lastValueVisible: true, priceLineVisible: true }, L, ctype));
+  else if (ctype === 'line') series.applyOptions({ color: L.up, lineWidth: 2, lastValueVisible: true, priceLineVisible: true });
   else if (ctype === 'area') series.applyOptions({ lineColor: L.up, topColor: L.up + '66', bottomColor: L.up + '10', lineWidth: 2 });
   else series.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn, borderUpColor: L.up, borderDownColor: L.dn, borderVisible: ctype === 'bars' });
   series.applyOptions({ priceFormat: { type: 'price', precision: dec(), minMove: Math.pow(10, -dec()) } });
@@ -380,24 +384,33 @@ function buildIndicatorSeries() {
   indS = {};
   while (chart.panes().length > 1) chart.removePane(chart.panes().length - 1);
   const I = settings.ind, L = LightweightCharts, base = { lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
-  const line = (id, opt, pane) => { indS[id] = chart.addSeries(L.LineSeries, Object.assign({}, base, opt), pane); };
+  const vis = key => !window.TVSET || TVSET.visibleOnTf(I.vis && I.vis[key], settings.tf);
+  const sty = (id, opt) => {
+    if (!window.TVSET) return opt;
+    const st = TVSET.plotStyle(I, id, opt);
+    let color = st.color || opt.color;
+    if (st.op != null && st.op < 100 && color && color[0] === '#' && color.length === 7) color = color + Math.round(st.op * 2.55).toString(16).padStart(2, '0');
+    return Object.assign({}, opt, { color, lineWidth: st.width || opt.lineWidth, lineStyle: st.style != null ? st.style : opt.lineStyle, lastValueVisible: !!(st.label !== false && opt.lastValueVisible), title: opt.title });
+  };
+  const line = (id, opt, pane) => { indS[id] = chart.addSeries(L.LineSeries, Object.assign({}, base, sty(id, opt)), pane); };
   if (I.sessions) { indS.sess = chart.addSeries(L.AreaSeries, Object.assign({}, base, { priceScaleId: 'sess', lineWidth: 1, lineColor: 'rgba(0,0,0,0)', topColor: 'rgba(0,0,0,0)', bottomColor: 'rgba(0,0,0,0)', autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) })); chart.priceScale('sess').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false }); }
-  if (I.vol) { indS.vol = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { priceScaleId: 'vol', priceFormat: { type: 'volume' } })); chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 }, visible: false }); }
-  I.ma.forEach((m, i) => { if (m.on) line('ma' + i, { color: m.color, lineWidth: m.step ? 2 : 1.5, lineType: m.step ? 1 : 0, title: (m.type === 'ema' ? 'EMA ' : 'SMA ') + m.len }); });
-  if (I.vwap) line('vwap', { color: '#36c5f0', lineWidth: 1.5 });
-  if (I.bb) for (const k of ['bbU', 'bbM', 'bbL']) line(k, { color: k === 'bbM' ? '#8a7dff88' : '#8a7dffcc', lineWidth: 1, lineStyle: k === 'bbM' ? 2 : 0 });
-  if (I.keltner) { line('kcU', { color: '#3dd68c', lineWidth: 1 }); line('kcM', { color: '#3dd68c88', lineWidth: 1, lineStyle: 2 }); line('kcL', { color: '#3dd68c', lineWidth: 1 }); }
-  if (I.watson) { line('wU', { color: '#3dd68c', lineWidth: 1, lineStyle: 2 }); line('wM', { color: '#7c88a066', lineWidth: 1 }); line('wL', { color: '#f6465d', lineWidth: 1, lineStyle: 2 }); }
-  if (I.ichi) { if (I.ichiTenkanOn !== false) line('conv', { color: '#e8eef8', lineWidth: 1, title: 'Tenkan' }); line('base', { color: I.ichiTenkanOn === false ? '#c77dff' : '#f0a04c', lineWidth: 1, title: 'Kijun' }); line('spanA', { color: '#2ebd85aa', lineWidth: 1 }); line('spanB', { color: '#f6465daa', lineWidth: 1 }); }
+  if (I.vol && vis('vol')) { indS.vol = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { priceScaleId: 'vol', priceFormat: { type: 'volume' } })); chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 }, visible: false }); }
+  I.ma.forEach((m, i) => { if (m.on && vis('ma' + i)) line('ma' + i, { color: m.color, lineWidth: m.step ? 2 : 1.5, lineType: m.step ? 1 : 0, title: (m.type === 'ema' ? 'EMA ' : 'SMA ') + m.len }); });
+  if (I.vwap && vis('vwap')) line('vwap', { color: '#36c5f0', lineWidth: 1.5 });
+  if (I.bb && vis('bb')) for (const k of ['bbU', 'bbM', 'bbL']) line(k, { color: k === 'bbM' ? '#8a7dff88' : '#8a7dffcc', lineWidth: 1, lineStyle: k === 'bbM' ? 2 : 0 });
+  if (I.keltner && vis('keltner')) { line('kcU', { color: '#3dd68c', lineWidth: 1 }); line('kcM', { color: '#3dd68c88', lineWidth: 1, lineStyle: 2 }); line('kcL', { color: '#3dd68c', lineWidth: 1 }); }
+  if (I.watson && vis('watson')) { line('wU', { color: '#3dd68c', lineWidth: 1, lineStyle: 2 }); line('wM', { color: '#7c88a066', lineWidth: 1 }); line('wL', { color: '#f6465d', lineWidth: 1, lineStyle: 2 }); }
+  if (I.ichi && vis('ichi')) { if (I.ichiTenkanOn !== false) line('conv', { color: '#e8eef8', lineWidth: 1, title: 'Tenkan' }); line('base', { color: I.ichiTenkanOn === false ? '#c77dff' : '#f0a04c', lineWidth: 1, title: 'Kijun' }); line('spanA', { color: '#2ebd85aa', lineWidth: 1 }); line('spanB', { color: '#f6465daa', lineWidth: 1 }); }
   const panes = indPanes(), osc = { color: '#c77dff', lineWidth: 1.5, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } };
-  if (I.rsi) { const p = panes.indexOf('rsi') + 1; line('rsi', Object.assign({}, osc, { lastValueVisible: true }), p);
+  if (I.rsi && vis('rsi')) { const p = panes.indexOf('rsi') + 1; line('rsi', Object.assign({}, osc, { lastValueVisible: true }), p);
     if (I.rsiMa) line('rsiMa', Object.assign({}, osc, { color: '#f0b44c', lineWidth: 1, lineStyle: 2 }), p);
-    (I.rsiLevels || [36, 46, 56, 65]).forEach(v => indS.rsi.createPriceLine({ price: v, color: v <= 36 ? '#2ebd8588' : v >= 65 ? '#f6465d88' : '#f0b44c66', lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: String(v) })); }
-  if (I.stoch || I.fstoch) { const p = panes.indexOf('stoch') + 1;
-    if (I.stoch) { line('sK', Object.assign({}, osc, { color: '#e8eef8', title: 'Stoch' }), p); line('sD', Object.assign({}, osc, { color: '#7c88a0', lineWidth: 1 }), p); }
-    if (I.fstoch) { line('fK', Object.assign({}, osc, { color: '#f0b44c', title: 'Fast' }), p); line('fD', Object.assign({}, osc, { color: '#f0a04c88', lineWidth: 1 }), p); }
+    const lv = window.TVSET ? TVSET.rsiLevels(I) : (I.rsiLevels || [36, 46, 56, 65]).map(v => ({ v, color: v <= 36 ? '#2ebd8588' : v >= 65 ? '#f6465d88' : '#f0b44c66', style: 2, width: 1, label: true }));
+    lv.forEach(item => indS.rsi.createPriceLine({ price: item.v, color: item.color || (item.v <= 36 ? '#2ebd8588' : item.v >= 65 ? '#f6465d88' : '#f0b44c66'), lineStyle: item.style != null ? item.style : 2, lineWidth: item.width || 1, axisLabelVisible: item.label !== false, title: String(item.v) })); }
+  if ((I.stoch && vis('stoch')) || (I.fstoch && vis('fstoch'))) { const p = panes.indexOf('stoch') + 1;
+    if (I.stoch && vis('stoch')) { line('sK', Object.assign({}, osc, { color: '#e8eef8', title: 'Stoch' }), p); line('sD', Object.assign({}, osc, { color: '#7c88a0', lineWidth: 1 }), p); }
+    if (I.fstoch && vis('fstoch')) { line('fK', Object.assign({}, osc, { color: '#f0b44c', title: 'Fast' }), p); line('fD', Object.assign({}, osc, { color: '#f0a04c88', lineWidth: 1 }), p); }
     const host = indS.sK || indS.fK; [20, 50, 80].forEach(v => host.createPriceLine({ price: v, color: v === 50 ? '#8591a866' : '#55607888', lineStyle: 2, lineWidth: 1, axisLabelVisible: v === 50 })); }
-  if (I.macd) { const p = panes.indexOf('macd') + 1;
+  if (I.macd && vis('macd')) { const p = panes.indexOf('macd') + 1;
     indS.macdH = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { priceFormat: { type: 'price', precision: dec() + 1, minMove: Math.pow(10, -dec() - 1) } }), p);
     line('macdL', { color: '#4c8dff', lineWidth: 1.5 }, p); line('macdS', { color: '#f0b44c', lineWidth: 1.2 }, p); }
   const ps = chart.panes(); if (ps.length > 1) { ps[0].setStretchFactor(3); for (let i = 1; i < ps.length; i++) ps[i].setStretchFactor(1); }
@@ -491,11 +504,12 @@ const COSTS_DEF = { on: false, crypto: 0.1, forex: 3.5, futures: 2.25, cfd: 0, s
 const LOOK_DEF = { up: '#2ebd85', dn: '#f6465d', grid: true, layout: 'single', tf2: 900 };
 const costCat = i => !i ? 'cfd' : i.market === 'crypto' ? 'crypto' : i.market === 'forex' ? 'forex' : i.source === 'yahoo' ? 'futures' : 'cfd';
 const COST_LBL = { crypto: ['Crypto', '% of notional / side'], forex: ['Forex & metals', '$ per lot / side'], futures: ['Futures (ES, NQ, CL, GC)', '$ per contract / side'], cfd: ['Index & commodity CFDs', '$ per unit / side'] };
+window.COST_LBL = COST_LBL;
 function applyCosts() {
   const c = settings.costs; account.spreadMult = c.spread;
   const cat = costCat(inst); account.commission = c.on && c[cat] > 0 ? { type: cat === 'crypto' ? 'pct' : 'unit', value: c[cat] } : null;
 }
-function scaleMode() { const L = settings.look; return L.scale === 'pct' ? 2 : (L.log ? 1 : 0); }
+function scaleMode() { const L = settings.look; if (L.scale === 'pct') return 2; if (L.scale === 'index') return 3; if (L.scale === 'regular') return 0; return (L.scale === 'log' || L.log) ? 1 : 0; }
 function applyLook() {
   const L = settings.look; if (!chart) return;
   applySeriesLook();
@@ -506,6 +520,7 @@ function applyLook() {
   if (chart2) { series2.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn }); chart2.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } }); try { chart2.priceScale('right').applyOptions({ mode: scaleMode() }); } catch (e) {} }
   updateChart2(true);
   if (window.TVUI && TVUI.toggleLog) try { /* sync bottom toggles */ const ev = document.getElementById('bbLog'); if (ev) ev.classList.toggle('on', !!L.log); const pct = document.getElementById('bbPct'); if (pct) pct.classList.toggle('on', L.scale === 'pct'); } catch (e) {}
+  if (window.TVSET) TVSET.applyChartOptions(chart, L);
 }
 let chart2 = null, series2 = null, c2Lines = [], c2Last = 0;
 function ensureChart2() {
@@ -532,6 +547,10 @@ function updateChart2(full) {
   const sig = JSON.stringify(want); if (sig !== series2._sig) { series2._sig = sig; c2Lines.forEach(l => series2.removePriceLine(l)); c2Lines = want.map(([id, p, c]) => series2.createPriceLine({ price: p, color: c, lineWidth: 1, lineStyle: id === 'entry' ? 0 : 2, title: id === 'entry' ? '' : id.toUpperCase() })); }
 }
 function openSettings() {
+  if (window.TVSET) { TVSET.openChart('symbol'); return; }
+  openSettingsLegacy();
+}
+function openSettingsLegacy() {
   const c = settings.costs, L = settings.look;
   $('setBody').innerHTML = `
     <div class="sgrid">
@@ -844,16 +863,33 @@ function renderStyleBar() {
   if (!o || drawFlags.hide) { bar.classList.remove('on'); bar.innerHTML = ''; return; }
   const s = sty(o);
   bar.innerHTML = `<input type="color" id="stCol" value="${s.color}"><select id="stW">${[1, 1.5, 2, 3, 4].map(v => `<option ${s.width == v ? 'selected' : ''} value="${v}">${v}px</option>`).join('')}</select>
-    <select id="stSt"><option value="0" ${s.style ? '' : 'selected'}>Solid</option><option value="1" ${s.style ? 'selected' : ''}>Dashed</option></select>
+    <select id="stSt"><option value="0" ${!s.style ? 'selected' : ''} value="0">Solid</option><option value="1" ${s.style == 1 ? 'selected' : ''} value="1">Dashed</option><option value="2" ${s.style == 2 ? 'selected' : ''} value="2">Dotted</option></select>
+    <button class="icon-btn" id="stGear" title="Settings"><i data-icon="settings"></i></button>
+    <button class="icon-btn" id="stLock" title="Lock">${icon('lock', 14)}</button>
+    <button class="icon-btn" id="stMore" title="More">⋯</button>
     <button class="icon-btn" id="stDel" title="Delete"><i data-icon="trash-2"></i></button>`;
   Icons.hydrate(bar); bar.classList.add('on');
-  $('stCol').oninput = e => { o.color = e.target.value; saveDraw(); };
-  $('stW').onchange = e => { o.width = +e.target.value; saveDraw(); };
-  $('stSt').onchange = e => { o.style = +e.target.value; saveDraw(); };
+  $('stCol').oninput = e => { o.color = e.target.value; saveDraw(); layoutSvg(); };
+  $('stW').onchange = e => { o.width = +e.target.value; saveDraw(); layoutSvg(); };
+  $('stSt').onchange = e => { o.style = +e.target.value; saveDraw(); layoutSvg(); };
+  $('stGear').onclick = () => { if (window.TVSET && sel) TVSET.openDrawing(sel.k, sel.i, 'style'); };
+  $('stLock').onclick = () => { o.lock = !o.lock; saveDraw(); renderStyleBar(); };
+  $('stMore').onclick = ev => {
+    ev.stopPropagation();
+    const m = document.createElement('div'); m.className = 'tv-fly'; m.style.position = 'absolute'; m.style.left = '0'; m.style.top = '32px'; m.style.bottom = 'auto';
+    m.innerHTML = `<button type="button" data-m="tpl">Save as drawing template…</button><button type="button" data-m="unlock">${o.lock ? 'Unlock' : 'Lock'}</button><button type="button" data-m="del">Delete</button>`;
+    bar.querySelectorAll('.tv-fly').forEach(x => x.remove()); bar.style.position = 'relative'; bar.appendChild(m);
+    m.onclick = e2 => {
+      const b = e2.target.closest('button'); if (!b) return; m.remove();
+      if (b.dataset.m === 'del') deleteSelected();
+      if (b.dataset.m === 'unlock') { o.lock = !o.lock; saveDraw(); renderStyleBar(); }
+      if (b.dataset.m === 'tpl') { const name = prompt('Template name', 'My drawing'); if (!name) return; try { const arr = JSON.parse(localStorage.getItem('rt-drawTpl') || '[]'); arr.push({ name, kind: sel.k, style: { color: o.color, width: o.width, style: o.style, fill: o.fill } }); localStorage.setItem('rt-drawTpl', JSON.stringify(arr)); } catch (e) {} }
+    };
+  };
   $('stDel').onclick = deleteSelected;
 }
 function startDrawMove(e, k, i) {
-  const o = draw[k][i]; if (!o) return;
+  const o = draw[k][i]; if (!o || o.lock || drawFlags.lock) return;
   const rect = $('chart').getBoundingClientRect(), t0 = o.t1, p0 = o.p1 != null ? o.p1 : o.e, x0 = e.clientX, y0 = e.clientY;
   const orig = JSON.stringify(o);
   const move = ev => {
@@ -1370,9 +1406,32 @@ function refresh() {
 }
 function updateLegend() {
   const c = S && S.lastCandle; if (!c) { $('legend').innerHTML = ''; return; }
-  const up = c.c >= c.o, col = up ? C.up : C.dn, chg = c.o ? (c.c - c.o) / c.o * 100 : 0;
-  const h = `<b>${esc(inst.name)}</b><span class="muted">${tfName(settings.tf)}</span><span style="color:${col}"><span class="k">O</span>${px(c.o)} <span class="k">H</span>${px(c.h)} <span class="k">L</span>${px(c.l)} <span class="k">C</span>${px(c.c)} ${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>`;
-  if ($('legend')._h !== h) { $('legend').innerHTML = h; $('legend')._h = h; }
+  const L = settings.look || {};
+  let h = window.TVSET ? TVSET.statusHtml({ S, inst, settings }, esc, px, tfName) : null;
+  if (h == null) {
+    const up = c.c >= c.o, col = up ? C.up : C.dn, chg = c.o ? (c.c - c.o) / c.o * 100 : 0;
+    h = `<b>${esc(inst.name)}</b><span class="muted">${tfName(settings.tf)}</span><span style="color:${col}"><span class="k">O</span>${px(c.o)} <span class="k">H</span>${px(c.h)} <span class="k">L</span>${px(c.l)} <span class="k">C</span>${px(c.c)} ${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>`;
+  }
+  if (L.statusIndTitle !== false && settings.ind) {
+    const I = settings.ind, bits = [];
+    const add = (k, title, args) => { if (!I[k] && !String(k).startsWith('ma')) return; bits.push(`<span class="ind-leg" data-ind="${k}">${title}${L.statusIndArgs && args ? ' ' + args : ''}</span>`); };
+    (I.ma || []).forEach((m, i) => { if (m.on) add('ma' + i, (m.type === 'ema' ? 'EMA' : 'SMA') + ' ' + m.len); });
+    if (I.rsi) add('rsi', 'RSI', I.rsiLen);
+    if (I.stoch) add('stoch', 'Stoch', [I.stochK, I.stochD, I.stochRsi, I.stochLen].join(' '));
+    if (I.fstoch) add('fstoch', 'Fast Stoch', [I.fK, I.fD, I.fRsi, I.fLen].join(' '));
+    if (I.macd) add('macd', 'MACD');
+    if (I.keltner) add('keltner', 'KC');
+    if (I.watson) add('watson', 'Watson');
+    if (I.ichi) add('ichi', 'Ichimoku');
+    if (I.bb) add('bb', 'BB');
+    if (I.vwap) add('vwap', 'VWAP');
+    if (I.vol) add('vol', 'Vol');
+    if (bits.length) h += '<span class="ind-legs">' + bits.join('') + '</span>';
+  }
+  if ($('legend')._h !== h) {
+    $('legend').innerHTML = h; $('legend')._h = h;
+    $('legend').onclick = ev => { const b = ev.target.closest('[data-ind]'); if (b && window.TVSET) TVSET.openIndicator(b.dataset.ind, 'inputs'); };
+  }
 }
 
 // dock
@@ -1759,7 +1818,7 @@ async function init() {
   $('liveGoBtn').onclick = openLiveModal; $('lvInst').onchange = liveDefault; $('lvGo').onclick = goLiveFromModal; $('lvCancel').onclick = $('lvClose').onclick = () => { $('liveModal').hidden = true; };
   $('lvEnd').onclick = endLive;
   addEventListener('pagehide', () => saveSession()); document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(); else if (S && S.live) liveTick(); });
-  $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) setTool(b.dataset.tool); };
+  $('tools').onclick = e => { if (e.target.closest('.tg-chev') || e.target.closest('button.dis,[disabled]')) return; const b = e.target.closest('button'); if (!b || !b.dataset.tool) return; setTool(b.dataset.tool); };
   $('clearDraw').onclick = () => { pushUndo(); draw = emptyDraw(); saveDraw(); setTool('cursor'); if (window.TVUI) TVUI.renderObjects(); };
   const togFlag = (key, btn, cls) => { drawFlags[key] = !drawFlags[key]; btn && btn.classList.toggle('on', drawFlags[key]); if (cls) document.body.classList.toggle(cls, drawFlags[key]); };
   $('magnetBtn') && ($('magnetBtn').onclick = () => togFlag('magnet', $('magnetBtn')));
@@ -1769,7 +1828,8 @@ async function init() {
   $('undoBtn') && ($('undoBtn').onclick = undoDraw); $('redoBtn') && ($('redoBtn').onclick = redoDraw);
   $('chart').addEventListener('dblclick', ev => {
     if (ev.target.closest('#styleBar,#ctxmenu')) return;
-    if (sel) { renderStyleBar(); return; }
+    if (sel && window.TVSET) { TVSET.openDrawing(sel.k, sel.i, 'style'); return; }
+    if (window.TVSET) { TVSET.openChart('symbol'); return; }
     if (window.TVUI) TVUI.openIndDialog(); else openIndPop();
   });
   $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('anaClose').onclick = () => { $('anaModal').hidden = true; }; $('trClose').onclick = $('trDone').onclick = () => { $('tradeModal').hidden = true; if (!$('anaModal').hidden) openAnalytics(); renderDock(); }; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
@@ -1806,6 +1866,8 @@ async function init() {
   await Promise.race([cloud.syncNow(true), new Promise(r => setTimeout(r, 4000))]);   // adopt the other device's newer state before deciding what to show
   syncTicketUI(); setTab(settings.tab); refresh();
   Icons.hydrate();
+  window.COST_LBL = COST_LBL; window.applyLook = applyLook; window.applyCosts = applyCosts;
+  if (window.TVSET) TVSET.bind();
   if (window.TVUI) TVUI.bind({
     LS, Icons, toast, esc, MARKETS,
     insts: () => insts, getSettings: () => settings, saveSettings, getS: () => S, getInst: () => inst, getChart: () => chart, getDraw: () => draw,
@@ -1814,7 +1876,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E, TVUI: window.TVUI, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E, TVUI: window.TVUI, TVSET: window.TVSET, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries };
   if (S && !S.ended) setPlaying(true);
 }
 const EXTRA_HELP = [];

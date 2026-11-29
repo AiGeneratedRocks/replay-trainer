@@ -141,7 +141,7 @@ const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', 
 const dur = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
 const icon = (n, s) => Icons.svg(n, s || 16);
 const lastPrice = () => S ? (S.forming ? S.forming.c : (S.idx > 0 ? S.bars[S.idx - 1].c : S.last)) : null;
-const nowT = () => S ? (S.bars[S.idx] ? S.bars[S.idx].t + S.tick : S.start) : 0;
+const nowT = () => { if (!S) return 0; const b = S.bars[S.idx], bt = b ? b.t + S.tick : null; if (S.live) { const lt = S.liveT || S.start; return bt != null && bt < lt ? bt : lt; } return bt != null ? bt : S.start; };
 const started = () => !!S && (S.idx > 0 || !!S.forming);
 function tfList() { return [...new Set(TF_BASE.concat(settings.tfFav || [], settings.tf, settings.look.tf2))].filter(v => v >= 60).sort((a, b) => a - b); }
 function renderTfs() {
@@ -734,7 +734,7 @@ async function startSession(market, sym, balance, opt) {
   const btn = $('startGo'); btn.disabled = true; btn.lastChild.textContent = ' Picking a session…';
   try {
     if (S) endSessionFlatten(); else if (account.pos) { account.flatten(account.pos.entry, account.pos.entryTime, 'session end'); }
-    const p = opt.day ? await pickExact(sym, opt.day, opt.time) : await pickSession(market, sym);
+    const p = opt.live ? await pickLive(sym, opt.live) : opt.day ? await pickExact(sym, opt.day, opt.time) : await pickSession(market, sym);
     if (opt.chal) balance = opt.chal.size;
     if (balance != null && (opt.chal || Math.abs(balance - account.balance) > 0.005)) { const ctx = [account.inst, account.sessionId]; Object.assign(account, new E.Account({ startBalance: balance, epoch: Date.now(), ts: Date.now() }), { inst: ctx[0], sessionId: ctx[1] }); }
     account.pending = []; saveAccount();
@@ -743,6 +743,7 @@ async function startSession(market, sym, balance, opt) {
     S = { sym: inst.sym, id: inst.sym + '-' + p.rule.start, key: p.key, start: p.rule.start, planEnd: p.rule.start + p.rule.len, label: p.rule.label, hist: p.hist, bars: p.bars,
       loadedTo: p.rule.start + CHUNK, idx: 0, tick: 0, forming: null, path: null, last: p.hist.length ? p.hist[p.hist.length - 1].c : null, ended: false,
       startBalance: account.balance, eq: [[p.rule.start, account.balance]], playing: false, acc: 0 };
+    if (opt.live) { S.live = Live.create(p.rule.start, Date.now()); S.liveT = p.rule.start; S.id = inst.sym + '-live-' + S.live.wall0; }
     if (!LS.get('tzPinned', false) && TZS.includes(p.rule.tz)) { settings.tz = p.rule.tz; $('tz').value = p.rule.tz; }
     account.setContext(inst, S.id); applyCosts();
     draw = drawFor(inst.sym);
@@ -753,6 +754,83 @@ async function startSession(market, sym, balance, opt) {
   } catch (e) { toast('error', 'Could not start session', e.message); }
   btn.disabled = false; btn.lastChild.textContent = ' Start session';
 }
+// ---------------- live session (76 h, anchored to the wall clock) ----------------
+async function pickLive(sym, start) {
+  const i = insts.find(x => x.sym === sym); if (!i) throw new Error('Pick an instrument first.');
+  const hist = toBars(await rowsBefore(i.sym, start, HIST)), bars = toBars(await rowsFrom(i.sym, start, start + CHUNK));
+  if (hist.length < 100) throw new Error('Not enough history before that time. Pick a later date.');
+  return { inst: i, rule: { start, len: Live.LEN, tz: settings.tz, label: 'Live session' }, key: i.sym + '|live|' + start, hist, bars };
+}
+async function liveEnsure(target) {   // load 1m files (one UTC day at a time) up to the target data time
+  const end = S.live.data0 + S.live.len + 60;
+  while (S.loadedTo < end && (S.loadedTo < target + 1800 || !S.bars[S.idx])) {   // keep looking ahead through a closed market so the banner can say when it reopens
+    const to = Math.min(end, S.loadedTo + 86400), more = toBars(await rowsFrom(S.sym, S.loadedTo, to));
+    if (!S || !S.live) return; S.loadedTo = to; if (more.length) S.bars = S.bars.concat(more);
+  }
+}
+let liveBusy = false;
+async function liveTick() {
+  if (!S || !S.live || S.ended || liveBusy) return;
+  liveBusy = true;
+  try {
+    const Sess = S, target = Live.dataNow(S.live, Date.now()); S.liveT = target;
+    await liveEnsure(target); if (S !== Sess) return;
+    const b = S.bars[S.idx];
+    if (b && b.t + S.tick < target - 120) {   // came back after a while: run every missed bar through the engine, in order
+      const g = Math.pow(10, dec() + 2), r = v => Math.round(v * g) / g, active = settings.chal && settings.chal.status === 'active';
+      const st = Live.catchUp(account, S.bars, { idx: S.idx, tick: S.tick }, target - 60, { tickPath: x => E.tickPath(x, 60), round: r,
+        stop: active ? price => chalBreached(price) : null, onBar: x => { S.last = x.c; S.eq.push([x.t + 60, Math.round(account.equity(x.c) * 100) / 100]); } });
+      S.idx = st.idx; S.tick = st.tick; S.forming = null; S.path = null;
+      if (st.events.length) { onEvents(st.events); toast('info', 'Caught up', `${dur(target - b.t)} of market ran while you were away. ${st.events.length} order event(s) filled in order.`); }
+      if (active) evalChallenge();
+      setChartData(); updateMarkers(); saveAccount(); saveSession();
+    }
+    let n = 0; const i0 = S.idx;
+    while (S.bars[S.idx] && S.bars[S.idx].t + S.tick < target && n++ < 400) { if (!step()) break; }
+    if (S.idx !== i0) saveSession();
+    if (Live.done(S.live, Date.now()) && !S.ended) { endSessionFlatten(); S.ended = true; saveSession(); setPlaying(false); showSummary(true); }
+  } finally { liveBusy = false; }
+  refresh();
+}
+function endLive() {
+  if (!S || !S.live) return;
+  if (!confirm('End the live session now? Any open position is closed at the current price.')) return;
+  endSessionFlatten(); S.ended = true; saveSession(); setPlaying(false); refresh(); showSummary(false);
+}
+function renderLiveBar() {
+  const el = $('liveBar'); if (!el) return;
+  const on = !!(S && S.live && !S.ended); el.hidden = !on; document.body.classList.toggle('livesess', on); if (!on) return;
+  const now = Date.now(), ms = Live.marketState(S.bars, S.idx, S.liveT || S.start);
+  const closed = !ms.open ? (ms.until ? `Market closed · opens ${fmtTime(ms.until, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Market closed (no more data)') : '';
+  $('lvEl').textContent = Live.fmtDur(Live.elapsed(S.live, now)); $('lvLeft').textContent = Live.fmtDur(Live.left(S.live, now));
+  $('lvMkt').textContent = closed; $('lvMkt').hidden = !closed;
+  const mob = document.body.classList.contains('mobile'); $('lvSync').textContent = cloud.enabled ? (mob ? 'Synced' : 'Synced to your devices') : (mob ? 'On this device only' : 'On this device only (cloud sync not set up yet)');
+  $('lvSync').className = cloud.enabled ? 'ok' : 'warn';
+}
+function openLiveModal() {
+  closePop && closePop();
+  const sel = $('lvInst'), cur = sel.value || 'BTCUSDT';
+  sel.innerHTML = insts.filter(i => i.days.length > 5).map(i => `<option value="${i.sym}">${esc(i.short || i.sym)} · ${MARKETS[i.market]}</option>`).join('');
+  sel.value = insts.some(i => i.sym === cur) ? cur : insts[0].sym; liveDefault(); $('liveModal').hidden = false;
+}
+function liveDefault() {
+  const i = insts.find(x => x.sym === $('lvInst').value); if (!i) return;
+  const t = Live.defaultStart(i.days, E.zonedToUnix, settings.tz, 18, 0, i.market === 'crypto' ? [1, 2, 3] : [3]) || (Date.parse(i.days[Math.max(0, i.days.length - 4)] + 'T23:00:00Z') / 1000);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: settings.tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t * 1000)).map(x => [x.type, x.value]));
+  $('lvStart').value = `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+  $('lvTz').textContent = settings.tz.replace('_', ' ');
+  $('lvNote').textContent = i.market === 'crypto' ? 'Crypto trades all weekend.' : 'Forex, futures and CFDs close Friday afternoon and reopen Sunday evening, like the real market: the clock keeps running while it is closed.';
+}
+async function goLiveFromModal() {
+  const v = $('lvStart').value, sym = $('lvInst').value; if (!v) return;
+  const [d, hm] = v.split('T'), [y, m, dd] = d.split('-').map(Number), [hh, mm] = hm.split(':').map(Number);
+  const start = E.zonedToUnix(y, m, dd, hh, mm, settings.tz);
+  if (S && !S.ended && S.live && !confirm('A live session is already running. Replace it?')) return;
+  const b = $('lvGo'); b.disabled = true;
+  try { await startSession(insts.find(i => i.sym === sym).market, sym, null, { live: start }); if (S && S.live) { $('liveModal').hidden = true; setPlaying(true); liveTick(); } }
+  finally { b.disabled = false; }
+}
+
 async function maybeLoadMore() {
   if (!S || S.loading) return; if (S.bars.length - S.idx > PREFETCH / 60) return;
   S.loading = true;
@@ -761,7 +839,7 @@ async function maybeLoadMore() {
 }
 function saveSession() {
   if (!S) return;
-  const rec = { sym: S.sym, id: S.id, key: S.key, start: S.start, planEnd: S.planEnd, label: S.label, idx: S.idx, ended: S.ended, startBalance: S.startBalance, ts: (LS.get('session', null) || {}).ts || 0 };
+  const rec = { sym: S.sym, id: S.id, key: S.key, start: S.start, planEnd: S.planEnd, label: S.label, idx: S.idx, ended: S.ended, live: S.live || null, startBalance: S.startBalance, ts: (LS.get('session', null) || {}).ts || 0 };
   stamp('session', rec, sharedPlain);
   LS.set('session', rec); LS.set('eq', { sid: S.id, pts: S.eq.slice(-700) });
   saveDraw(); touchSync();
@@ -804,14 +882,16 @@ function step() {
 }
 function setPlaying(on) {
   if (!S) on = false;
+  if (S && S.live && !S.ended) on = true;   // a live session never pauses
   if (S) S.playing = on;
-  const b = $('pauseBtn'); if (b) { b.hidden = !S; b.innerHTML = icon(on ? 'pause' : 'play', 18); b.title = on ? 'Pause' : 'Resume'; }
+  const b = $('pauseBtn'); if (b) { b.hidden = !S || !!(S.live && !S.ended); b.innerHTML = icon(on ? 'pause' : 'play', 18); b.title = on ? 'Pause' : 'Resume'; }
   if (on) { S.lastWall = performance.now(); if (!loop) loop = setInterval(tickLoop, 100); if (settings.sound && !actx) beep([[1, 0.01]]); }
   else if (loop) { clearInterval(loop); loop = null; saveSession(); }
   refresh();
 }
 function tickLoop() {
   if (!S || !S.playing) return;
+  if (S.live) { liveTick(); return; }
   const now = performance.now(), dt = Math.min(now - S.lastWall, 5000); S.lastWall = now;
   S.acc += dt / 1000;
   let n = Math.floor(S.acc); S.acc -= n;
@@ -820,12 +900,12 @@ function tickLoop() {
   if (now - (S.lastSave || 0) > 10000) { S.lastSave = now; saveSession(); }
 }
 function skip(mins) {
-  if (!S || settings.strict) return;
+  if (!S || settings.strict || S.live) return;
   let n = mins * 60; while (n-- > 0) if (!step()) break;
   maybeLoadMore(); setChartData(); refresh(); saveSession();
 }
 function stepBar() { // finish the current minute
-  if (!S || settings.strict) return;
+  if (!S || settings.strict || S.live) return;
   let n = S.tick === 0 ? 60 : 60 - S.tick; while (n-- > 0) if (!step()) break;
   setChartData(); refresh();
 }
@@ -955,7 +1035,7 @@ function refresh() {
   }
   document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === settings.tf));
   $('gate').hidden = have;
-  document.body.classList.toggle('live', have);
+  document.body.classList.toggle('live', have); renderLiveBar();
   document.body.classList.toggle('side-off', !settings.side); document.body.classList.toggle('dock-off', !settings.dock);
   $('soundBtn').innerHTML = icon(settings.sound ? 'volume-2' : 'volume-x'); $('soundBtn').classList.toggle('on', settings.sound);
   $('sideBtn').innerHTML = icon(settings.side ? 'panel-right-close' : 'panel-right-open');
@@ -1305,9 +1385,10 @@ async function goLive() {
   finally { b.disabled = false; }
 }
 function openMore() {
-  showPop($('moreBtn'), `<div class="pophd">Menu</div><button class="btn" id="newBtn" style="width:100%;margin:4px 0">Choose a market</button><button class="btn" id="endBtn" style="width:100%">End day</button>`, 'more');
+  showPop($('moreBtn'), `<div class="pophd">Menu</div><button class="btn" id="newBtn" style="width:100%;margin:4px 0">Choose a market</button><button class="btn" id="liveMenuBtn" style="width:100%;margin:0 0 4px">Go Live (76 h)</button><button class="btn" id="endBtn" style="width:100%">End day</button>`, 'more');
+  $('liveMenuBtn').onclick = () => { closePop(); openLiveModal(); };
   $('newBtn').onclick = () => { closePop(); openStartModal(); };
-  $('endBtn').onclick = () => { closePop(); if (!S) return; setPlaying(false); showSummary(false); };
+  $('endBtn').onclick = () => { closePop(); if (!S) return; if (S.live && !S.ended) return endLive(); setPlaying(false); showSummary(false); };
 }
 
 // ---------------- init ----------------
@@ -1325,6 +1406,9 @@ async function init() {
   $('pauseBtn').onclick = () => { if (S) setPlaying(!S.playing); };
   $('goBtn').onclick = goLive;
   $('moreBtn').onclick = openMore;
+  $('liveGoBtn').onclick = openLiveModal; $('lvInst').onchange = liveDefault; $('lvGo').onclick = goLiveFromModal; $('lvCancel').onclick = $('lvClose').onclick = () => { $('liveModal').hidden = true; };
+  $('lvEnd').onclick = endLive;
+  addEventListener('pagehide', () => saveSession()); document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(); else if (S && S.live) liveTick(); });
   $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) setTool(b.dataset.tool); };
   $('clearDraw').onclick = () => { draw = emptyDraw(); saveDraw(); setTool('cursor'); };
   $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = openIndPop; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('anaClose').onclick = () => { $('anaModal').hidden = true; }; $('trClose').onclick = $('trDone').onclick = () => { $('tradeModal').hidden = true; if (!$('anaModal').hidden) openAnalytics(); renderDock(); }; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
@@ -1361,7 +1445,7 @@ async function init() {
   await Promise.race([cloud.syncNow(true), new Promise(r => setTimeout(r, 4000))]);   // adopt the other device's newer state before deciding what to show
   syncTicketUI(); setTab(settings.tab); refresh();
   Icons.hydrate();
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E };
   if (S && !S.ended) setPlaying(true);
 }
 const EXTRA_HELP = [];

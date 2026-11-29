@@ -51,7 +51,8 @@
         <div id="legend"></div>
         <svg id="drawsvg"></svg>
         <div id="overlay"></div>
-        <div id="gate"><button id="goBtn" class="btn primary big">Go</button></div>
+        <div id="gate"><div class="gatebox"><button id="goBtn" class="btn primary big">Go</button><button id="liveGoBtn" class="btn big live-go"><span class="dot"></span> Go Live · 76 h</button></div></div>
+        <div id="liveBar" hidden><span class="lvdot"></span><b>LIVE</b><span class="lvk">Elapsed <b id="lvEl">0:00:00</b></span><span class="lvk">Left <b id="lvLeft">76:00:00</b></span><span id="lvMkt" hidden></span><span id="lvSync"></span><button id="lvEnd" class="chipbtn">End session</button></div>
         <div id="ctxmenu" hidden></div>
       </div>
 
@@ -159,6 +160,14 @@
   <div class="mfoot"><span class="muted" id="startNote"></span><div class="grow"></div><button class="btn" id="resumeBtn" hidden>Resume current</button><button class="btn primary big" id="startGo"><i data-icon="play" data-size="16"></i> Start session</button></div>
 </div></div>
 
+<div class="modal" id="liveModal" hidden><div class="mbox">
+  <div class="mhead"><div><h2>Go Live · 76 hours</h2><p class="muted">The market runs minute by minute in real time from the moment you press Start, for 76 hours. Close the tab or switch devices: when you come back it is exactly where real time puts it, with stops, targets and orders filled while you were away. No pause, no speed-up.</p></div><button class="icon-btn" id="lvClose">×</button></div>
+  <label class="flabel">Instrument</label><select id="lvInst" class="inp"></select>
+  <label class="flabel">Historical start (<span id="lvTz"></span>)</label><input id="lvStart" type="datetime-local" class="inp">
+  <p class="muted" id="lvNote" style="font-size:12px"></p>
+  <p class="muted" id="lvWhere" style="font-size:12px"></p>
+  <div class="mfoot"><button class="btn" id="lvCancel">Cancel</button><button class="btn primary" id="lvGo">Start live session</button></div>
+</div></div>
 <div class="modal" id="sumModal" hidden><div class="mbox wide">
   <div class="mhead"><div><h2 id="sumTitle">Session summary</h2><p class="muted" id="sumSub"></p></div><button class="icon-btn" id="sumClose"><i data-icon="x"></i></button></div>
   <div id="sumBody"></div>
@@ -183,6 +192,7 @@
 <script src="lightweight-charts.js"></script>
 <script src="icons.js"></script>
 <script src="engine.js"></script>
+<script src="live.js"></script>
 <script src="indicators.js"></script>
 <script src="analytics.js"></script>
 <script src="config.js"></script>

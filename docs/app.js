@@ -6,12 +6,7 @@ const TZS = ['America/Chicago', 'America/New_York', 'America/Regina', 'Europe/Lo
 const CHUNK = 7200, PREFETCH = 1800, HIST = 70 * 1440;
 const MARKETS = { crypto: 'Crypto', forex: 'Forex', futures: 'Futures / Index' };
 const TF_BASE = [60, 180, 300, 540, 900, 1320, 1620, 3600, 4860, 10800, 32400, 86400, 259200, 604800];
-function tfName(tf) {
-  if (tf % 604800 === 0) return (tf / 604800) + 'W';
-  if (tf % 86400 === 0) return (tf / 86400) + 'D';
-  if (tf % 3600 === 0) return (tf / 3600) + 'h';
-  return (tf / 60) + 'm';
-}
+function tfName(tf) { return (window.Intervals ? Intervals.name(tf) : ((tf / 60) + 'm')); }
 const NAKED_IND = { pack: 'naked1', vol: false, vwap: false, levels: false, sessions: false,
   ma: [
     { type: 'ema', len: 9, color: '#e8eef8', on: true, step: true },
@@ -37,6 +32,10 @@ settings.ind = Object.assign(JSON.parse(JSON.stringify(NAKED_IND)), settings.ind
 settings.costs = Object.assign({ on: false, crypto: 0.1, forex: 3.5, futures: 2.25, cfd: 0, spread: 1 }, settings.costs || {});
 settings.look = Object.assign({ up: '#2ebd85', dn: '#f6465d', grid: true, layout: 'single', tf2: 900, log: true }, settings.look || {});
 settings.tfFav = settings.tfFav || [];
+if (settings.tfFavV !== 2) {
+  settings.tfFav = [...new Set([60, 180, 300, 900, 3600].concat(settings.tfFav))];
+  settings.tfFavV = 2;
+}
 if (!savedSettings.ind || savedSettings.ind.pack !== 'naked1') { settings.ind = JSON.parse(JSON.stringify(NAKED_IND)); settings.ts = Date.now(); }
 if (!settings.look.logTouched) settings.look.log = true;
 LS.set('settings', settings);
@@ -53,7 +52,7 @@ function stamp(name, obj, shared) {
   if (lastJ[name] !== undefined && lastJ[name] !== j) obj.ts = Date.now();
   lastJ[name] = j;
 }
-const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, tfFav: o.tfFav, ord: o.ord, ind: o.ind, look: o.look, costs: o.costs, chal: o.chal, tzPinned: LS.get('tzPinned', false) });
+const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, tfFav: o.tfFav, tfFavV: o.tfFavV, tfMenu: o.tfMenu, ord: o.ord, ind: o.ind, look: o.look, costs: o.costs, chal: o.chal, tzPinned: LS.get('tzPinned', false) });
 const sharedAccount = a => ({ epoch: a.epoch, startBalance: a.startBalance, pos: a.pos, pending: a.pending, nextOrderId: a.nextOrderId, n: a.trades.length });
 const sharedPlain = r => { const c = Object.assign({}, r); delete c.ts; return c; };
 let cloud = { touch() {}, syncNow: async () => false, flush() {}, enabled: false };
@@ -143,18 +142,77 @@ const icon = (n, s) => Icons.svg(n, s || 16);
 const lastPrice = () => S ? (S.forming ? S.forming.c : (S.idx > 0 ? S.bars[S.idx - 1].c : S.last)) : null;
 const nowT = () => { if (!S) return 0; const b = S.bars[S.idx], bt = b ? b.t + S.tick : null; if (S.live) { const lt = S.liveT || S.start; return bt != null && bt < lt ? bt : lt; } return bt != null ? bt : S.start; };
 const started = () => !!S && (S.idx > 0 || !!S.forming);
-function tfList() { return [...new Set(TF_BASE.concat(settings.tfFav || [], settings.tf, settings.look.tf2))].filter(v => v >= 60).sort((a, b) => a - b); }
+function tfMenuState() {
+  return Intervals.loadMenu(Object.assign({}, settings.tfMenu || {}, { fav: (settings.tfFav && settings.tfFav.length) ? settings.tfFav : undefined }));
+}
+function saveTfMenu(st) {
+  settings.tfFav = st.fav.slice();
+  settings.tfMenu = { hidden: st.hidden, custom: st.custom, collapsed: st.collapsed, ts: st.ts || Date.now() };
+  saveSettings(); renderTfs();
+}
+function tfList() {
+  const st = tfMenuState();
+  return [...new Set(Intervals.allTime().map(i => i.sec).concat(st.custom || [], st.fav || [], settings.tf, settings.look.tf2 || 0))].filter(v => v >= 60).sort((a, b) => a - b);
+}
 function renderTfs() {
   const box = $('tfs'); if (!box) return;
-  const typed = ($('tfCustom') || {}).value || '';
-  box.innerHTML = tfList().map(tf => `<button type="button" data-tf="${tf}">${tfName(tf)}</button>`).join('') + '<input id="tfCustom" placeholder="22m" title="Custom timeframe: 22, 81m, 9h, 3D, 1W" autocomplete="off">';
-  if (typed) $('tfCustom').value = typed;
+  const st = tfMenuState(), fav = (st.fav || []).filter(v => v >= 60);
+  box.innerHTML = fav.map(tf => `<button type="button" data-tf="${tf}">${tfName(tf)}</button>`).join('') +
+    '<input id="tfCustom" hidden placeholder="81m" title="Custom timeframe" autocomplete="off">';
+  const lbl = $('tfMenuLbl'); if (lbl) lbl.textContent = tfName(settings.tf);
+  document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', +b.dataset.tf === settings.tf));
 }
 function setTf(sec) {
+  if (!sec || sec < 60) { toast('warn', 'Interval', 'This replay is built from 1-minute bars, so the shortest interval is 1m. Tick, second and range intervals need data we do not have.'); return; }
   settings.tf = sec;
-  if (!TF_BASE.includes(sec)) settings.tfFav = [sec, ...(settings.tfFav || []).filter(v => v !== sec)].slice(0, 8);
   renderTfs(); saveSettings(); if (S) setChartData(); refresh();
+  if ($('tfMenu') && !$('tfMenu').hidden) renderTfMenu();
 }
+function renderTfMenu() {
+  const menu = $('tfMenu'); if (!menu) return;
+  const st = tfMenuState(), cur = settings.tf;
+  let h = '';
+  for (const sec of Intervals.SECTIONS) {
+    const open = !st.collapsed[sec.id];
+    h += `<div class="sec-h" data-sec="${sec.id}"><span>${sec.name}</span><span class="ch">${open ? '▾' : '▸'}</span></div>`;
+    if (!open) continue;
+    if (!sec.avail) h += `<div class="why">${esc(sec.reason)}</div>`;
+    for (const it of Intervals.visibleItems(sec, st)) {
+      const key = Intervals.itemKey(it), on = it.sec && it.sec === cur, star = it.sec && st.fav.includes(it.sec);
+      h += `<button class="row ${on ? 'on' : ''} ${it.avail ? '' : 'dis'}" data-sec="${it.sec || ''}" data-key="${esc(String(key))}" ${it.avail ? '' : 'disabled'}>
+        <span class="grow">${esc(it.label)}</span>
+        <span class="star ${star ? 'on' : ''}" data-star="${it.sec || ''}" title="Favourite">★</span>
+        <span class="hide" data-hide="${esc(String(key))}" title="Hide">×</span>
+      </button>`;
+    }
+  }
+  const customs = (st.custom || []).filter(sec => !Intervals.allTime().some(i => i.sec === sec));
+  if (customs.length) {
+    h += `<div class="sec-h" data-sec="custom"><span>CUSTOM</span><span class="ch">▾</span></div>`;
+    for (const sec of customs) {
+      h += `<button class="row ${sec === cur ? 'on' : ''}" data-sec="${sec}" data-key="${sec}"><span class="grow">${esc(tfName(sec))}</span>
+        <span class="star ${st.fav.includes(sec) ? 'on' : ''}" data-star="${sec}">★</span></button>`;
+    }
+  }
+  h += `<div class="add"><b>Add custom interval…</b>
+    <div class="addrow"><input id="tfAddN" type="number" min="1" step="1" placeholder="81">
+      <select id="tfAddU"><option value="m">Minutes</option><option value="h">Hours</option><option value="D">Days</option><option value="W">Weeks</option><option value="M">Months</option></select>
+      <button type="button" id="tfAddGo">Add</button></div>
+    <div class="why">Any number and unit is aggregated from 1-minute data (9m, 27m, 81m, 3h, 9h, 3D, …).</div>
+  </div>`;
+  menu.innerHTML = h;
+}
+function openTfMenu() {
+  const menu = $('tfMenu'), btn = $('tfMenuBtn'); if (!menu || !btn) return;
+  if (!menu.hidden) { menu.hidden = true; btn.classList.remove('open'); return; }
+  renderTfMenu();
+  const r = btn.getBoundingClientRect();
+  menu.style.left = Math.min(r.left, innerWidth - 300) + 'px';
+  menu.style.top = (r.bottom + 6) + 'px';
+  menu.hidden = false; btn.classList.add('open');
+}
+function closeTfMenu() { const m = $('tfMenu'); if (m) m.hidden = true; $('tfMenuBtn') && $('tfMenuBtn').classList.remove('open'); }
+
 
 // ---------------- toasts + sound ----------------
 let actx = null;
@@ -1608,7 +1666,7 @@ async function applyMerged(m) {
   let ticketChanged = false;
   if (m.settings) {
     const ms = m.settings; ticketChanged = JSON.stringify(ms.ord) !== JSON.stringify(settings.ord);
-    for (const k of ['tz', 'speed', 'strict', 'tf', 'tfFav', 'ind', 'look', 'costs', 'chal']) if (ms[k] !== undefined) settings[k] = ms[k];
+    for (const k of ['tz', 'speed', 'strict', 'tf', 'tfFav', 'tfFavV', 'tfMenu', 'ind', 'look', 'costs', 'chal']) if (ms[k] !== undefined) settings[k] = ms[k];
     const upgraded = settings.ind && settings.ind.pack !== 'naked1';
     if (upgraded) { settings.ind = JSON.parse(JSON.stringify(NAKED_IND)); settings.look = Object.assign(settings.look || {}, { log: true }); settings.ts = Date.now(); }
     if (ms.ord) settings.ord = Object.assign({}, settings.ord, ms.ord);
@@ -1674,6 +1732,27 @@ async function init() {
   renderTfs();
   $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTf(+b.dataset.tf); };
   $('tfs').addEventListener('keydown', e => { if (e.target.id !== 'tfCustom' || e.key !== 'Enter') return; e.preventDefault(); const sec = E.parseTf(e.target.value); if (!sec) { toast('error', 'Timeframe', 'Type 22, 81m, 9h, 3D or 1W'); return; } e.target.value = ''; setTf(sec); });
+  $('tfMenuBtn') && ($('tfMenuBtn').onclick = ev => { ev.stopPropagation(); openTfMenu(); });
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#tfMenu,#tfMenuBtn')) closeTfMenu(); });
+  if ($('tfMenu')) $('tfMenu').addEventListener('click', e => {
+    const secH = e.target.closest('[data-sec].sec-h');
+    if (secH) { saveTfMenu(Intervals.toggleSection(tfMenuState(), secH.dataset.sec)); renderTfMenu(); return; }
+    const star = e.target.closest('[data-star]');
+    if (star && star.dataset.star) { e.preventDefault(); e.stopPropagation(); saveTfMenu(Intervals.toggleFav(tfMenuState(), +star.dataset.star)); renderTfMenu(); return; }
+    const hide = e.target.closest('[data-hide]');
+    if (hide) { e.preventDefault(); e.stopPropagation(); saveTfMenu(Intervals.hideItem(tfMenuState(), hide.dataset.hide)); renderTfMenu(); return; }
+    const row = e.target.closest('.row[data-sec]');
+    if (row && row.dataset.sec && !row.disabled) { setTf(+row.dataset.sec); closeTfMenu(); }
+  });
+  document.addEventListener('click', e => {
+    if (e.target && e.target.id === 'tfAddGo') {
+      const n = ($('tfAddN') && $('tfAddN').value) || '', u = ($('tfAddU') && $('tfAddU').value) || 'm';
+      const sec = E.parseTf(n + u);
+      if (!sec) { toast('error', 'Interval', 'Enter a number and a unit (minutes, hours, days, weeks or months).'); return; }
+      saveTfMenu(Intervals.addCustom(tfMenuState(), sec)); setTf(sec); closeTfMenu();
+    }
+  });
+
   $('pauseBtn').onclick = () => { if (S) setPlaying(!S.playing); };
   $('goBtn').onclick = goLive;
   $('moreBtn').onclick = openMore;
@@ -1739,12 +1818,15 @@ async function init() {
   if (S && !S.ended) setPlaying(true);
 }
 const EXTRA_HELP = [];
+let tfTypeBuf = '', tfTypeAt = 0;
+function showTfHint(v) { const el = $('tfHint'); if (!el) return; el.textContent = v; el.hidden = false; }
+function hideTfHint() { const el = $('tfHint'); if (el) el.hidden = true; }
 const TOOL_KEYS = { h: 'hline', t: 'trend', r: 'rect', g: 'fib', p: 'pos', e: 'eraser' }, EXTRA_KEYS = {};
 EXTRA_KEYS.a = openAnalytics; EXTRA_KEYS.j = () => openTrade(account.trades[account.trades.length - 1]);
 EXTRA_KEYS.l = () => { settings.look.layout = settings.look.layout === 'dual' ? 'single' : 'dual'; saveSettings(); applyLook(); }; EXTRA_KEYS[','] = openSettings;
 EXTRA_HELP.push([['A'], 'Analytics dashboard'], [['J'], 'Journal the last trade'], [['L'], 'One / two chart layout'], [[','], 'Settings (costs, colours, layout)']);
 function onKey(e) {
-  if (e.key === 'Escape') { $('ctxmenu').hidden = true; closePop(); if (window.TVUI) TVUI.closeMenus(); deselectDraw(); if (S) { $('sumModal').hidden = true; $('startModal').hidden = true; } $('setModal').hidden = true; $('anaModal').hidden = true; const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on'); if (!$('tradeModal').hidden) $('trDone').click(); setTool('cursor'); return; }
+  if (e.key === 'Escape') { $('ctxmenu').hidden = true; closePop(); closeTfMenu(); hideTfHint(); tfTypeBuf = ''; if (window.TVUI) TVUI.closeMenus(); deselectDraw(); if (S) { $('sumModal').hidden = true; $('startModal').hidden = true; } $('setModal').hidden = true; $('anaModal').hidden = true; const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on'); if (!$('tradeModal').hidden) $('trDone').click(); setTool('cursor'); return; }
   if (e.target.closest('input,textarea,select')) return;
   if ((e.metaKey || e.ctrlKey) && !e.altKey) {
     if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); e.shiftKey ? redoDraw() : undoDraw(); return; }
@@ -1768,7 +1850,9 @@ function onKey(e) {
   else if (TOOL_KEYS[k.toLowerCase()]) setTool(tool === TOOL_KEYS[k.toLowerCase()] ? 'cursor' : TOOL_KEYS[k.toLowerCase()]);
   else if (k === 'i' || k === 'I') { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }
   else if (EXTRA_KEYS[k.toLowerCase()]) EXTRA_KEYS[k.toLowerCase()]();
-  else if ('1234'.includes(k) && k) { settings.tf = [60, 300, 900, 3600][+k - 1]; saveSettings(); if (S) setChartData(); refresh(); }
+  else if (k === 'Enter' && tfTypeBuf) { e.preventDefault(); const sec = E.parseTf(tfTypeBuf); hideTfHint(); const typed = tfTypeBuf; tfTypeBuf = ''; if (sec) setTf(sec); else toast('warn', 'Interval', 'Cannot use “' + typed + '”. Tick, second and range intervals need data we do not have.'); }
+  else if (/^[0-9]$/.test(k) || (tfTypeBuf && /^[mMhHdDwWsS]$/.test(k))) { e.preventDefault(); if (Date.now() - tfTypeAt > 2500) tfTypeBuf = ''; tfTypeBuf += k; tfTypeAt = Date.now(); showTfHint(tfTypeBuf); }
+  else if ('1234'.includes(k) && k && !tfTypeBuf) { settings.tf = [60, 300, 900, 3600][+k - 1]; saveSettings(); if (S) setChartData(); refresh(); }
   else if (k.length === 1 && /[a-zA-Z0-9]/.test(k) && window.TVUI) TVUI.onTypeSearch(k);
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

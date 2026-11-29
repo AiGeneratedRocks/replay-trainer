@@ -11,7 +11,8 @@
     <div class="brand"><span class="logo" data-icon="chart-candlestick" data-size="20"></span><b>Replay<span>Trainer</span></b></div>
     <button id="instBtn" class="inst-btn"><span class="inst-sym" id="instSym">Select market</span><span class="inst-sub" id="instSub"></span><i data-icon="chevron-down" data-size="14"></i></button>
     <input id="symSearch" type="search" placeholder="Search symbol" autocomplete="off" spellcheck="false">
-    <div class="pills" id="tfs"></div>
+    <div class="pills fav-tfs" id="tfs"></div>
+    <button id="tfMenuBtn" title="Interval"><span id="tfMenuLbl">1m</span><i data-icon="chevron-down" data-size="12"></i></button>
     <button id="ctypeBtn" title="Chart type"><i data-icon="chart-candlestick"></i><span id="ctypeLbl">Candles</span></button>
     <button class="icon-btn" id="indBtn" title="Indicators (I)" data-pop><i data-icon="activity"></i></button>
     <button id="tplBtn" title="Indicator templates"><i data-icon="layers" data-size="14"></i><span id="tplLbl">Templates</span><i data-icon="chevron-down" data-size="12"></i></button>
@@ -184,6 +185,8 @@
   </div>
   <div id="styleBar"></div>
   <div id="symSuggest" hidden></div>
+  <div id="tfMenu" hidden></div>
+  <div id="tfHint" hidden></div>
   <div id="tplMenu" hidden></div>
   <div id="ctypeMenu" hidden></div>
   <div id="indDialog"></div>
@@ -256,6 +259,7 @@
 <script src="engine.js"></script>
 <script src="live.js"></script>
 <script src="indicators.js"></script>
+<script src="intervals.js"></script>
 <script src="templates.js"></script>
 <script src="analytics.js"></script>
 <script src="config.js"></script>

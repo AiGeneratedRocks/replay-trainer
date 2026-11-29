@@ -52,11 +52,19 @@
   }
   // TradingView-style text: "22" or "22m" minutes, "9h", "3D", "1W".
   function parseTf(s) {
-    const m = String(s == null ? '' : s).trim().toLowerCase().match(/^(\d+)\s*([mhdw]?)$/);
+    const raw = String(s == null ? '' : s).trim();
+    const m = raw.match(/^(\d+(?:\.\d+)?)\s*([a-zA-Z]*)$/);
     if (!m) return null;
-    const n = +m[1]; if (!n) return null;
-    const sec = n * { '': 60, m: 60, h: 3600, d: 86400, w: 604800 }[m[2]];
-    return sec >= 60 && sec <= 86400 * 31 ? sec : null;
+    const n = Number(m[1]); if (!n) return null;
+    const u = m[2] || '', ul = u.toLowerCase();
+    let sec = null;
+    if (!u || u === 'm' || ul === 'min' || ul === 'mins') sec = n * 60;
+    else if (ul === 'h' || ul === 'hr' || ul === 'hrs') sec = n * 3600;
+    else if (ul === 'd' || ul === 'day' || ul === 'days') sec = n * 86400;
+    else if (ul === 'w' || ul === 'wk' || ul === 'week' || ul === 'weeks') sec = n * 604800;
+    else if (u === 'M' || ul === 'mo' || ul === 'mon' || ul === 'month' || ul === 'months') sec = n * 30 * 86400;
+    else return null; // seconds, ticks, ranges: not formed from 1-minute data
+    return sec >= 60 && sec <= 86400 * 366 ? Math.round(sec) : null;
   }
 
   function aggregate(bars, tf) {

@@ -167,6 +167,19 @@
     panes.forEach((p, i) => fillPane(p, i + 1));
   }
   function refreshPanes() { panes.forEach((p, i) => fillPane(p, i + 1)); }
+  let paneFocus = 0;
+  function cycle(dir) {
+    const n = (PRESETS[mode()] || PRESETS['1']).n;
+    if (n <= 1) return false;
+    paneFocus = (paneFocus + (dir >= 0 ? 1 : -1) + n) % n;
+    const grid = document.getElementById('chartgrid');
+    if (grid) grid.dataset.focus = String(paneFocus);
+    document.querySelectorAll('#chartarea, #extraPanes .cpane, #chartgrid .cpane').forEach((el, i) => el.classList.toggle('pane-on', i === paneFocus));
+    const main = document.getElementById('chartarea') || document.getElementById('chart');
+    if (main) main.classList.toggle('pane-on', paneFocus === 0);
+    panes.forEach((p, i) => p.el && p.el.classList.toggle('pane-on', i + 1 === paneFocus));
+    return true;
+  }
 
   function openLayoutMenu(anchor) {
     const menu = $('layoutMenu'); if (!menu) return;
@@ -258,5 +271,5 @@
     setTimeout(() => { if (mode() !== '1') rebuild(); }, 400);
   }
 
-  return { bind, setMode, mode, rebuild, refreshPanes, onMainSymbol, onMainInterval, openLayoutMenu, openCompare, addCompare, removeCompare, compares, closeMenus, PRESETS };
+  return { bind, setMode, mode, rebuild, refreshPanes, onMainSymbol, onMainInterval, openLayoutMenu, openCompare, addCompare, removeCompare, compares, closeMenus, cycle, PRESETS };
 }));

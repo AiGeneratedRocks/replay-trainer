@@ -739,7 +739,7 @@ function undoDraw() { if (!undoStack.length) return; redoStack.push(JSON.stringi
 function redoDraw() { if (!redoStack.length) return; undoStack.push(JSON.stringify(draw)); draw = Object.assign(emptyDraw(), JSON.parse(redoStack.pop())); skipUndo = true; saveDraw(); skipUndo = false; sel = null; renderStyleBar(); layoutSvg(); }
 function finishTool() { if (!drawFlags.stay && tool !== 'cursor' && tool !== 'crosshair') setTool('cursor'); else trendStart = null, channelPts = []; }
 function magnetSnap(t, price) {
-  if (!drawFlags.magnet || !chartBars.length) return { t, price };
+  if (!(drawFlags.magnet || drawFlags.magnetTemp) || !chartBars.length) return { t, price };
   let best = chartBars[0], bd = Infinity;
   for (const b of chartBars) { const d = Math.abs(b.t - t); if (d < bd) { bd = d; best = b; } }
   const cands = [best.o, best.h, best.l, best.c]; let p = cands[0], pd = Infinity;
@@ -989,19 +989,30 @@ function renderStyleBar() {
   $('stDel').onclick = deleteSelected;
 }
 function startDrawMove(e, k, i) {
+  if ((e.ctrlKey || e.metaKey) && !drawFlags.lock) {
+    pushUndo();
+    const c = JSON.parse(JSON.stringify(draw[k][i]));
+    draw[k].push(c); i = draw[k].length - 1; sel = { k, i }; saveDraw();
+  }
   const o = draw[k][i]; if (!o || o.lock || drawFlags.lock) return;
   const rect = $('chart').getBoundingClientRect(), t0 = o.t1, p0 = o.p1 != null ? o.p1 : o.e, x0 = e.clientX, y0 = e.clientY;
   const orig = JSON.stringify(o);
+  const axis = !!e.shiftKey;
   const move = ev => {
-    const dt = l2t(chart.timeScale().coordinateToLogical(ev.clientX - rect.left)) - l2t(chart.timeScale().coordinateToLogical(x0 - rect.left));
+    let dt = l2t(chart.timeScale().coordinateToLogical(ev.clientX - rect.left)) - l2t(chart.timeScale().coordinateToLogical(x0 - rect.left));
     const dp0 = yToPrice(y0 - rect.top), dp1 = yToPrice(ev.clientY - rect.top); if (dp0 == null || dp1 == null) return;
-    const dp = dp1 - dp0;
+    let dp = dp1 - dp0;
+    if (axis || ev.shiftKey) { if (Math.abs(ev.clientX - x0) >= Math.abs(ev.clientY - y0)) dp = 0; else dt = 0; }
     if (o.t1 != null) o.t1 = Math.round(JSON.parse(orig).t1 + dt);
     if (o.t2 != null) o.t2 = Math.round((JSON.parse(orig).t2 || 0) + dt);
     if (o.p1 != null) o.p1 = rnd(JSON.parse(orig).p1 + dp);
     if (o.p2 != null) o.p2 = rnd(JSON.parse(orig).p2 + dp);
     if (o.p3 != null) o.p3 = rnd(JSON.parse(orig).p3 + dp);
+    if (o.p != null) o.p = rnd((JSON.parse(orig).p || 0) + dp);
+    if (o.t != null) o.t = Math.round((JSON.parse(orig).t || 0) + dt);
     if (o.e != null) { o.e = rnd(JSON.parse(orig).e + dp); o.sl = rnd(JSON.parse(orig).sl + dp); o.tp = rnd(JSON.parse(orig).tp + dp); }
+    if (o.pts) { const src = JSON.parse(orig).pts || []; o.pts = src.map(pt => ({ t: Math.round((pt.t || 0) + dt), p: rnd((pt.p || 0) + dp) })); }
+    layoutSvg();
   };
   const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (JSON.stringify(o) !== orig) { pushUndo(); /* already mutated */ saveDraw(); } };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
@@ -1056,6 +1067,7 @@ function onChartClick(p) {
   if (drawFlags.lock && tool !== 'zoom' && tool !== 'measure') return;
   const pt = clickPoint(p); if (!pt) return;
   if (tool === 'hline') { pushUndo(); draw.h.push({ p: pt.price, color: STY_DEF.color, width: 1, style: 1 }); saveDraw(); finishTool(); }
+  else if (tool === 'xline') { pushUndo(); draw.h.push({ p: pt.price, color: STY_DEF.color, width: 1, style: 1 }); draw.vl.push({ t1: pt.t, p1: pt.price, color: STY_DEF.color, width: 1, style: 0 }); saveDraw(); finishTool(); }
   else if (tool === 'text' || tool === 'emoji' || tool === 'note') {
     if (tool === 'emoji') { openIconPal(pt); return; }
     const text = prompt(tool === 'note' ? 'Note' : 'Text', 'Note') || '';
@@ -1091,6 +1103,7 @@ function onChartClick(p) {
     const k = TWO_CLICK[tool];
     if (!trendStart) { trendStart = pt; return; }
     const a = trendStart;
+    if (lastMod.shift) pt = snapLocked(a, pt, tool);
     pushUndo();
     if (k === 'pos') { if (Math.abs(pt.price - a.price) < 1e-12) return; draw.pos.push(posFromClicks(a, pt)); }
     else if (k === 'vl') draw.vl.push({ t1: a.t, p1: a.price, color: STY_DEF.color, width: STY_DEF.width, style: 0 });
@@ -1814,7 +1827,7 @@ function renderDock() {
   const b = $('dockBody'), t = settings.tab, mid = S ? lastPrice() : null;
   if (t === 'positions') {
     const p = account.pos;
-    b.innerHTML = !p ? '<div class="empty">No open position. Use the order ticket (B / S).</div>' :
+    b.innerHTML = !p ? '<div class="empty">No open position. Use the order ticket (Shift+B / Shift+S).</div>' :
       `<table><thead><tr><th>Symbol</th><th>Side</th><th>Size</th><th>Entry</th><th>Price</th><th>Stop loss</th><th>Take profit</th><th>P&amp;L</th><th>R</th><th></th></tr></thead><tbody><tr>
       <td>${esc(inst.short || p.sym)}</td><td><span class="badge ${p.side}">${p.side.toUpperCase()}</span></td><td>${p.size}</td><td>${px(p.entry)}</td><td id="dPx">-</td>
       <td><input id="dSl" type="number" step="any" value="${p.sl ?? ''}" placeholder="-"></td><td><input id="dTp" type="number" step="any" value="${p.tp ?? ''}" placeholder="-"></td>
@@ -2062,12 +2075,7 @@ function openInstPop() {
   render();
 }
 function openHelp() {
-  if (popKind === 'help') return closePop();
-  const pop = $('pop'); popKind = 'help'; pop.className = 'help';
-  const row = (k, d) => `<div class="krow"><span>${d}</span><span>${k.map(x => `<kbd>${x}</kbd>`).join(' ')}</span></div>`;
-  pop.innerHTML = `<h4>Keyboard shortcuts</h4>${row(['Space'], 'Pause / resume')}${row(['B'], 'Buy at market')}${row(['S'], 'Sell at market')}${row(['F'], 'Flatten position')}${row(['1', '2', '3', '4'], 'Timeframe 1m / 5m / 15m / 1h. Type 22m, 9h, 3D or 1W in the box.')}${row(['H', 'T', 'R'], 'H-line / trend line / rectangle')}${row(['Alt+H', 'Alt+T', 'Alt+F'], 'TV: h-line / trend / fib')}${row(['G', 'P', 'E'], 'Fib / long-short position / eraser')}${row(['I'], 'Indicators')}${row(['/'], 'Symbol search')}${row(['Ctrl+Z', 'Ctrl+Y'], 'Undo / redo drawing')}${row(['Del'], 'Delete selected drawing')}${EXTRA_HELP.map(x => row(x[0], x[1])).join('')}${row(['?'], 'This help')}${row(['Esc'], 'Close menus')}
-    <p class="muted" style="margin:10px 0 0;font-size:12px">Drag the SL / TP / order tags on the chart to modify them. Right-click the chart for limit and stop orders.</p>`;
-  const r = $('helpBtn').getBoundingClientRect(); pop.style.left = Math.min(r.left - 250, innerWidth - 360) + 'px'; pop.style.top = r.bottom + 6 + 'px'; pop.hidden = false;
+  if (window.HOTKEYS) HOTKEYS.openHelp();
 }
 
 // ---------------- mobile ----------------
@@ -2234,7 +2242,6 @@ async function init() {
   $('mBuy').onclick = () => ticketOrder('long'); $('mSell').onclick = () => ticketOrder('short'); $('mSheet').onclick = () => toggleSheet(); $('sheetClose').onclick = () => { if (isMobileTicket()) toggleSheet(false); else closeTicket(); };
   $('mFlat').onclick = () => flatten('flatten');
   $('flat').onclick = () => flatten('flatten'); $('setstops').onclick = updateStops;
-  document.addEventListener('keydown', onKey);
   window.addEventListener('beforeunload', saveSession); window.addEventListener('pagehide', () => { saveSession(); cloud.flush(); });
   initSync();
   await restoreSession();
@@ -2253,47 +2260,246 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries };
+  bindHotkeys();
   if (S && !S.ended) setPlaying(true);
 }
-const EXTRA_HELP = [];
-let tfTypeBuf = '', tfTypeAt = 0;
-function showTfHint(v) { const el = $('tfHint'); if (!el) return; el.textContent = v; el.hidden = false; }
-function hideTfHint() { const el = $('tfHint'); if (el) el.hidden = true; }
-const TOOL_KEYS = { h: 'hline', t: 'trend', r: 'rect', g: 'fib', p: 'pos', e: 'eraser' }, EXTRA_KEYS = {};
-EXTRA_KEYS.a = openAnalytics; EXTRA_KEYS.j = () => openTrade(account.trades[account.trades.length - 1]);
-EXTRA_KEYS.l = () => { if (window.TVLAY) TVLAY.setMode(TVLAY.mode() === '1' ? '2v' : '1'); else { settings.look.layout = settings.look.layout === 'dual' ? 'single' : 'dual'; saveSettings(); applyLook(); } }; EXTRA_KEYS[','] = openSettings;
-EXTRA_HELP.push([['A'], 'Analytics dashboard'], [['J'], 'Journal the last trade'], [['L'], 'One / two chart layout'], [[','], 'Settings (costs, colours, layout)']);
-function onKey(e) {
-  if (e.key === 'Escape') { $('ctxmenu').hidden = true; closePop(); closeTfMenu(); hideTfHint(); tfTypeBuf = ''; if (window.TVUI) TVUI.closeMenus(); deselectDraw(); if (S) { $('sumModal').hidden = true; $('startModal').hidden = true; } $('setModal').hidden = true; $('anaModal').hidden = true; const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on'); if (!$('tradeModal').hidden) $('trDone').click(); setTool('cursor'); return; }
-  if (e.target.closest('input,textarea,select')) return;
-  if ((e.metaKey || e.ctrlKey) && !e.altKey) {
-    if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); e.shiftKey ? redoDraw() : undoDraw(); return; }
-    if (e.key === 'y' || e.key === 'Y') { e.preventDefault(); redoDraw(); return; }
-    return;
-  }
-  if (e.altKey) {
-    const map = { h: 'hline', t: 'trend', f: 'fib', g: 'fib', r: 'rect', v: 'vline', c: 'cursor', x: 'crosshair', e: 'emoji', p: 'pos' };
-    const t = map[e.key.toLowerCase()]; if (t) { e.preventDefault(); setTool(t); }
-    return;
-  }
-  if (!$('startModal').hidden || !$('sumModal').hidden || !$('anaModal').hidden || !$('tradeModal').hidden || !$('setModal').hidden) return;
-  const k = e.key;
-  if (k === 'Delete' || k === 'Backspace') { if (sel) { e.preventDefault(); deleteSelected(); } return; }
-  if (k === ' ') { e.preventDefault(); if (S) setPlaying(!S.playing); }
-  else if (k === 'b' || k === 'B') { openTicket(); marketOrder('long'); }
-  else if (k === 's' || k === 'S') { openTicket(); marketOrder('short'); }
-  else if (k === 'f' || k === 'F') flatten('flatten');
-  else if (k === '?') openHelp();
-  else if (k === '/') { e.preventDefault(); const ss = $('symSearch'); if (ss) { ss.focus(); ss.select(); } }
-  else if (TOOL_KEYS[k.toLowerCase()]) setTool(tool === TOOL_KEYS[k.toLowerCase()] ? 'cursor' : TOOL_KEYS[k.toLowerCase()]);
-  else if (k === 'i' || k === 'I') { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }
-  else if (EXTRA_KEYS[k.toLowerCase()]) EXTRA_KEYS[k.toLowerCase()]();
-  else if (k === 'Enter' && tfTypeBuf) { e.preventDefault(); const sec = E.parseTf(tfTypeBuf); hideTfHint(); const typed = tfTypeBuf; tfTypeBuf = ''; if (sec) setTf(sec); else toast('warn', 'Interval', 'Cannot use “' + typed + '”. Tick, second and range intervals need data we do not have.'); }
-  else if (/^[0-9]$/.test(k) || (tfTypeBuf && /^[mMhHdDwWsS]$/.test(k))) { e.preventDefault(); if (Date.now() - tfTypeAt > 2500) tfTypeBuf = ''; tfTypeBuf += k; tfTypeAt = Date.now(); showTfHint(tfTypeBuf); }
-  else if ('1234'.includes(k) && k && !tfTypeBuf) { settings.tf = [60, 300, 900, 3600][+k - 1]; saveSettings(); if (S) setChartData(); refresh(); }
-  else if (k.length === 1 && /[a-zA-Z0-9]/.test(k) && window.TVUI) TVUI.onTypeSearch(k);
+let lastPtr = null, lastMod = { shift: false, ctrl: false }, drawClip = null;
+drawFlags.magnetTemp = false;
+
+function trackPointer(e) {
+  lastMod.shift = !!e.shiftKey; lastMod.ctrl = !!(e.ctrlKey || e.metaKey);
+  drawFlags.magnetTemp = lastMod.ctrl;
+  const el = $('chart'); if (!el) return;
+  const r = el.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+  lastPtr = { x: e.clientX - r.left, y: e.clientY - r.top, cx: e.clientX, cy: e.clientY };
 }
+function chartPointAt(pt) {
+  if (!pt || !chart) return null;
+  const price = yToPrice(pt.y); if (price == null) return null;
+  let t = null;
+  try { t = Math.round(l2t(chart.timeScale().coordinateToLogical(pt.x))); } catch (e) {}
+  if (t == null) return null;
+  const sn = magnetSnap(t, price);
+  return { t: sn.t, price: rnd(sn.price) };
+}
+function lastChartPoint() { return chartPointAt(lastPtr) || (lastPrice() != null ? { t: nowT() || 0, price: lastPrice() } : null); }
+
+function snapLocked(a, b, kind) {
+  if (!a || !b || !chart) return b;
+  const ts = chart.timeScale();
+  const ax = ts.logicalToCoordinate(t2l(a.t)), ay = priceToY(a.price);
+  const bx = ts.logicalToCoordinate(t2l(b.t)), by = priceToY(b.price);
+  if (ax == null || ay == null || bx == null || by == null) return b;
+  if (kind === 'rect' || kind === 'circle') {
+    const dx = bx - ax, dy = by - ay, side = Math.max(Math.abs(dx), Math.abs(dy));
+    const nx = ax + Math.sign(dx || 1) * side, ny = ay + Math.sign(dy || 1) * side;
+    let t = b.t, pr = b.price;
+    try { t = Math.round(l2t(ts.coordinateToLogical(nx))); } catch (e) {}
+    const p = yToPrice(ny); if (p != null) pr = p;
+    return { t, price: rnd(pr) };
+  }
+  const dx = bx - ax, dy = by - ay, ang = Math.atan2(dy, dx);
+  const snap = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = ax + Math.cos(snap) * len, ny = ay + Math.sin(snap) * len;
+  let t = b.t, pr = b.price;
+  try { t = Math.round(l2t(ts.coordinateToLogical(nx))); } catch (e) {}
+  const p = yToPrice(ny); if (p != null) pr = p;
+  return { t, price: rnd(pr) };
+}
+
+function placeAtPointer(kind) {
+  const pt = lastChartPoint();
+  if (!pt) { setTool(kind === 'xline' ? 'xline' : kind); return; }
+  pushUndo();
+  const sty = { color: STY_DEF.color, width: 1, style: kind === 'hline' ? 1 : 0 };
+  if (kind === 'hline') draw.h.push({ p: pt.price, ...sty });
+  else if (kind === 'hray') draw.hray.push({ t1: pt.t, p1: pt.price, t2: pt.t + (settings.tf || 60) * 80, p2: pt.price, ...sty, width: STY_DEF.width });
+  else if (kind === 'vline') draw.vl.push({ t1: pt.t, p1: pt.price, ...sty, width: STY_DEF.width });
+  else if (kind === 'xline') {
+    draw.h.push({ p: pt.price, color: STY_DEF.color, width: 1, style: 1 });
+    draw.vl.push({ t1: pt.t, p1: pt.price, color: STY_DEF.color, width: 1, style: 0 });
+  } else { setTool(kind); return; }
+  saveDraw(); layoutSvg(); if (window.TVUI) TVUI.renderObjects(); finishTool();
+}
+
+function shiftObj(o, dt, dp) {
+  if (!o) return;
+  if (o.t != null) o.t = Math.round(o.t + dt);
+  if (o.t1 != null) o.t1 = Math.round(o.t1 + dt);
+  if (o.t2 != null) o.t2 = Math.round(o.t2 + dt);
+  if (o.t3 != null) o.t3 = Math.round(o.t3 + dt);
+  if (o.p != null) o.p = rnd(o.p + dp);
+  if (o.p1 != null) o.p1 = rnd(o.p1 + dp);
+  if (o.p2 != null) o.p2 = rnd(o.p2 + dp);
+  if (o.p3 != null) o.p3 = rnd(o.p3 + dp);
+  if (o.e != null) { o.e = rnd(o.e + dp); if (o.sl != null) o.sl = rnd(o.sl + dp); if (o.tp != null) o.tp = rnd(o.tp + dp); }
+  if (o.pts) o.pts.forEach(pt => { if (pt.t != null) pt.t = Math.round(pt.t + dt); if (pt.p != null) pt.p = rnd(pt.p + dp); });
+}
+function nudgeSel(dxBar, dyDir) {
+  if (!sel || !draw[sel.k] || !draw[sel.k][sel.i]) return;
+  const o = draw[sel.k][sel.i]; if (o.lock) return;
+  pushUndo();
+  const dt = dxBar * (settings.tf || 60);
+  let dp = 0;
+  const p0 = o.p != null ? o.p : o.p1 != null ? o.p1 : o.e;
+  if (dyDir && p0 != null && typeof priceToY === 'function') {
+    const y = priceToY(p0), p1 = yToPrice((y || 0) - dyDir);
+    if (p1 != null) dp = p1 - p0;
+  }
+  shiftObj(o, dt, dp); saveDraw(); layoutSvg();
+}
+function copySel() {
+  if (!sel || !draw[sel.k]) return;
+  drawClip = { k: sel.k, o: JSON.parse(JSON.stringify(draw[sel.k][sel.i])) };
+  if (window.toast) toast('info', 'Copied', 'Drawing copied');
+}
+function pasteClip() {
+  if (!drawClip) return;
+  pushUndo();
+  const o = JSON.parse(JSON.stringify(drawClip.o));
+  shiftObj(o, (settings.tf || 60) * 4, 0);
+  (draw[drawClip.k] || (draw[drawClip.k] = [])).push(o);
+  sel = { k: drawClip.k, i: draw[drawClip.k].length - 1 };
+  saveDraw(); layoutSvg(); renderStyleBar(); if (window.TVUI) TVUI.renderObjects();
+}
+
+function visibleRange() {
+  try { return chart && chart.timeScale().getVisibleLogicalRange(); } catch (e) { return null; }
+}
+function scrollBars(n) {
+  if (!chart || !n) return;
+  const r = visibleRange(); if (!r) return;
+  try { chart.timeScale().setVisibleLogicalRange({ from: r.from + n, to: r.to + n }); } catch (e) {}
+}
+function zoomChart(dir) {
+  if (!chart) return;
+  const r = visibleRange(); if (!r) return;
+  const mid = (r.from + r.to) / 2, span = Math.max(8, (r.to - r.from) * (dir > 0 ? 0.8 : 1.25));
+  try { chart.timeScale().setVisibleLogicalRange({ from: mid - span / 2, to: mid + span / 2 }); } catch (e) {}
+}
+function pageBars() {
+  const r = visibleRange();
+  return r ? Math.max(10, Math.round(r.to - r.from)) : 40;
+}
+function jumpEnd() { if (chart) try { chart.timeScale().scrollToRealTime(); } catch (e) { const n = (chartBars && chartBars.length) || 0; if (n) chart.timeScale().setVisibleLogicalRange({ from: n - 110, to: n + 14 }); } }
+function jumpHome() { if (chart) try { chart.timeScale().setVisibleLogicalRange({ from: -2, to: Math.max(20, pageBars()) }); } catch (e) {} }
+function resetChart() {
+  try { if (chart) { chart.timeScale().fitContent(); chart.priceScale('right').applyOptions({ autoScale: true }); } } catch (e) {}
+}
+function toggleHideDrawings() {
+  drawFlags.hide = !drawFlags.hide;
+  document.body.classList.toggle('draw-hide', drawFlags.hide);
+  $('hideDrawBtn') && $('hideDrawBtn').classList.toggle('on', drawFlags.hide);
+}
+function toggleInvert() {
+  const L = settings.look || (settings.look = {});
+  L.invert = !L.invert; saveSettings(); applyLook();
+}
+function addAlertAtPointer() {
+  const pt = lastChartPoint(); const px0 = pt ? pt.price : lastPrice();
+  if (px0 == null) return;
+  if (window.TVUI) TVUI.addAlert(px0, '', inst && inst.sym);
+  else if (window.TVUI) TVUI.openPanel && TVUI.openPanel('alerts');
+}
+function limitAtPointer(side) {
+  const pt = lastChartPoint(); if (!pt) { openTicket(); return; }
+  openTicket();
+  try { placePendingFromTicket(side, 'limit', pt.price); } catch (e) { toast && toast('warn', 'Order', e.message); }
+}
+function copyImage() {
+  try {
+    const c = chart && chart.takeScreenshot && chart.takeScreenshot();
+    if (!c) return (window.TVUI && TVUI.snapshot());
+    c.toBlob(b => {
+      if (navigator.clipboard && window.ClipboardItem) navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]).then(() => toast('info', 'Snapshot', 'Chart image copied.')).catch(() => { if (window.TVUI) TVUI.snapshot(); });
+      else if (window.TVUI) TVUI.snapshot();
+    }, 'image/png');
+  } catch (e) { if (window.TVUI) TVUI.snapshot(); }
+}
+function saveLayoutNow() { saveSettings(); saveDraw && saveDraw(); toast('info', 'Layout', 'Layout saved'); }
+function closeOverlays() {
+  $('ctxmenu') && ($('ctxmenu').hidden = true);
+  closePop(); closeTfMenu();
+  if (window.TVUI) TVUI.closeMenus();
+  deselectDraw();
+  if (S) { $('sumModal').hidden = true; $('startModal').hidden = true; }
+  $('setModal') && ($('setModal').hidden = true);
+  $('anaModal') && ($('anaModal').hidden = true);
+  const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on');
+  if ($('tradeModal') && !$('tradeModal').hidden) $('trDone').click();
+  setTool('cursor');
+}
+function hitDrawingAt(cx, cy) {
+  const svg = $('drawsvg'); if (!svg) return null;
+  const el = document.elementFromPoint(cx, cy);
+  const g = el && el.closest && el.closest('#drawsvg g[data-k]');
+  if (!g) return null;
+  return { k: g.dataset.k, i: +g.dataset.i };
+}
+function bindChartHotkeys() {
+  const el = $('chart') || $('chartarea'); if (!el || el._hkPtr) return; el._hkPtr = 1;
+  document.addEventListener('pointermove', trackPointer, { passive: true });
+  document.addEventListener('keydown', ev => { lastMod.shift = ev.shiftKey; lastMod.ctrl = ev.ctrlKey || ev.metaKey; drawFlags.magnetTemp = lastMod.ctrl; }, true);
+  document.addEventListener('keyup', ev => { lastMod.shift = ev.shiftKey; lastMod.ctrl = ev.ctrlKey || ev.metaKey; drawFlags.magnetTemp = lastMod.ctrl; }, true);
+  el.addEventListener('pointerdown', ev => {
+    trackPointer(ev);
+    if (ev.button === 1) {
+      ev.preventDefault();
+      const hit = hitDrawingAt(ev.clientX, ev.clientY);
+      if (hit && !drawFlags.lock) { sel = hit; deleteSelected(); }
+      return;
+    }
+    if (ev.shiftKey && ev.button === 0 && (tool === 'cursor' || tool === 'crosshair') && !ev.target.closest('#drawsvg g[data-k]')) {
+      setTool('measure');
+    }
+  });
+  el.addEventListener('wheel', ev => {
+    if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); zoomChart(ev.deltaY > 0 ? -1 : 1); }
+    else if (ev.shiftKey) { ev.preventDefault(); scrollBars(ev.deltaY > 0 ? 1 : -1); }
+  }, { passive: false });
+}
+
+function bindHotkeys() {
+  if (!window.HOTKEYS) return;
+  bindChartHotkeys();
+  HOTKEYS.bind({
+    $, settings: () => settings, saveSettings, setTf, tfName,
+    setTool, setPlaying, step, flatten: () => flatten('flatten'),
+    openTicket, closeTicket, toggleTicket, marketOrder, placePendingFromTicket,
+    undoDraw, redoDraw, deleteSelected, deselectDraw,
+    hasSelection: () => !!(sel && draw[sel.k] && draw[sel.k][sel.i]),
+    getChart: () => chart, getS: () => S, getInst: () => inst, lastPrice, yToPrice,
+    applyLook, openSettings, openAnalytics,
+    isLive: () => !!(S && S.live && !S.ended),
+    isPlaying: () => !!(S && S.playing),
+    closeOverlays, placeAtPointer, copySel, pasteClip, nudgeSel,
+    scrollBars, zoomChart, pageBars, jumpHome, jumpEnd, resetChart,
+    toggleHideDrawings, toggleInvert, toggleLog: () => window.TVUI && TVUI.toggleLog(),
+    togglePct: () => window.TVUI && TVUI.togglePct(),
+    openChartSettings: () => { if (window.TVSET && TVSET.openChart) TVSET.openChart('symbol'); else openSettings(); },
+    openIndicators: () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); },
+    openSearch: ch => { if (window.TVUI) TVUI.onTypeSearch(ch || ''); else { const ss = $('symSearch'); if (ss) { ss.focus(); ss.value = ch || ''; } } },
+    addWatch: () => window.TVUI && TVUI.addCurrentToWatch && TVUI.addCurrentToWatch(),
+    cycleWatch: d => window.TVUI && TVUI.cycleWatch && TVUI.cycleWatch(d),
+    watchlistFocused: () => window.TVUI && TVUI.watchlistFocused && TVUI.watchlistFocused(),
+    cyclePane: d => window.TVLAY && TVLAY.cycle && TVLAY.cycle(d),
+    layoutMode: () => window.TVLAY && TVLAY.mode && TVLAY.mode(),
+    openLayoutMenu: () => window.TVLAY && TVLAY.openLayoutMenu && TVLAY.openLayoutMenu(),
+    snapshot: () => window.TVUI && TVUI.snapshot(),
+    copyImage, fullscreen: () => window.TVUI && TVUI.fullscreen(),
+    goToDate: () => { const el = $('gotoDate'); if (el) { el.focus(); el.showPicker && el.showPicker(); } },
+    addAlertAtPointer, limitAtPointer, saveLayout: saveLayoutNow,
+    toggleLayout: () => { if (window.TVLAY) TVLAY.setMode(TVLAY.mode() === '1' ? '2v' : '1'); },
+    journalLast: () => openTrade(account.trades[account.trades.length - 1]),
+    listSymbols: () => insts || [],
+    pickSymbol: sym => window.TVUI && TVUI.pickSymbol && TVUI.pickSymbol(sym),
+    toast,
+  });
+}
+
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 init().catch(e => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f66;padding:20px">${esc(e.stack || e)}</pre>`); });
 })();

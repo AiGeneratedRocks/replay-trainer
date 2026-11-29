@@ -49,7 +49,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   ok(await pg.evaluate(() => document.querySelectorAll('#drawsvg g[data-k]').length) === 3, 'drawings persist per instrument after reload');
 
   // 4. costs + dual layout
-  await pg.keyboard.press(','); await pg.check('#cOn'); await pg.click('#sprSeg [data-v="2"]'); await pg.click('#lkLay [data-v="dual"]'); await pg.fill('#lkUp', '#26a69a').catch(() => {}); await shot('settings'); await pg.click('#setDone');
+  await pg.keyboard.press('Control+,'); await pg.check('#cOn'); await pg.click('#sprSeg [data-v="2"]'); await pg.click('#lkLay [data-v="dual"]'); await pg.fill('#lkUp', '#26a69a').catch(() => {}); await shot('settings'); await pg.click('#setDone');
   await pg.evaluate(() => { __rt.skip(3); __rt.marketOrder('long'); __rt.skip(8); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('short'); __rt.skip(9); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('long'); });
   const tc = await pg.evaluate(() => { const t = __rt.account.trades.slice(-1)[0]; return { comm: t.comm, gross: t.gross, pnl: t.pnl, spreadMult: __rt.account.spreadMult, dual: document.body.classList.contains('dual') }; });
   ok(tc.comm > 0 && Math.abs(tc.gross - tc.comm - tc.pnl) < 1e-9 && tc.spreadMult === 2, `commission charged ($${tc.comm.toFixed(2)}) and spread at 2x`);
@@ -57,11 +57,11 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
   // 5. journal: tag last trade, screenshots captured, analytics + filters
   await pg.evaluate(() => { __rt.skip(6); __rt.flatten('flatten'); }); await pg.waitForTimeout(600);
-  await pg.keyboard.press('j'); await pg.waitForSelector('#tradeModal:not([hidden])');
+  await pg.keyboard.press('Shift+KeyJ'); await pg.waitForSelector('#tradeModal:not([hidden])');
   await pg.click('#tSetup [data-v="Pullback"]'); await pg.click('#tEmo [data-v="Calm"]'); await pg.click('#tMis [data-v="Exited too early"]'); await pg.fill('#tNote', 'Clean pullback to VWAP, took profit too soon.');
   await pg.waitForSelector('#shotE img', { timeout: 5000 }); await pg.waitForSelector('#shotX img', { timeout: 5000 });
   ok(true, 'chart screenshots saved at entry and exit'); await shot('journal-trade'); await pg.click('#trDone');
-  await pg.keyboard.press('a'); await pg.waitForSelector('#anaModal:not([hidden])');
+  await pg.keyboard.press('Shift+KeyA'); await pg.waitForSelector('#anaModal:not([hidden])');
   const kp = await pg.textContent('#anaBody .kpis'); ok(/Expectancy/.test(kp) && /Profit factor/.test(kp) && /Streaks/.test(kp), 'analytics KPIs (expectancy, PF, streaks, hold)');
   await shot('analytics');
   await pg.selectOption('#anaBody [data-f="setup"]', 'Pullback'); await pg.waitForTimeout(200);

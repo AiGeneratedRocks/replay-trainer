@@ -397,15 +397,35 @@
     openPanel('watch');
   }
 
+  function addCurrentToWatch() {
+    const inst = host.getInst && host.getInst(); if (!inst) return false;
+    const w = loadWL();
+    if (!w.syms.includes(inst.sym)) { w.syms.push(inst.sym); saveWL(w); renderWatch(); if (host.toast) host.toast('info', 'Watchlist', (inst.short || inst.sym) + ' added'); }
+    else if (host.toast) host.toast('info', 'Watchlist', (inst.short || inst.sym) + ' is already on the list');
+    return true;
+  }
+  function cycleWatch(dir) {
+    const w = loadWL(), inst = host.getInst && host.getInst();
+    if (!w.syms || !w.syms.length) return false;
+    let i = inst ? w.syms.indexOf(inst.sym) : -1;
+    i = (i + (dir >= 0 ? 1 : -1) + w.syms.length) % w.syms.length;
+    pickSymbol(w.syms[i]);
+    return true;
+  }
+  function watchlistFocused() {
+    const el = document.activeElement;
+    return !!(el && el.closest && (el.closest('#rpWatch') || el.closest('#wlBody') || el.id === 'wlSearch'));
+  }
   function onTypeSearch(ch) {
     const ss = $('symSearch'); if (!ss) return;
-    ss.focus(); ss.value = ch; showSuggest(ss, matchInst(ch), pickSymbol);
+    ss.focus(); ss.value = ch || ''; ss.dispatchEvent && ch === '' && ss.select && ss.select();
+    if (ch) showSuggest(ss, matchInst(ch), pickSymbol); else { ss.select && ss.select(); showSuggest(ss, matchInst(ss.value || ''), pickSymbol); }
   }
 
   root.TVUI = {
     bind, applyTemplate, openTplMenu, openIndDialog, openCtype, setCtype, openPanel, closePanel,
     addAlert, checkAlerts, renderAlerts, renderObjects, renderWatch, refreshQuotes, renderTplBtn,
-    setRange, goTo, toggleLog, togglePct, autoFit, snapshot, fullscreen, onTypeSearch, closeMenus,
+    setRange, goTo, toggleLog, togglePct, autoFit, snapshot, fullscreen, onTypeSearch, closeMenus, addCurrentToWatch, cycleWatch, watchlistFocused, pickSymbol,
     loadWL, loadAL, loadTpl, CTYPE, SECTIONS, DEFAULT_WL
   };
 })(window);

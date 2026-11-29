@@ -713,3 +713,36 @@ body{font:12.5px/1.35 Inter,"Trebuchet MS",sans-serif}
 }
 body.mobile #bottombar #tz { display: none; }
 #workspace, #chartarea, #chartgrid, #chart { background: #000; }
+
+/* TradingView Change interval box + Keyboard shortcuts dialog */
+#tfBox{position:fixed;inset:0;z-index:240;display:flex;align-items:center;justify-content:center;background:#0005}
+#tfBox[hidden]{display:none}
+.tfbox-card{min-width:280px;max-width:360px;padding:16px 18px 18px;background:#1e222d;border:1px solid #2a2e39;border-radius:8px;box-shadow:0 16px 48px #000a}
+.tfbox-title{display:flex;align-items:center;justify-content:space-between;gap:10px;font:600 14px/1 Inter,"Trebuchet MS",sans-serif;color:#d1d4dc;margin-bottom:12px}
+.tfbox-title i{color:#787b86}
+#tfBoxIn{width:100%;height:40px;padding:0 10px;border:1px solid #2a2e39;border-radius:6px;background:#131722;color:#f0b44c;font:700 18px/1 "Trebuchet MS",Inter,sans-serif;outline:none}
+#tfBoxIn:focus{border-color:#2962ff}
+#tfBoxHint{margin-top:8px;min-height:16px;font:12.5px/1.3 Inter,sans-serif;color:#868993}
+#tfBoxHint.bad,#tfBox.disabled #tfBoxHint{color:#f0b44c}
+#hotkeyDlg,#qkSearch{position:fixed;inset:0;z-index:250;display:flex;align-items:center;justify-content:center;background:#0008}
+#hotkeyDlg[hidden],#qkSearch[hidden]{display:none}
+.hk-card{width:min(720px,92vw);max-height:min(80vh,760px);display:flex;flex-direction:column;background:#1e222d;border:1px solid #2a2e39;border-radius:8px;box-shadow:0 20px 60px #000c;color:#d1d4dc}
+.hk-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #2a2e39}
+.hk-head h3{margin:0;font:600 15px Inter,sans-serif;flex:0 0 auto}
+#hkQ{flex:1;height:30px;padding:0 10px;border:1px solid #2a2e39;border-radius:6px;background:#131722;color:#d1d4dc}
+#hkClose{font-size:18px;color:#868993}
+.hk-body{overflow:auto;padding:8px 0 16px}
+.hk-sec{padding:8px 16px 4px}
+.hk-sec h4{margin:8px 0 6px;font:700 11px Inter,sans-serif;letter-spacing:.6px;text-transform:uppercase;color:#868993}
+.hk-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:5px 0;border-bottom:1px solid #2a2e3922;font:13px/1.35 Inter,sans-serif}
+.hk-act{color:#d1d4dc}.hk-act em{color:#868993;font-style:normal;font-size:11px}
+.hk-keys{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px;white-space:nowrap}
+.hk-plus{color:#787b86;margin:0 1px;font-size:11px}
+.hk-or{color:#787b86;margin:0 6px;font-size:11px}
+.qk-card{width:min(480px,92vw);background:#1e222d;border:1px solid #2a2e39;border-radius:8px;box-shadow:0 20px 60px #000c;overflow:hidden}
+#qkIn{width:100%;height:44px;padding:0 14px;border:0;border-bottom:1px solid #2a2e39;background:#131722;color:#d1d4dc;font:14px Inter,sans-serif;outline:none}
+#qkList{max-height:360px;overflow:auto}
+#qkList button{display:block;width:100%;text-align:left;padding:8px 14px;background:transparent;border:0;color:#d1d4dc;font:13px Inter,sans-serif;cursor:pointer}
+#qkList button:hover{background:#2a2e39}
+
+#chartarea.pane-on,#chartgrid .cpane.pane-on,.cpane.pane-on{outline:1px solid #2962ff;outline-offset:-1px}

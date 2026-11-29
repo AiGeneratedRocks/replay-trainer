@@ -76,3 +76,17 @@ test('toKeys / fromKeys round-trip, and only changed keys are diffed', () => {
   const d = Object.keys(S.diffKeys(S.toKeys(m2), keys));
   assert.deepEqual(d, ['trades:1:b']);
 });
+
+
+test('templates, watchlist and alerts are last-write-wins and round-trip', () => {
+  const L = snap({ templates: { ts: 10, current: 'a', user: [] }, watchlist: { ts: 10, syms: ['BTCUSDT'] }, alerts: { ts: 5, list: [{ id: '1', price: 1 }] } });
+  const R = snap({ templates: { ts: 20, current: 'b', user: [{ id: 'u', name: 'Mine' }] }, watchlist: { ts: 1, syms: ['ETHUSDT'] }, alerts: { ts: 9, list: [{ id: '2', price: 2 }] } });
+  const m = S.merge(L, R);
+  assert.equal(m.templates.current, 'b');
+  assert.deepEqual(m.watchlist.syms, ['BTCUSDT']);
+  assert.equal(m.alerts.list[0].id, '2');
+  const keys = S.toKeys(m), back = S.fromKeys(keys);
+  assert.equal(back.templates.current, 'b');
+  assert.deepEqual(back.watchlist.syms, ['BTCUSDT']);
+  assert.equal(back.alerts.list[0].price, 2);
+});

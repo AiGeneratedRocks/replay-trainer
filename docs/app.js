@@ -62,7 +62,7 @@ const saveSettings = () => { stamp('settings', settings, sharedSettings); LS.set
 const saveAccount = () => { journalWatch(); stamp('account', account, sharedAccount); LS.set('account', account.toJSON()); touchSync(); };
 
 // drawings are kept per instrument: LS 'draw' = { v:2, by: { SYM: { h, tl, rect, fib, pos } }, ts }
-function emptyDraw() { return { h: [], tl: [], rect: [], fib: [], pos: [] }; }
+function emptyDraw() { return { h: [], tl: [], ray: [], hray: [], vl: [], ch: [], rect: [], circle: [], fib: [], pos: [], txt: [], emo: [] }; }
 function normDraw(d) { return Object.assign(emptyDraw(), d || {}); }
 function drawStore() {
   const d = LS.get('draw', null);
@@ -191,15 +191,10 @@ function initChart() {
     localization: { timeFormatter: t => full(t) },
     crosshair: { mode: 0, vertLine: { color: '#4c5a7a', labelBackgroundColor: '#2a3550' }, horzLine: { color: '#4c5a7a', labelBackgroundColor: '#2a3550' } },
   });
-  series = chart.addSeries(LightweightCharts.CandlestickSeries, { upColor: C.up, downColor: C.dn, borderVisible: false, wickUpColor: C.up, wickDownColor: C.dn });
+  const ctype = (settings.look && settings.look.ctype) || 'candles';
+  series = chart.addSeries(seriesCtor(ctype), { upColor: C.up, downColor: C.dn, borderVisible: false, wickUpColor: C.up, wickDownColor: C.dn });
   markersApi = LightweightCharts.createSeriesMarkers(series, []);
-  // keep position / order / h-line prices inside the visible price range so their tags are always reachable
-  series.applyOptions({ autoscaleInfoProvider: orig => {
-    const r = orig(); if (!r || !S) return r;
-    const ps = descriptors().map(d => d.price).filter(v => v != null && isFinite(v));
-    if (!ps.length) return r;
-    return { priceRange: { minValue: Math.min(r.priceRange.minValue, ...ps), maxValue: Math.max(r.priceRange.maxValue, ...ps) }, margins: r.margins };
-  } });
+  attachAutoscale(series); applySeriesLook();
   chart.subscribeClick(onChartClick);
   chart.subscribeCrosshairMove(p => { mouse = p.point || null; });
   $('chart').addEventListener('contextmenu', onContext);
@@ -220,14 +215,66 @@ function barsForChart(tf) {
   const need = Math.min(recent.length, Math.max(4000, Math.ceil(tf / 60) * 320));
   return recent.slice(-need);
 }
+function haConvert(bars) {
+  const out = []; let ho, hc;
+  for (const b of bars) {
+    const close = (b.o + b.h + b.l + b.c) / 4, open = ho == null ? (b.o + b.c) / 2 : (ho + hc) / 2;
+    out.push({ t: b.t, o: open, h: Math.max(b.h, open, close), l: Math.min(b.l, open, close), c: close });
+    ho = open; hc = close;
+  }
+  return out;
+}
+function toPoint(b) {
+  const ctype = (settings.look.ctype || 'candles');
+  if (ctype === 'line' || ctype === 'area') return { time: b.t, value: b.c };
+  return { time: b.t, open: b.o, high: b.h, low: b.l, close: b.c };
+}
+function chartPoints(agg) {
+  const src = (settings.look.ctype || 'candles') === 'ha' ? haConvert(agg) : agg;
+  return src.map(toPoint);
+}
+function seriesCtor(ctype) {
+  const L = LightweightCharts;
+  if (ctype === 'bars') return L.BarSeries;
+  if (ctype === 'line') return L.LineSeries;
+  if (ctype === 'area') return L.AreaSeries;
+  return L.CandlestickSeries;
+}
+function attachAutoscale(s) {
+  s.applyOptions({ autoscaleInfoProvider: orig => {
+    const r = orig(); if (!r || !S) return r;
+    const ps = descriptors().map(d => d.price).filter(v => v != null && isFinite(v));
+    if (!ps.length) return r;
+    return { priceRange: { minValue: Math.min(r.priceRange.minValue, ...ps), maxValue: Math.max(r.priceRange.maxValue, ...ps) }, margins: r.margins };
+  } });
+}
+function applySeriesLook() {
+  if (!series) return;
+  const L = settings.look, ctype = L.ctype || 'candles';
+  if (ctype === 'line') series.applyOptions({ color: L.up, lineWidth: 2, lastValueVisible: true, priceLineVisible: true });
+  else if (ctype === 'area') series.applyOptions({ lineColor: L.up, topColor: L.up + '66', bottomColor: L.up + '10', lineWidth: 2 });
+  else series.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn, borderUpColor: L.up, borderDownColor: L.dn, borderVisible: ctype === 'bars' });
+  series.applyOptions({ priceFormat: { type: 'price', precision: dec(), minMove: Math.pow(10, -dec()) } });
+}
+function remakeSeries() {
+  if (!chart) return;
+  for (const l of dayLines) { try { series.removePriceLine(l); } catch (e) {} } dayLines = []; updateDayLines._s = '';
+  try { if (markersApi) markersApi.setMarkers([]); } catch (e) {}
+  try { chart.removeSeries(series); } catch (e) {}
+  const ctype = settings.look.ctype || 'candles';
+  series = chart.addSeries(seriesCtor(ctype), {});
+  markersApi = LightweightCharts.createSeriesMarkers(series, []);
+  attachAutoscale(series); applySeriesLook();
+  if (S) setChartData(); else { try { series.setData([]); } catch (e) {} }
+}
 function setChartData() {
-  if (!S) { series.setData([]); chartBars = []; updateIndicators(true); return; }
+  if (!S) { try { series.setData([]); } catch (e) {} chartBars = []; updateIndicators(true); return; }
   const agg = E.aggregate(barsForChart(settings.tf), settings.tf);
   aggTimes = agg.map(b => b.t); chartBars = agg.slice();
-  series.setData(agg.map(b => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c })));
+  series.setData(chartPoints(agg));
   S.lastCandle = agg[agg.length - 1] || null;
   if (S.forming) pushForming();
-  series.applyOptions({ priceFormat: { type: 'price', precision: dec(), minMove: Math.pow(10, -dec()) } });
+  applySeriesLook();
   const n = aggTimes.length;
   chart.timeScale().setVisibleLogicalRange({ from: n - 110, to: n + 14 });
   updateMarkers(); updateIndicators(true); updateChart2(true);
@@ -237,8 +284,9 @@ function pushForming() {
   const c = E.formingCandle(barsForForming(settings.tf), S.forming, settings.tf);
   S.lastCandle = c;
   if (!aggTimes.length || c.t > aggTimes[aggTimes.length - 1]) aggTimes.push(c.t);
-  series.update({ time: c.t, open: c.o, high: c.h, low: c.l, close: c.c });
   const lb = chartBars[chartBars.length - 1]; if (lb && lb.t === c.t) chartBars[chartBars.length - 1] = c; else if (!lb || c.t > lb.t) chartBars.push(c);
+  const pts = chartPoints(chartBars);
+  try { series.update(pts[pts.length - 1]); } catch (e) { try { series.setData(pts); } catch (e2) {} }
   updateIndicators(false); updateChart2(false);
 }
 function updateMarkers() {
@@ -282,14 +330,15 @@ function buildIndicatorSeries() {
   if (I.bb) for (const k of ['bbU', 'bbM', 'bbL']) line(k, { color: k === 'bbM' ? '#8a7dff88' : '#8a7dffcc', lineWidth: 1, lineStyle: k === 'bbM' ? 2 : 0 });
   if (I.keltner) { line('kcU', { color: '#3dd68c', lineWidth: 1 }); line('kcM', { color: '#3dd68c88', lineWidth: 1, lineStyle: 2 }); line('kcL', { color: '#3dd68c', lineWidth: 1 }); }
   if (I.watson) { line('wU', { color: '#3dd68c', lineWidth: 1, lineStyle: 2 }); line('wM', { color: '#7c88a066', lineWidth: 1 }); line('wL', { color: '#f6465d', lineWidth: 1, lineStyle: 2 }); }
-  if (I.ichi) { line('conv', { color: '#e8eef8', lineWidth: 1, title: 'Tenkan' }); line('base', { color: '#f0a04c', lineWidth: 1, title: 'Kijun' }); line('spanA', { color: '#2ebd85aa', lineWidth: 1 }); line('spanB', { color: '#f6465daa', lineWidth: 1 }); }
+  if (I.ichi) { if (I.ichiTenkanOn !== false) line('conv', { color: '#e8eef8', lineWidth: 1, title: 'Tenkan' }); line('base', { color: I.ichiTenkanOn === false ? '#c77dff' : '#f0a04c', lineWidth: 1, title: 'Kijun' }); line('spanA', { color: '#2ebd85aa', lineWidth: 1 }); line('spanB', { color: '#f6465daa', lineWidth: 1 }); }
   const panes = indPanes(), osc = { color: '#c77dff', lineWidth: 1.5, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } };
   if (I.rsi) { const p = panes.indexOf('rsi') + 1; line('rsi', Object.assign({}, osc, { lastValueVisible: true }), p);
+    if (I.rsiMa) line('rsiMa', Object.assign({}, osc, { color: '#f0b44c', lineWidth: 1, lineStyle: 2 }), p);
     (I.rsiLevels || [36, 46, 56, 65]).forEach(v => indS.rsi.createPriceLine({ price: v, color: v <= 36 ? '#2ebd8588' : v >= 65 ? '#f6465d88' : '#f0b44c66', lineStyle: 2, lineWidth: 1, axisLabelVisible: true, title: String(v) })); }
   if (I.stoch || I.fstoch) { const p = panes.indexOf('stoch') + 1;
     if (I.stoch) { line('sK', Object.assign({}, osc, { color: '#e8eef8', title: 'Stoch' }), p); line('sD', Object.assign({}, osc, { color: '#7c88a0', lineWidth: 1 }), p); }
     if (I.fstoch) { line('fK', Object.assign({}, osc, { color: '#f0b44c', title: 'Fast' }), p); line('fD', Object.assign({}, osc, { color: '#f0a04c88', lineWidth: 1 }), p); }
-    const host = indS.sK || indS.fK; [20, 80].forEach(v => host.createPriceLine({ price: v, color: '#55607888', lineStyle: 2, lineWidth: 1, axisLabelVisible: false })); }
+    const host = indS.sK || indS.fK; [20, 50, 80].forEach(v => host.createPriceLine({ price: v, color: v === 50 ? '#8591a866' : '#55607888', lineStyle: 2, lineWidth: 1, axisLabelVisible: v === 50 })); }
   if (I.macd) { const p = panes.indexOf('macd') + 1;
     indS.macdH = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { priceFormat: { type: 'price', precision: dec() + 1, minMove: Math.pow(10, -dec() - 1) } }), p);
     line('macdL', { color: '#4c8dff', lineWidth: 1.5 }, p); line('macdS', { color: '#f0b44c', lineWidth: 1.2 }, p); }
@@ -309,8 +358,8 @@ function indicatorData(bars) {
   if (I.watson) { const w = Ind.watson(bars, I.wH, I.wMult, I.wWin); out.wU = line(w.up); out.wM = line(w.mid); out.wL = line(w.lo); }
   if (I.ichi) { const ic = Ind.ichimoku(bars, I.ichiTenkan, I.ichiKijun, I.ichiSenkou, I.ichiDisp), tf = settings.tf, t0 = bars[bars.length - 1].t;
     const lead = (arr, extra) => { const r = line(arr); extra.forEach((v, k) => { if (v != null) r.push({ time: t0 + (k + 1) * tf, value: v }); }); return r; };
-    out.conv = line(ic.conv); out.base = line(ic.base); out.spanA = lead(ic.spanA, ic.leadA); out.spanB = lead(ic.spanB, ic.leadB); }
-  if (I.rsi) out.rsi = line(Ind.rsi(bars, I.rsiLen));
+    if (I.ichiTenkanOn !== false) out.conv = line(ic.conv); out.base = line(ic.base); out.spanA = lead(ic.spanA, ic.leadA); out.spanB = lead(ic.spanB, ic.leadB); }
+  if (I.rsi) { const rv = Ind.rsi(bars, I.rsiLen); out.rsi = line(rv); if (I.rsiMa) out.rsiMa = line(Ind.smaVals(rv, I.rsiMaLen || 14)); }
   if (I.stoch) { const s = Ind.stochRsi(bars, I.stochRsi, I.stochLen, I.stochK, I.stochD); out.sK = line(s.k); out.sD = line(s.d); }
   if (I.fstoch) { const s = Ind.stochRsi(bars, I.fRsi, I.fLen, I.fK, I.fD); out.fK = line(s.k); out.fD = line(s.d); }
   if (I.macd) { const m = Ind.macd(bars); out.macdL = line(m.line); out.macdS = line(m.signal);
@@ -388,15 +437,17 @@ function applyCosts() {
   const c = settings.costs; account.spreadMult = c.spread;
   const cat = costCat(inst); account.commission = c.on && c[cat] > 0 ? { type: cat === 'crypto' ? 'pct' : 'unit', value: c[cat] } : null;
 }
+function scaleMode() { const L = settings.look; return L.scale === 'pct' ? 2 : (L.log ? 1 : 0); }
 function applyLook() {
   const L = settings.look; if (!chart) return;
-  series.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn });
+  applySeriesLook();
   chart.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } });
-  try { chart.priceScale('right').applyOptions({ mode: L.log ? 1 : 0 }); } catch (e) {}
+  try { chart.priceScale('right').applyOptions({ mode: scaleMode() }); } catch (e) {}
   document.body.classList.toggle('dual', L.layout === 'dual');
   if (L.layout === 'dual') ensureChart2(); else if (chart2) { chart2.remove(); chart2 = null; series2 = null; }
-  if (chart2) { series2.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn }); chart2.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } }); try { chart2.priceScale('right').applyOptions({ mode: L.log ? 1 : 0 }); } catch (e) {} }
+  if (chart2) { series2.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn }); chart2.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } }); try { chart2.priceScale('right').applyOptions({ mode: scaleMode() }); } catch (e) {} }
   updateChart2(true);
+  if (window.TVUI && TVUI.toggleLog) try { /* sync bottom toggles */ const ev = document.getElementById('bbLog'); if (ev) ev.classList.toggle('on', !!L.log); const pct = document.getElementById('bbPct'); if (pct) pct.classList.toggle('on', L.scale === 'pct'); } catch (e) {}
 }
 let chart2 = null, series2 = null, c2Lines = [], c2Last = 0;
 function ensureChart2() {
@@ -525,7 +576,8 @@ function descriptors() {
   }
   for (const o of account.pending) out.push({ id: 'o' + o.id, price: o.price, c: C.acc, dashed: true, drag: true, close: true,
     html: `<span class="t">${o.side === 'long' ? 'BUY' : 'SELL'} ${o.type.toUpperCase()}</span><span>${o.size}</span>` });
-  draw.h.forEach((p, i) => out.push({ id: 'h' + i, price: p, c: C.warn, dashed: true, drag: true, close: true, html: `<span class="t">${px(p)}</span>` }));
+  const hPrice = v => v && typeof v === 'object' ? v.p : v, hCol = v => (v && typeof v === 'object' && v.color) || C.warn;
+  draw.h.forEach((p, i) => out.push({ id: 'h' + i, price: hPrice(p), c: hCol(p), dashed: !!(p && p.style), drag: !drawFlags.lock, close: !drawFlags.lock, html: `<span class="t">${px(hPrice(p))}</span>` }));
   return out;
 }
 function layoutOverlay() {
@@ -558,7 +610,7 @@ function layoutOverlay() {
 function closeOverlay(id) {
   if (id === 'entry') flatten('flatten');
   else if (id[0] === 'o') { account.cancelPending(+id.slice(1)); saveAccount(); renderDock(); toast('info', 'Order cancelled'); }
-  else if (id[0] === 'h') { draw.h.splice(+id.slice(1), 1); saveDraw(); }
+  else if (id[0] === 'h') { pushUndo(); draw.h.splice(+id.slice(1), 1); saveDraw(); if (window.TVUI) TVUI.renderObjects(); }
 }
 function startDrag(id, e) {
   e.preventDefault();
@@ -575,7 +627,7 @@ function startDrag(id, e) {
       if (g.id === 'sl') account.setStops(g.price, account.pos.tp, mid);
       else if (g.id === 'tp') account.setStops(account.pos.sl, g.price, mid);
       else if (g.id[0] === 'o') account.movePending(+g.id.slice(1), g.price, mid);
-      else if (g.id[0] === 'h') { draw.h[+g.id.slice(1)] = g.price; saveDraw(); }
+      else if (g.id[0] === 'h') { const i = +g.id.slice(1), cur = draw.h[i]; pushUndo(); draw.h[i] = cur && typeof cur === 'object' ? Object.assign({}, cur, { p: g.price }) : g.price; saveDraw(); }
       saveAccount(); renderDock();
     } catch (err) { toast('error', 'Cannot move that line', err.message); }
   };
@@ -589,17 +641,74 @@ function saveDraw() {
   stamp('draw', d, sharedPlain); LS.set('draw', d); touchSync();
 }
 const FIBS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
-const TWO_CLICK = { trend: 'tl', rect: 'rect', fib: 'fib', pos: 'pos' };
+
+const TWO_CLICK = { trend: 'tl', ray: 'ray', hray: 'hray', vline: 'vl', rect: 'rect', circle: 'circle', fib: 'fib', pos: 'pos', measure: 'meas', zoom: 'zoom', text: 'txt', emoji: 'emo' };
+const THREE_CLICK = { channel: 'ch' };
+const STY_DEF = { color: '#4c8dff', width: 1.2, style: 0 };
+let sel = null, measureTmp = null, channelPts = [], drawFlags = { magnet: false, stay: false, lock: false, hide: false }, undoStack = [], redoStack = [], skipUndo = false;
+function hPrice(v) { return v && typeof v === 'object' ? v.p : v; }
+function pushUndo() {
+  if (skipUndo) return;
+  const snap = JSON.stringify(draw);
+  if (undoStack[undoStack.length - 1] === snap) return;
+  undoStack.push(snap); if (undoStack.length > 80) undoStack.shift(); redoStack = [];
+}
+function undoDraw() { if (!undoStack.length) return; redoStack.push(JSON.stringify(draw)); draw = Object.assign(emptyDraw(), JSON.parse(undoStack.pop())); skipUndo = true; saveDraw(); skipUndo = false; sel = null; renderStyleBar(); layoutSvg(); }
+function redoDraw() { if (!redoStack.length) return; undoStack.push(JSON.stringify(draw)); draw = Object.assign(emptyDraw(), JSON.parse(redoStack.pop())); skipUndo = true; saveDraw(); skipUndo = false; sel = null; renderStyleBar(); layoutSvg(); }
+function finishTool() { if (!drawFlags.stay && tool !== 'cursor' && tool !== 'crosshair') setTool('cursor'); else trendStart = null, channelPts = []; }
+function magnetSnap(t, price) {
+  if (!drawFlags.magnet || !chartBars.length) return { t, price };
+  let best = chartBars[0], bd = Infinity;
+  for (const b of chartBars) { const d = Math.abs(b.t - t); if (d < bd) { bd = d; best = b; } }
+  const cands = [best.o, best.h, best.l, best.c]; let p = cands[0], pd = Infinity;
+  for (const x of cands) { const d = Math.abs(x - price); if (d < pd) { pd = d; p = x; } }
+  return { t: best.t, price: rnd(p) };
+}
+function extRay(x1, y1, x2, y2, w, h) {
+  const dx = x2 - x1, dy = y2 - y1; if (!dx && !dy) return [x1, y1, x2, y2];
+  let t = 1e5;
+  if (dx > 0) t = Math.min(t, (w - x2) / dx); else if (dx < 0) t = Math.min(t, (0 - x2) / dx);
+  if (dy > 0) t = Math.min(t, (h - y2) / dy); else if (dy < 0) t = Math.min(t, (0 - y2) / dy);
+  if (!isFinite(t) || t < 0) t = 0;
+  return [x1, y1, x2 + dx * t, y2 + dy * t];
+}
+function sty(o) { return { color: (o && o.color) || STY_DEF.color, width: (o && o.width) || STY_DEF.width, style: (o && o.style) || 0 }; }
+function dash(o) { return sty(o).style ? ' stroke-dasharray="6 4"' : ''; }
+function stroke(o) { const s = sty(o); return `stroke="${s.color}" stroke-width="${s.width}"${dash(o)}`; }
 function shapeSvg(kind, o, i, preview) {
-  const ts = chart.timeScale(), X = t => ts.logicalToCoordinate(t2l(t)), g = (inner) => preview ? `<g class="pv">${inner}</g>` : `<g data-k="${kind}" data-i="${i}">${inner}</g>`;
-  if (kind === 'tl') { const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1, x2, y1, y2].some(v => v == null)) return '';
-    return g(`<line class="hit" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><line class="vis" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`); }
+  const ts = chart.timeScale(), X = t => ts.logicalToCoordinate(t2l(t)), svg = $('drawsvg'), W = svg.clientWidth || 800, H = svg.clientHeight || 400;
+  const g = (inner) => preview ? `<g class="pv">${inner}</g>` : `<g data-k="${kind}" data-i="${i}" class="${sel && sel.k === kind && sel.i === i ? 'sel' : ''}">${inner}</g>`;
+  if (kind === 'tl' || kind === 'ray') {
+    const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1, x2, y1, y2].some(v => v == null)) return '';
+    const pts = kind === 'ray' ? extRay(x1, y1, x2, y2, W, H) : [x1, y1, x2, y2];
+    return g(`<line class="hit" x1="${pts[0]}" y1="${pts[1]}" x2="${pts[2]}" y2="${pts[3]}"/><line class="vis" ${stroke(o)} x1="${pts[0]}" y1="${pts[1]}" x2="${pts[2]}" y2="${pts[3]}"/>`);
+  }
+  if (kind === 'hray') {
+    const x1 = X(o.t1), y = priceToY(o.p1); if (x1 == null || y == null) return '';
+    return g(`<line class="hit" x1="${x1}" y1="${y}" x2="${W}" y2="${y}"/><line class="vis" ${stroke(o)} x1="${x1}" y1="${y}" x2="${W}" y2="${y}"/>`);
+  }
+  if (kind === 'vl') {
+    const x = X(o.t1); if (x == null) return '';
+    return g(`<line class="hit" x1="${x}" y1="0" x2="${x}" y2="${H}"/><line class="vis vl" ${stroke(o)} x1="${x}" y1="0" x2="${x}" y2="${H}"/>`);
+  }
+  if (kind === 'ch') {
+    const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2), y3 = priceToY(o.p3); if ([x1, x2, y1, y2, y3].some(v => v == null)) return '';
+    const dy = y3 - y1;
+    return g(`<line class="hit" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><line class="vis chan" ${stroke(o)} x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>
+      <line class="hit" x1="${x1}" y1="${y1 + dy}" x2="${x2}" y2="${y2 + dy}"/><line class="vis chan" ${stroke(o)} x1="${x1}" y1="${y1 + dy}" x2="${x2}" y2="${y2 + dy}"/>
+      <line class="vis chan" ${stroke(o)} stroke-dasharray="4 4" x1="${x1}" y1="${(y1 + y1 + dy) / 2}" x2="${x2}" y2="${(y2 + y2 + dy) / 2}"/>`);
+  }
   if (kind === 'rect') { const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1, x2, y1, y2].some(v => v == null)) return '';
     const x = Math.min(x1, x2), y = Math.min(y1, y2), w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
-    return g(`<rect class="hitf" x="${x}" y="${y}" width="${w}" height="${h}"/><rect class="box" x="${x}" y="${y}" width="${w}" height="${h}"/>`); }
+    return g(`<rect class="hitf" x="${x}" y="${y}" width="${w}" height="${h}"/><rect class="box" x="${x}" y="${y}" width="${w}" height="${h}" ${stroke(o)} fill="${sty(o).color}22"/>`); }
+  if (kind === 'circle') {
+    const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1, x2, y1, y2].some(v => v == null)) return '';
+    const r = Math.hypot(x2 - x1, y2 - y1);
+    return g(`<circle class="hitf" cx="${x1}" cy="${y1}" r="${r}" fill="transparent"/><circle class="circ" cx="${x1}" cy="${y1}" r="${r}" ${stroke(o)} fill="${sty(o).color}14"/>`);
+  }
   if (kind === 'fib') { const x1 = X(o.t1), x2 = X(o.t2); if (x1 == null || x2 == null) return ''; const xa = Math.min(x1, x2), xb = Math.max(x1, x2) + 60; let h = '';
     for (const f of FIBS) { const p = o.p2 + (o.p1 - o.p2) * f, y = priceToY(p); if (y == null) continue;
-      h += `<line class="hit" x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><line class="fibl${f === 0.5 || f === 0.618 ? ' key' : ''}" x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><text class="fibt" x="${xa + 3}" y="${y - 3}">${f} (${px(p)})</text>`; }
+      h += `<line class="hit" x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><line class="fibl${f === 0.5 || f === 0.618 ? ' key' : ''}" ${stroke(o)} x1="${xa}" y1="${y}" x2="${xb}" y2="${y}"/><text class="fibt" x="${xa + 3}" y="${y - 3}">${f} (${px(p)})</text>`; }
     const y1 = priceToY(o.p1), y2 = priceToY(o.p2); if (y1 != null && y2 != null) h += `<line class="fibd" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
     return g(h); }
   if (kind === 'pos') { const x1 = X(o.t1), x2 = X(o.t2), ye = priceToY(o.e), ys = priceToY(o.sl), yt = priceToY(o.tp); if ([x1, x2, ye, ys, yt].some(v => v == null)) return '';
@@ -613,6 +722,18 @@ function shapeSvg(kind, o, i, preview) {
       <text class="pl" x="${x + 4}" y="${ys + (ys < ye ? 13 : -5)}">Stop ${px(o.sl)} (${pts(o.sl - o.e)})</text>
       <text class="pl b" x="${x + 4}" y="${ye - 5}">${lab}</text>
       ${preview ? '' : `<circle class="hd" data-h="tp" cx="${x + w / 2}" cy="${yt}" r="5"/><circle class="hd" data-h="sl" cx="${x + w / 2}" cy="${ys}" r="5"/>`}`); }
+  if (kind === 'txt' || kind === 'emo') {
+    const x = X(o.t1), y = priceToY(o.p1); if (x == null || y == null) return '';
+    const label = kind === 'emo' ? (o.ch || '★') : (o.text || 'Note');
+    return g(`<rect class="hitf" x="${x - 4}" y="${y - 16}" width="${Math.max(24, label.length * 8)}" height="20"/><text class="${kind === 'emo' ? 'emo' : 'note'}" x="${x}" y="${y}" fill="${sty(o).color}">${esc(label)}</text>`);
+  }
+  if (kind === 'meas') {
+    const x1 = X(o.t1), x2 = X(o.t2), y1 = priceToY(o.p1), y2 = priceToY(o.p2); if ([x1, x2, y1, y2].some(v => v == null)) return '';
+    const x = Math.min(x1, x2), y = Math.min(y1, y2), w = Math.max(1, Math.abs(x2 - x1)), h = Math.max(1, Math.abs(y2 - y1));
+    const dp = o.p2 - o.p1, pct = o.p1 ? (dp / o.p1 * 100) : 0, dt = Math.abs(o.t2 - o.t1);
+    const lab = `${dp >= 0 ? '+' : ''}${px(dp)}  (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%)  ${dur(dt)}`;
+    return g(`<rect class="meas" x="${x}" y="${y}" width="${w}" height="${h}"/><line class="vis" stroke="#f0b44c" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/><text class="measl" x="${x + 4}" y="${y - 4}">${lab}</text>`);
+  }
   return '';
 }
 function posFromClicks(a, b) {
@@ -621,63 +742,205 @@ function posFromClicks(a, b) {
 }
 function layoutSvg() {
   const svg = $('drawsvg'); let h = '';
-  for (const kind of ['rect', 'fib', 'pos', 'tl']) (draw[kind] || []).forEach((o, i) => { h += shapeSvg(kind, o, i); });
-  if (trendStart && mouse && TWO_CLICK[tool]) {
-    const p = yToPrice(mouse.y), t = l2t(chart.timeScale().coordinateToLogical(mouse.x));
-    if (p != null && t != null) { const b = { t: Math.round(t), price: p }, a = trendStart, k = TWO_CLICK[tool];
-      h += shapeSvg(k, k === 'pos' ? posFromClicks(a, b) : { t1: a.t, p1: a.price, t2: b.t, p2: b.price }, -1, true); }
+  for (const kind of ['rect', 'circle', 'fib', 'pos', 'ch', 'tl', 'ray', 'hray', 'vl', 'txt', 'emo']) (draw[kind] || []).forEach((o, i) => { h += shapeSvg(kind, o, i); });
+  if (measureTmp) h += shapeSvg('meas', measureTmp, -1, true);
+  if (trendStart && mouse && (TWO_CLICK[tool] || THREE_CLICK[tool])) {
+    const rawP = yToPrice(mouse.y), rawT = l2t(chart.timeScale().coordinateToLogical(mouse.x));
+    if (rawP != null && rawT != null) {
+      const sn = magnetSnap(Math.round(rawT), rawP), b = { t: sn.t, price: sn.price }, a = trendStart;
+      if (tool === 'channel' && channelPts.length === 2) h += shapeSvg('ch', { t1: channelPts[0].t, p1: channelPts[0].price, t2: channelPts[1].t, p2: channelPts[1].price, p3: b.price }, -1, true);
+      else if (tool === 'measure') h += shapeSvg('meas', { t1: a.t, p1: a.price, t2: b.t, p2: b.price }, -1, true);
+      else if (TWO_CLICK[tool] && TWO_CLICK[tool] !== 'meas' && TWO_CLICK[tool] !== 'zoom') {
+        const k = TWO_CLICK[tool]; h += shapeSvg(k, k === 'pos' ? posFromClicks(a, b) : { t1: a.t, p1: a.price, t2: b.t, p2: b.price }, -1, true);
+      }
+    }
   }
   if (svg._h !== h) {
     svg.innerHTML = h; svg._h = h;
-    svg.querySelectorAll('g[data-k]').forEach(g => g.addEventListener('click', () => { if (tool !== 'eraser') return; draw[g.dataset.k].splice(+g.dataset.i, 1); saveDraw(); }));
+    svg.querySelectorAll('g[data-k]').forEach(g => {
+      g.addEventListener('click', ev => {
+        ev.stopPropagation();
+        const k = g.dataset.k, i = +g.dataset.i;
+        if (tool === 'eraser') { if (!drawFlags.lock) { pushUndo(); draw[k].splice(i, 1); saveDraw(); sel = null; renderStyleBar(); if (window.TVUI) TVUI.renderObjects(); } return; }
+        selectDraw(k, i);
+      });
+      g.addEventListener('pointerdown', ev => {
+        if (tool !== 'cursor' && tool !== 'crosshair') return;
+        if (drawFlags.lock) return;
+        ev.stopPropagation(); ev.preventDefault();
+        selectDraw(g.dataset.k, +g.dataset.i);
+        startDrawMove(ev, g.dataset.k, +g.dataset.i);
+      });
+      g.addEventListener('contextmenu', ev => { ev.preventDefault(); ev.stopPropagation(); selectDraw(g.dataset.k, +g.dataset.i); drawingMenu(ev, g.dataset.k, +g.dataset.i); });
+    });
     svg.querySelectorAll('circle.hd').forEach(c => c.addEventListener('pointerdown', e => startShapeDrag(e, +c.parentNode.dataset.i, c.dataset.h)));
   }
 }
+function selectDraw(k, i) { sel = { k, i }; renderStyleBar(); layoutSvg(); }
+function deselectDraw() { sel = null; measureTmp = null; renderStyleBar(); if ($('drawsvg')) $('drawsvg')._h = ''; layoutSvg(); }
+function selectedObj() { return sel && draw[sel.k] && draw[sel.k][sel.i]; }
+function deleteSelected() { if (!sel || drawFlags.lock) return; pushUndo(); draw[sel.k].splice(sel.i, 1); sel = null; saveDraw(); renderStyleBar(); if (window.TVUI) TVUI.renderObjects(); }
+function renderStyleBar() {
+  const bar = $('styleBar'); if (!bar) return;
+  const o = selectedObj();
+  if (!o || drawFlags.hide) { bar.classList.remove('on'); bar.innerHTML = ''; return; }
+  const s = sty(o);
+  bar.innerHTML = `<input type="color" id="stCol" value="${s.color}"><select id="stW">${[1, 1.5, 2, 3, 4].map(v => `<option ${s.width == v ? 'selected' : ''} value="${v}">${v}px</option>`).join('')}</select>
+    <select id="stSt"><option value="0" ${s.style ? '' : 'selected'}>Solid</option><option value="1" ${s.style ? 'selected' : ''}>Dashed</option></select>
+    <button class="icon-btn" id="stDel" title="Delete"><i data-icon="trash-2"></i></button>`;
+  Icons.hydrate(bar); bar.classList.add('on');
+  $('stCol').oninput = e => { o.color = e.target.value; saveDraw(); };
+  $('stW').onchange = e => { o.width = +e.target.value; saveDraw(); };
+  $('stSt').onchange = e => { o.style = +e.target.value; saveDraw(); };
+  $('stDel').onclick = deleteSelected;
+}
+function startDrawMove(e, k, i) {
+  const o = draw[k][i]; if (!o) return;
+  const rect = $('chart').getBoundingClientRect(), t0 = o.t1, p0 = o.p1 != null ? o.p1 : o.e, x0 = e.clientX, y0 = e.clientY;
+  const orig = JSON.stringify(o);
+  const move = ev => {
+    const dt = l2t(chart.timeScale().coordinateToLogical(ev.clientX - rect.left)) - l2t(chart.timeScale().coordinateToLogical(x0 - rect.left));
+    const dp0 = yToPrice(y0 - rect.top), dp1 = yToPrice(ev.clientY - rect.top); if (dp0 == null || dp1 == null) return;
+    const dp = dp1 - dp0;
+    if (o.t1 != null) o.t1 = Math.round(JSON.parse(orig).t1 + dt);
+    if (o.t2 != null) o.t2 = Math.round((JSON.parse(orig).t2 || 0) + dt);
+    if (o.p1 != null) o.p1 = rnd(JSON.parse(orig).p1 + dp);
+    if (o.p2 != null) o.p2 = rnd(JSON.parse(orig).p2 + dp);
+    if (o.p3 != null) o.p3 = rnd(JSON.parse(orig).p3 + dp);
+    if (o.e != null) { o.e = rnd(JSON.parse(orig).e + dp); o.sl = rnd(JSON.parse(orig).sl + dp); o.tp = rnd(JSON.parse(orig).tp + dp); }
+  };
+  const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); if (JSON.stringify(o) !== orig) { pushUndo(); /* already mutated */ saveDraw(); } };
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+}
 function startShapeDrag(e, i, which) {
   e.preventDefault(); e.stopPropagation();
-  const rect = $('chart').getBoundingClientRect(), o = draw.pos[i]; if (!o) return;
+  const rect = $('chart').getBoundingClientRect(), o = draw.pos[i]; if (!o || drawFlags.lock) return;
+  pushUndo();
   const move = ev => { const p = yToPrice(ev.clientY - rect.top); if (p == null) return; const v = rnd(p);
     if (which === 'tp' && (o.side === 'long' ? v > o.e : v < o.e)) o.tp = v; if (which === 'sl' && (o.side === 'long' ? v < o.e : v > o.e)) o.sl = v; };
   const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); saveDraw(); };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
 }
+function drawingMenu(e, k, i) {
+  const m = $('ctxmenu'), names = { tl: 'Trend line', ray: 'Ray', hray: 'Horizontal ray', vl: 'Vertical line', ch: 'Channel', rect: 'Rectangle', circle: 'Circle', fib: 'Fib retracement', pos: 'Position', txt: 'Text', emo: 'Icon' };
+  m.innerHTML = `<div class="mi hd">${names[k] || k}</div>
+    <button class="mi" data-a="set">Settings…</button>
+    <button class="mi" data-a="clone">Clone</button>
+    <button class="mi" data-a="hide">Hide all drawings</button>
+    <button class="mi" data-a="front">Bring to front</button>
+    <button class="mi" data-a="back">Send to back</button>
+    <button class="mi" data-a="del">Delete</button>`;
+  m.hidden = false; m.style.left = Math.min(e.clientX, innerWidth - 230) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 220) + 'px';
+  m.onclick = ev => {
+    const b = ev.target.closest('button'); if (!b) return; m.hidden = true;
+    if (b.dataset.a === 'set') { selectDraw(k, i); renderStyleBar(); }
+    if (b.dataset.a === 'clone') { pushUndo(); const c = JSON.parse(JSON.stringify(draw[k][i])); if (c.t1) c.t1 += settings.tf * 4; if (c.t2) c.t2 += settings.tf * 4; draw[k].push(c); saveDraw(); }
+    if (b.dataset.a === 'hide') { drawFlags.hide = true; document.body.classList.add('draw-hide'); $('hideDrawBtn') && $('hideDrawBtn').classList.add('on'); }
+    if (b.dataset.a === 'front') { pushUndo(); const o = draw[k].splice(i, 1)[0]; draw[k].push(o); sel = { k, i: draw[k].length - 1 }; saveDraw(); }
+    if (b.dataset.a === 'back') { pushUndo(); const o = draw[k].splice(i, 1)[0]; draw[k].unshift(o); sel = { k, i: 0 }; saveDraw(); }
+    if (b.dataset.a === 'del') { sel = { k, i }; deleteSelected(); }
+    if (window.TVUI) TVUI.renderObjects();
+  };
+}
 function frame() { try { if (chart) { layoutOverlay(); layoutSvg(); } } catch (e) { console.error(e); } requestAnimationFrame(frame); }
 
 function setTool(t) {
-  tool = t; trendStart = null;
+  tool = t; trendStart = null; channelPts = []; measureTmp = null;
   document.querySelectorAll('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   $('chartarea').className = 'tool-' + t;
+  try { if (chart) chart.applyOptions({ crosshair: { mode: t === 'cursor' ? 2 : 0 } }); } catch (e) {}
+}
+function clickPoint(p) {
+  const price0 = yToPrice(p.point.y); if (price0 == null) return null;
+  const t0 = Math.round(l2t(p.logical != null ? p.logical : t2l(p.time)));
+  const sn = magnetSnap(t0, price0);
+  return { t: sn.t, price: rnd(sn.price) };
 }
 function onChartClick(p) {
   if (!S || !p.point) return;
-  const price = yToPrice(p.point.y); if (price == null) return;
-  if (tool === 'hline') { draw.h.push(rnd(price)); saveDraw(); setTool('cursor'); }
+  if (tool === 'cursor' || tool === 'crosshair') { deselectDraw(); return; }
+  if (drawFlags.lock && tool !== 'zoom' && tool !== 'measure') return;
+  const pt = clickPoint(p); if (!pt) return;
+  if (tool === 'hline') { pushUndo(); draw.h.push({ p: pt.price, color: STY_DEF.color, width: 1, style: 1 }); saveDraw(); finishTool(); }
+  else if (tool === 'text' || tool === 'emoji') {
+    const text = tool === 'emoji' ? (prompt('Icon or emoji', '★') || '') : (prompt('Text', 'Note') || '');
+    if (!text) { finishTool(); return; }
+    pushUndo(); draw[TWO_CLICK[tool]].push({ t1: pt.t, p1: pt.price, text, ch: text, color: STY_DEF.color }); saveDraw(); finishTool();
+  }
+  else if (tool === 'channel') {
+    channelPts.push(pt);
+    if (channelPts.length === 1) { trendStart = pt; return; }
+    if (channelPts.length === 2) { trendStart = channelPts[0]; return; }
+    pushUndo();
+    const [a, b, c] = channelPts;
+    draw.ch.push({ t1: a.t, p1: a.price, t2: b.t, p2: b.price, p3: c.price, color: STY_DEF.color, width: STY_DEF.width, style: 0 });
+    channelPts = []; saveDraw(); finishTool(); if (window.TVUI) TVUI.renderObjects();
+  }
+  else if (tool === 'zoom') {
+    if (!trendStart) { trendStart = pt; return; }
+    const a = trendStart, t0 = Math.min(a.t, pt.t), t1 = Math.max(a.t, pt.t);
+    try { chart.timeScale().setVisibleRange({ from: t0, to: t1 || t0 + settings.tf * 20 }); } catch (e) {}
+    finishTool();
+  }
+  else if (tool === 'measure') {
+    if (!trendStart) { trendStart = pt; return; }
+    measureTmp = { t1: trendStart.t, p1: trendStart.price, t2: pt.t, p2: pt.price }; trendStart = null; setTool('cursor');
+  }
   else if (TWO_CLICK[tool]) {
-    const pt = { t: Math.round(l2t(p.logical != null ? p.logical : t2l(p.time))), price: rnd(price) }, k = TWO_CLICK[tool];
+    const k = TWO_CLICK[tool];
     if (!trendStart) { trendStart = pt; return; }
     const a = trendStart;
+    pushUndo();
     if (k === 'pos') { if (Math.abs(pt.price - a.price) < 1e-12) return; draw.pos.push(posFromClicks(a, pt)); }
-    else draw[k].push({ t1: a.t, p1: a.price, t2: pt.t, p2: pt.price });
-    saveDraw(); setTool('cursor');
+    else if (k === 'vl') draw.vl.push({ t1: a.t, p1: a.price, color: STY_DEF.color, width: STY_DEF.width, style: 0 });
+    else if (k === 'hray') draw.hray.push({ t1: a.t, p1: a.price, color: STY_DEF.color, width: STY_DEF.width, style: 0 });
+    else draw[k].push({ t1: a.t, p1: a.price, t2: pt.t, p2: pt.price, color: STY_DEF.color, width: STY_DEF.width, style: 0 });
+    saveDraw(); finishTool(); if (window.TVUI) TVUI.renderObjects();
   }
 }
 
 // context menu: right click chart => limit / stop orders at that price
+let vertLock = false, vertLockT = null;
 function onContext(e) {
-  e.preventDefault(); if (!S || !started()) return;
-  const rect = $('chart').getBoundingClientRect(), price = yToPrice(e.clientY - rect.top); if (price == null) return;
-  const pr = rnd(price), mid = lastPrice(), above = pr > mid;
-  const items = above
+  e.preventDefault();
+  const rect = $('chart').getBoundingClientRect(), price = yToPrice(e.clientY - rect.top);
+  const pr = price != null ? rnd(price) : null, mid = lastPrice(), above = pr != null && mid != null && pr > mid;
+  const items = (S && started() && pr != null) ? (above
     ? [['Sell limit', 'limit', 'short', C.dn], ['Buy stop', 'stop', 'long', C.up]]
-    : [['Buy limit', 'limit', 'long', C.up], ['Sell stop', 'stop', 'short', C.dn]];
+    : [['Buy limit', 'limit', 'long', C.up], ['Sell stop', 'stop', 'short', C.dn]]) : [];
   const m = $('ctxmenu');
-  m.innerHTML = `<div class="mi hd">${px(pr)}</div>` + items.map((it, i) => `<button class="mi" data-i="${i}"><span class="d" style="background:${it[3]}"></span>${it[0]} @ ${px(pr)}</button>`).join('') +
-    `<button class="mi" data-i="h"><span class="d" style="background:${C.warn}"></span>Horizontal line @ ${px(pr)}</button>`;
-  m.hidden = false; m.style.left = Math.min(e.clientX, innerWidth - 230) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 160) + 'px';
+  m.innerHTML = (pr != null ? `<div class="mi hd">${px(pr)}</div>` : '<div class="mi hd">Chart</div>') +
+    items.map((it, i) => `<button class="mi" data-i="${i}"><span class="d" style="background:${it[3]}"></span>${it[0]} @ ${px(pr)}</button>`).join('') +
+    (pr != null ? `<button class="mi" data-a="hline"><span class="d" style="background:${C.warn}"></span>Horizontal line @ ${px(pr)}</button>
+    <button class="mi" data-a="alert">Add alert at ${px(pr)}</button>` : '') +
+    `<button class="mi" data-a="reset">Reset chart view</button>
+    <button class="mi" data-a="vert">${vertLock ? 'Unlock' : 'Lock'} vertical cursor</button>
+    <button class="mi" data-a="rmdraw">Remove drawings</button>
+    <button class="mi" data-a="rmind">Remove indicators</button>
+    <button class="mi" data-a="set">Settings…</button>`;
+  m.hidden = false; m.style.left = Math.min(e.clientX, innerWidth - 250) + 'px'; m.style.top = Math.min(e.clientY, innerHeight - 320) + 'px';
   m.onclick = ev => {
     const b = ev.target.closest('button'); if (!b) return; m.hidden = true;
-    if (b.dataset.i === 'h') { draw.h.push(pr); saveDraw(); return; }
-    const it = items[+b.dataset.i]; placePendingFromTicket(it[2], it[1], pr);
+    if (b.dataset.a === 'hline' && pr != null) { pushUndo(); draw.h.push({ p: pr, color: C.warn, width: 1, style: 1 }); saveDraw(); return; }
+    if (b.dataset.a === 'alert' && pr != null) { if (window.TVUI) TVUI.addAlert(pr, '', inst && inst.sym); return; }
+    if (b.dataset.a === 'reset') { try { chart.timeScale().fitContent(); chart.priceScale('right').applyOptions({ autoScale: true }); } catch (e) {} return; }
+    if (b.dataset.a === 'vert') {
+      vertLock = !vertLock;
+      if (vertLock) {
+        const t = mouse && mouse.x != null ? l2t(chart.timeScale().coordinateToLogical(mouse.x)) : nowT();
+        vertLockT = t; pushUndo(); draw.vl.push({ t1: Math.round(t), p1: pr || lastPrice() || 0, color: '#8591a8', width: 1, style: 1, lockCursor: true }); saveDraw();
+      } else {
+        const i = (draw.vl || []).findIndex(o => o.lockCursor); if (i >= 0) { pushUndo(); draw.vl.splice(i, 1); saveDraw(); }
+      }
+      return;
+    }
+    if (b.dataset.a === 'rmdraw') { if (!confirm('Remove all drawings on this symbol?')) return; pushUndo(); draw = emptyDraw(); saveDraw(); sel = null; renderStyleBar(); if (window.TVUI) TVUI.renderObjects(); return; }
+    if (b.dataset.a === 'rmind') {
+      const I = settings.ind; I.ma.forEach(m => m.on = false); ['rsi','stoch','fstoch','macd','keltner','watson','ichi','bb','vwap','vol','levels','sessions'].forEach(k => I[k] = false);
+      saveSettings(); if (window.TVUI) { TVUI.renderObjects(); } buildIndicatorSeries(); updateIndicators(true); return;
+    }
+    if (b.dataset.a === 'set') { openSettings(); return; }
+    if (b.dataset.i != null && items[+b.dataset.i]) { const it = items[+b.dataset.i]; placePendingFromTicket(it[2], it[1], pr); }
   };
 }
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#ctxmenu')) $('ctxmenu').hidden = true; if (!e.target.closest('#pop') && !e.target.closest('#instBtn') && !e.target.closest('#helpBtn') && !e.target.closest('[data-pop]')) closePop(); });
@@ -873,6 +1136,8 @@ function step() {
   S.forming.h = Math.max(S.forming.h, price); S.forming.l = Math.min(S.forming.l, price); S.forming.c = price;
   const ev = account.onTick(price, bar.t + S.tick, S.tick === 0);
   if (ev.length) onEvents(ev);
+  if (window.TVUI && inst && S._alertPx != null) TVUI.checkAlerts(price, S._alertPx, inst.sym, bar.t + S.tick);
+  S._alertPx = price;
   if (chalBreached(price)) { S.tick++; evalChallenge(); refresh(); return false; }
   S.tick++;
   if (S.tick >= 60) {
@@ -1311,7 +1576,7 @@ function openHelp() {
   if (popKind === 'help') return closePop();
   const pop = $('pop'); popKind = 'help'; pop.className = 'help';
   const row = (k, d) => `<div class="krow"><span>${d}</span><span>${k.map(x => `<kbd>${x}</kbd>`).join(' ')}</span></div>`;
-  pop.innerHTML = `<h4>Keyboard shortcuts</h4>${row(['Space'], 'Pause / resume')}${row(['B'], 'Buy at market')}${row(['S'], 'Sell at market')}${row(['F'], 'Flatten position')}${row(['1', '2', '3', '4'], 'Timeframe 1m / 5m / 15m / 1h. Type 22m, 9h, 3D or 1W in the box.')}${row(['H', 'T', 'R'], 'H-line / trend line / rectangle')}${row(['G', 'P', 'E'], 'Fib / long-short position / eraser')}${row(['I'], 'Indicators')}${EXTRA_HELP.map(x => row(x[0], x[1])).join('')}${row(['?'], 'This help')}${row(['Esc'], 'Close menus')}
+  pop.innerHTML = `<h4>Keyboard shortcuts</h4>${row(['Space'], 'Pause / resume')}${row(['B'], 'Buy at market')}${row(['S'], 'Sell at market')}${row(['F'], 'Flatten position')}${row(['1', '2', '3', '4'], 'Timeframe 1m / 5m / 15m / 1h. Type 22m, 9h, 3D or 1W in the box.')}${row(['H', 'T', 'R'], 'H-line / trend line / rectangle')}${row(['Alt+H', 'Alt+T', 'Alt+F'], 'TV: h-line / trend / fib')}${row(['G', 'P', 'E'], 'Fib / long-short position / eraser')}${row(['I'], 'Indicators')}${row(['/'], 'Symbol search')}${row(['Ctrl+Z', 'Ctrl+Y'], 'Undo / redo drawing')}${row(['Del'], 'Delete selected drawing')}${EXTRA_HELP.map(x => row(x[0], x[1])).join('')}${row(['?'], 'This help')}${row(['Esc'], 'Close menus')}
     <p class="muted" style="margin:10px 0 0;font-size:12px">Drag the SL / TP / order tags on the chart to modify them. Right-click the chart for limit and stop orders.</p>`;
   const r = $('helpBtn').getBoundingClientRect(); pop.style.left = Math.min(r.left - 250, innerWidth - 360) + 'px'; pop.style.top = r.bottom + 6 + 'px'; pop.hidden = false;
 }
@@ -1331,6 +1596,7 @@ function collectSnapshot() {
     trades: account.trades,
     settings: Object.assign(sharedSettings(settings), { ts: settings.ts || 0 }),
     session: LS.get('session', null), eq: LS.get('eq', null), draw: LS.get('draw', null), notes: getNotes(), played: getPlayed(),
+    templates: LS.get('templates', null), watchlist: LS.get('watchlist', null), alerts: LS.get('alerts', null),
   };
 }
 async function applyMerged(m) {
@@ -1363,6 +1629,9 @@ async function applyMerged(m) {
     swapped = await restoreSession();
   } else if (ms && cur && cur.ts !== ms.ts) { LS.set('session', ms); lastJ.session = JSON.stringify(sharedPlain(ms)); }
   if (!swapped) { if (m.draw && inst) { draw = drawFor(inst.sym); layoutSvg(); } if (S) setChartData(); }
+  if (m.templates) { LS.set('templates', m.templates); if (window.TVUI) TVUI.renderTplBtn && TVUI.renderTplBtn(); }
+  if (m.watchlist) { LS.set('watchlist', m.watchlist); if (window.TVUI) TVUI.renderWatch && TVUI.renderWatch(); }
+  if (m.alerts) { LS.set('alerts', m.alerts); if (window.TVUI) TVUI.renderAlerts && TVUI.renderAlerts(); }
   if (ticketChanged && inst) resetTicketForInst(true); else syncTicketUI();
   updateMarkers(); renderDock(); refresh();
 }
@@ -1412,8 +1681,19 @@ async function init() {
   $('lvEnd').onclick = endLive;
   addEventListener('pagehide', () => saveSession()); document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(); else if (S && S.live) liveTick(); });
   $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.tool) setTool(b.dataset.tool); };
-  $('clearDraw').onclick = () => { draw = emptyDraw(); saveDraw(); setTool('cursor'); };
-  $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = openIndPop; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('anaClose').onclick = () => { $('anaModal').hidden = true; }; $('trClose').onclick = $('trDone').onclick = () => { $('tradeModal').hidden = true; if (!$('anaModal').hidden) openAnalytics(); renderDock(); }; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
+  $('clearDraw').onclick = () => { pushUndo(); draw = emptyDraw(); saveDraw(); setTool('cursor'); if (window.TVUI) TVUI.renderObjects(); };
+  const togFlag = (key, btn, cls) => { drawFlags[key] = !drawFlags[key]; btn && btn.classList.toggle('on', drawFlags[key]); if (cls) document.body.classList.toggle(cls, drawFlags[key]); };
+  $('magnetBtn') && ($('magnetBtn').onclick = () => togFlag('magnet', $('magnetBtn')));
+  $('stayBtn') && ($('stayBtn').onclick = () => togFlag('stay', $('stayBtn')));
+  $('lockDrawBtn') && ($('lockDrawBtn').onclick = () => togFlag('lock', $('lockDrawBtn')));
+  $('hideDrawBtn') && ($('hideDrawBtn').onclick = () => { togFlag('hide', $('hideDrawBtn'), 'draw-hide'); });
+  $('undoBtn') && ($('undoBtn').onclick = undoDraw); $('redoBtn') && ($('redoBtn').onclick = redoDraw);
+  $('chart').addEventListener('dblclick', ev => {
+    if (ev.target.closest('#styleBar,#ctxmenu')) return;
+    if (sel) { renderStyleBar(); return; }
+    if (window.TVUI) TVUI.openIndDialog(); else openIndPop();
+  });
+  $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('anaClose').onclick = () => { $('anaModal').hidden = true; }; $('trClose').onclick = $('trDone').onclick = () => { $('tradeModal').hidden = true; if (!$('anaModal').hidden) openAnalytics(); renderDock(); }; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
   applyLook();
   $('soundBtn').onclick = () => { settings.sound = !settings.sound; saveSettings(); refresh(); if (settings.sound) beep(SND.fill); };
   $('sideBtn').onclick = () => { settings.side = !settings.side; saveSettings(); refresh(); };
@@ -1447,7 +1727,15 @@ async function init() {
   await Promise.race([cloud.syncNow(true), new Promise(r => setTimeout(r, 4000))]);   // adopt the other device's newer state before deciding what to show
   syncTicketUI(); setTab(settings.tab); refresh();
   Icons.hydrate();
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E };
+  if (window.TVUI) TVUI.bind({
+    LS, Icons, toast, esc, MARKETS,
+    insts: () => insts, getSettings: () => settings, saveSettings, getS: () => S, getInst: () => inst, getChart: () => chart, getDraw: () => draw,
+    saveDraw, layoutSvg, nowT, dayStr, fmtTime, loadDay, startSession,
+    openInst(sym) { const i = insts.find(x => x.sym === sym); if (!i) return; if (S && S.live && !S.ended) { toast('warn', 'Live session', 'The live session stays on the current instrument. End it first to switch.'); return; } confirmNew(i.market, i.sym); },
+    pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
+    px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop,
+  });
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, E, TVUI: window.TVUI, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw };
   if (S && !S.ended) setPlaying(true);
 }
 const EXTRA_HELP = [];
@@ -1456,19 +1744,32 @@ EXTRA_KEYS.a = openAnalytics; EXTRA_KEYS.j = () => openTrade(account.trades[acco
 EXTRA_KEYS.l = () => { settings.look.layout = settings.look.layout === 'dual' ? 'single' : 'dual'; saveSettings(); applyLook(); }; EXTRA_KEYS[','] = openSettings;
 EXTRA_HELP.push([['A'], 'Analytics dashboard'], [['J'], 'Journal the last trade'], [['L'], 'One / two chart layout'], [[','], 'Settings (costs, colours, layout)']);
 function onKey(e) {
-  if (e.key === 'Escape') { $('ctxmenu').hidden = true; closePop(); if (S) { $('sumModal').hidden = true; $('startModal').hidden = true; } $('setModal').hidden = true; $('anaModal').hidden = true; if (!$('tradeModal').hidden) $('trDone').click(); setTool('cursor'); return; }
-  if (e.target.closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === 'Escape') { $('ctxmenu').hidden = true; closePop(); if (window.TVUI) TVUI.closeMenus(); deselectDraw(); if (S) { $('sumModal').hidden = true; $('startModal').hidden = true; } $('setModal').hidden = true; $('anaModal').hidden = true; const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on'); if (!$('tradeModal').hidden) $('trDone').click(); setTool('cursor'); return; }
+  if (e.target.closest('input,textarea,select')) return;
+  if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+    if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); e.shiftKey ? redoDraw() : undoDraw(); return; }
+    if (e.key === 'y' || e.key === 'Y') { e.preventDefault(); redoDraw(); return; }
+    return;
+  }
+  if (e.altKey) {
+    const map = { h: 'hline', t: 'trend', f: 'fib', g: 'fib', r: 'rect', v: 'vline', c: 'cursor', x: 'crosshair', e: 'emoji', p: 'pos' };
+    const t = map[e.key.toLowerCase()]; if (t) { e.preventDefault(); setTool(t); }
+    return;
+  }
   if (!$('startModal').hidden || !$('sumModal').hidden || !$('anaModal').hidden || !$('tradeModal').hidden || !$('setModal').hidden) return;
   const k = e.key;
+  if (k === 'Delete' || k === 'Backspace') { if (sel) { e.preventDefault(); deleteSelected(); } return; }
   if (k === ' ') { e.preventDefault(); if (S) setPlaying(!S.playing); }
   else if (k === 'b' || k === 'B') marketOrder('long');
   else if (k === 's' || k === 'S') marketOrder('short');
   else if (k === 'f' || k === 'F') flatten('flatten');
   else if (k === '?') openHelp();
+  else if (k === '/') { e.preventDefault(); const ss = $('symSearch'); if (ss) { ss.focus(); ss.select(); } }
   else if (TOOL_KEYS[k.toLowerCase()]) setTool(tool === TOOL_KEYS[k.toLowerCase()] ? 'cursor' : TOOL_KEYS[k.toLowerCase()]);
-  else if (k === 'i' || k === 'I') openIndPop();
+  else if (k === 'i' || k === 'I') { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }
   else if (EXTRA_KEYS[k.toLowerCase()]) EXTRA_KEYS[k.toLowerCase()]();
   else if ('1234'.includes(k) && k) { settings.tf = [60, 300, 900, 3600][+k - 1]; saveSettings(); if (S) setChartData(); refresh(); }
+  else if (k.length === 1 && /[a-zA-Z0-9]/.test(k) && window.TVUI) TVUI.onTypeSearch(k);
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 init().catch(e => { console.error(e); document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f66;padding:20px">${esc(e.stack || e)}</pre>`); });

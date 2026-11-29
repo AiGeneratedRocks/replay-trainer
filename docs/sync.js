@@ -39,6 +39,9 @@
     const sid = out.session && out.session.id, cands = [L.eq, R.eq].filter(e => e && e.sid === sid && e.pts);
     out.eq = cands.length ? cands.sort((a, b) => b.pts.length - a.pts.length)[0] : null;
     out.draw = lww(L.draw, R.draw);
+    out.templates = lww(L.templates, R.templates);
+    out.watchlist = lww(L.watchlist, R.watchlist);
+    out.alerts = lww(L.alerts, R.alerts);
     out.notes = {};
     for (const k of new Set([...Object.keys(L.notes || {}), ...Object.keys(R.notes || {})])) out.notes[k] = lww((L.notes || {})[k], (R.notes || {})[k]);
     out.played = [...new Set([...(L.played || []), ...(R.played || [])])].sort();
@@ -60,13 +63,16 @@
     if (s.session) k.session = stable(s.session);
     if (s.eq) k.eq = stable(s.eq);
     if (s.draw) k.draw = stable(s.draw);
+    if (s.templates) k.templates = stable(s.templates);
+    if (s.watchlist) k.watchlist = stable(s.watchlist);
+    if (s.alerts) k.alerts = stable(s.alerts);
     if (s.notes && Object.keys(s.notes).length) k.notes = stable(s.notes);
     if (s.played && s.played.length) k.played = stable(s.played);
     return k;
   }
   function fromKeys(map) {
     const P = k => { try { return map[k] == null ? null : JSON.parse(map[k]); } catch (e) { return null; } };
-    const s = { account: P('account'), trades: [], settings: P('settings'), session: P('session'), eq: P('eq'), draw: P('draw'), notes: P('notes') || {}, played: P('played') || [] };
+    const s = { account: P('account'), trades: [], settings: P('settings'), session: P('session'), eq: P('eq'), draw: P('draw'), templates: P('templates'), watchlist: P('watchlist'), alerts: P('alerts'), notes: P('notes') || {}, played: P('played') || [] };
     if (s.account) {
       const pre = 'trades:' + (s.account.epoch || 0) + ':';
       for (const k of Object.keys(map)) if (k.startsWith(pre)) for (const t of P(k) || []) s.trades.push(t);

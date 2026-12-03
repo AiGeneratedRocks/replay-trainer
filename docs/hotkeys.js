@@ -178,7 +178,9 @@
     if (r.disabled) { if (host.toast) host.toast('warn', 'Interval', r.hint); return; }
     if (!r.ok) { if (host.toast) host.toast('warn', 'Interval', r.hint || ('Cannot use “' + inp.value + '”.')); return; }
     closeInterval();
-    if (host.setTf) host.setTf(r.id || r.sec);
+    const tok = r.id || r.sec;
+    if (host.setTf) host.setTf(tok);
+    if (host.rememberInterval) host.rememberInterval(tok);
   }
 
   function openHelp() {
@@ -280,13 +282,28 @@
   }
   function runQuick(i) { const it = quickItems[i]; if (it && it.run) it.run(); }
 
+  // Mac Option remaps e.key (Option+T is "†"). Shortcuts follow the physical key.
+  function eventKey(e) {
+    const c = e.code || '';
+    if (/^Key[A-Z]$/.test(c)) return c.slice(3).toLowerCase();
+    if (/^Digit[0-9]$/.test(c)) return c.slice(5);
+    if (/^Numpad[0-9]$/.test(c)) return c.slice(6);
+    if (c === 'Minus' || c === 'NumpadSubtract') return '-';
+    if (c === 'Equal' || c === 'NumpadAdd') return '+';
+    if (c === 'Slash') return '/';
+    if (c === 'Comma') return ',';
+    if (c === 'Period') return '.';
+    const k = e.key || '';
+    return k.length === 1 ? k.toLowerCase() : k;
+  }
+
   function handle(e) {
     if (!host) return false;
     const k = e.key;
     const mod = !!(e.ctrlKey || e.metaKey);
     const alt = !!e.altKey;
     const sh = !!e.shiftKey;
-    const letter = k.length === 1 ? k.toLowerCase() : k;
+    const letter = eventKey(e);
 
     if (k === 'Escape') {
       if (intervalOpen()) { e.preventDefault(); closeInterval(); return true; }
@@ -421,8 +438,8 @@
     if (k === '?') { e.preventDefault(); openHelp(); return true; }
     if (k === '/') { e.preventDefault(); host.openIndicators && host.openIndicators(); return true; }
     if (k === '.') { e.preventDefault(); host.openLayoutMenu && host.openLayoutMenu(); return true; }
-    if (k === ',') { e.preventDefault(); openInterval(host.tfName ? host.tfName(host.settings && host.settings().tf) : '', true); return true; }
-    if (/^[0-9]$/.test(k)) { e.preventDefault(); openInterval(k, false); return true; }
+    if (letter === ',' && !sh) { e.preventDefault(); openInterval(host.tfName ? host.tfName(host.settings && host.settings().tf) : '', true); return true; }
+    if (/^[0-9]$/.test(letter) && !sh) { e.preventDefault(); openInterval(letter, false); return true; }
     if (k.length === 1 && /[a-zA-Z]/.test(k) && !mod && !alt) {
       e.preventDefault();
       host.openSearch && host.openSearch(k);
@@ -474,7 +491,7 @@
   }
 
   return {
-    parseIntervalInput, CATALOG, counts, bind, handle,
+    parseIntervalInput, eventKey, CATALOG, counts, bind, handle,
     openInterval, closeInterval, applyInterval, openHelp, closeHelp, openQuick, closeQuick, isMac, kbd,
   };
 });

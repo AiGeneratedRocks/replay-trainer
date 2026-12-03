@@ -50,7 +50,7 @@ const NAKED_IND = { pack: 'naked1', vol: false, vwap: false, levels: false, sess
   fstoch: true, fK: 3, fD: 3, fRsi: 6, fLen: 9,
   ichi: true, ichiTenkan: 9, ichiKijun: 26, ichiSenkou: 52, ichiDisp: 26,
   watson: true, wH: 8, wMult: 3, wWin: 128 };
-const C = { up: '#2ebd85', dn: '#f6465d', acc: '#4c8dff', warn: '#f0b44c' };
+const C = { up: '#089981', dn: '#f23645', acc: '#2962ff', warn: '#f0b44c' };
 
 let insts = [], inst = null, S = null;
 const savedSettings = LS.get('settings', {});
@@ -211,13 +211,25 @@ function tfList() {
 }
 function renderTfs() {
   const box = $('tfs'); if (!box) return;
-  const st = tfMenuState(), fav = st.fav || [];
+  const st = tfMenuState(), fav = (st.fav || []).slice();
+  if (settings.tf != null && !fav.some(f => tfEq(f, settings.tf) || tfName(f) === tfName(settings.tf))) fav.push(settings.tf);
   box.innerHTML = fav.map(tf => `<button type="button" data-tf="${esc(String(tf))}">${tfName(tf)}</button>`).join('') +
     '<input id="tfCustom" hidden placeholder="81m" title="Custom timeframe" autocomplete="off">';
   const lbl = $('tfMenuLbl'); if (lbl) lbl.textContent = tfName(settings.tf);
   if (window.TVLAY) TVLAY.onMainInterval(settings.tf);
   document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', tfEq(b.dataset.tf, settings.tf)));
   applySecondsVisible();
+}
+function rememberInterval(sec) {
+  const spec = typeof sec === 'number'
+    ? (sec < 60 ? { kind: 'time', sec, id: sec + 's' } : { kind: 'time', sec })
+    : E.parseSpec(sec);
+  const tok = spec ? canonTf(spec) : sec;
+  if (tok == null || tok === '') return;
+  const st = tfMenuState();
+  const inCat = Intervals.SECTIONS.some(s => s.items.some(i => tfEq(i.id || i.sec, tok)));
+  if (!inCat && !(st.custom || []).some(c => tfEq(c, tok))) { saveTfMenu(Intervals.addCustom(st, tok)); return; }
+  if (!(tfMenuState().fav || []).some(f => tfEq(f, tok))) saveTfMenu(Intervals.toggleFav(tfMenuState(), tok));
 }
 function setTf(sec) {
   if (typeof sec === 'number' && isFinite(sec) && sec >= 1) {
@@ -258,13 +270,14 @@ function renderTfMenu() {
         <span class="star ${(st.fav || []).some(f => tfEq(f, sec)) ? 'on' : ''}" data-star="${esc(String(sec))}">★</span></button>`;
     }
   }
-  h += `<div class="add"><b>Add custom interval…</b>
-    <div class="addrow"><input id="tfAddN" type="number" min="1" step="1" placeholder="81">
-      <select id="tfAddU"><option value="s">Seconds</option><option value="m">Minutes</option><option value="h">Hours</option><option value="D">Days</option><option value="W">Weeks</option><option value="M">Months</option><option value="T">Ticks</option><option value="R">Range</option></select>
+  h = `<div class="add"><b>Type your own</b>
+    <div class="addrow"><input id="tfAddN" type="text" placeholder="22, 81m, 9h, 5s, 10T" autocomplete="off" spellcheck="false">
       <button type="button" id="tfAddGo">Add</button></div>
-    <div class="why">Seconds, ticks and ranges use recent public trades (or an approximate 1-minute path when those files are not on hand). Minutes and up aggregate from 1-minute data (9m, 27m, 81m, 3h, 9h, 3D, …).</div>
-  </div>`;
+    <div class="why">A bare number is minutes, same as TradingView. 22 is 22 minutes. Add s, h, D, W, M, T or R when you need them.</div>
+  </div>` + h;
   menu.innerHTML = h;
+  const add = $('tfAddN');
+  if (add) add.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); document.getElementById('tfAddGo').click(); } });
 }
 function openTfMenu() {
   const menu = $('tfMenu'), btn = $('tfMenuBtn'); if (!menu || !btn) return;
@@ -274,6 +287,7 @@ function openTfMenu() {
   menu.style.left = Math.min(r.left, innerWidth - 300) + 'px';
   menu.style.top = (r.bottom + 6) + 'px';
   menu.hidden = false; btn.classList.add('open');
+  const add = $('tfAddN'); if (add) add.focus();
 }
 function closeTfMenu() { const m = $('tfMenu'); if (m) m.hidden = true; $('tfMenuBtn') && $('tfMenuBtn').classList.remove('open'); }
 
@@ -305,13 +319,13 @@ function toast(kind, title, msg) {
 function initChart() {
   chart = LightweightCharts.createChart($('chart'), {
     autoSize: true,
-    layout: { background: { color: '#000000' }, textColor: '#8591a8', fontFamily: 'Trebuchet MS, Inter, sans-serif', fontSize: 11 },
-    grid: { vertLines: { color: '#111826' }, horzLines: { color: '#111826' } },
-    rightPriceScale: { borderColor: '#1f2839', scaleMargins: { top: 0.1, bottom: 0.16 } },
-    timeScale: { borderColor: '#1f2839', timeVisible: true, secondsVisible: false, rightOffset: 12, barSpacing: 9,
+    layout: { background: { color: '#131722' }, textColor: '#d1d4dc', fontFamily: 'Trebuchet MS, sans-serif', fontSize: 11, attributionLogo: false },
+    grid: { vertLines: { color: '#2a2e39' }, horzLines: { color: '#2a2e39' } },
+    rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.1, bottom: 0.16 } },
+    timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: true, rightOffset: 12, barSpacing: 9,
       tickMarkFormatter: (time, type) => type >= 3 ? hhmm(time) : fmtTime(time, { month: 'short', day: '2-digit' }) },
     localization: { timeFormatter: t => full(t) },
-    crosshair: { mode: 0, vertLine: { color: '#4c5a7a', labelBackgroundColor: '#2a3550' }, horzLine: { color: '#4c5a7a', labelBackgroundColor: '#2a3550' } },
+    crosshair: { mode: 0, vertLine: { color: '#9598a1', labelBackgroundColor: '#131722' }, horzLine: { color: '#9598a1', labelBackgroundColor: '#131722' } },
   });
   const ctype = (settings.look && settings.look.ctype) || 'candles';
   series = chart.addSeries(seriesCtor(ctype), { upColor: C.up, downColor: C.dn, borderVisible: false, wickUpColor: C.up, wickDownColor: C.dn });
@@ -342,9 +356,7 @@ function setApproxBanner(on) {
 }
 function applySecondsVisible() {
   if (!chart) return;
-  const s = curSpec();
-  const sec = s.kind === 'time' && s.sec < 60;
-  try { chart.applyOptions({ timeScale: { secondsVisible: sec, timeVisible: true } }); } catch (e) {}
+  try { chart.applyOptions({ timeScale: { secondsVisible: true, timeVisible: true } }); } catch (e) {}
 }
 async function loadHiResForSession() {
   if (!S || !inst) return;
@@ -672,7 +684,7 @@ function openIndPop() {
 
 // ---------------- trading costs, chart look, dual-chart layout ----------------
 const COSTS_DEF = { on: false, crypto: 0.1, forex: 3.5, futures: 2.25, cfd: 0, spread: 1 };
-const LOOK_DEF = { up: '#2ebd85', dn: '#f6465d', grid: true, layout: 'single', tf2: 900 };
+const LOOK_DEF = { up: '#089981', dn: '#f23645', grid: true, layout: 'single', tf2: 900 };
 const costCat = i => !i ? 'cfd' : i.market === 'crypto' ? 'crypto' : i.market === 'forex' ? 'forex' : i.source === 'yahoo' ? 'futures' : 'cfd';
 const COST_LBL = { crypto: ['Crypto', '% of notional / side'], forex: ['Forex & metals', '$ per lot / side'], futures: ['Futures (ES, NQ, CL, GC)', '$ per contract / side'], cfd: ['Index & commodity CFDs', '$ per unit / side'] };
 window.COST_LBL = COST_LBL;
@@ -682,6 +694,7 @@ function applyCosts() {
 }
 function scaleMode() { const L = settings.look; if (L.scale === 'pct') return 2; if (L.scale === 'index') return 3; if (L.scale === 'regular') return 0; return (L.scale === 'log' || L.log) ? 1 : 0; }
 function applyLook() {
+  migrateLookBg();
   const L = settings.look; if (!chart) return;
   applySeriesLook();
   chart.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } });
@@ -697,8 +710,8 @@ let chart2 = null, series2 = null, c2Lines = [], c2Last = 0;
 function ensureChart2() {
   if (chart2) return;
   chart2 = LightweightCharts.createChart($('chart2'), { autoSize: true,
-    layout: { background: { color: '#000000' }, textColor: '#8591a8', fontFamily: 'Inter, sans-serif', fontSize: 11 },
-    grid: { vertLines: { color: '#111826' }, horzLines: { color: '#111826' } }, rightPriceScale: { borderColor: '#1f2839' },
+    layout: { background: { color: '#131722' }, textColor: '#d1d4dc', fontFamily: 'Trebuchet MS, sans-serif', fontSize: 11, attributionLogo: false },
+    grid: { vertLines: { color: '#2a2e39' }, horzLines: { color: '#2a2e39' } }, rightPriceScale: { borderColor: '#2a2e39' },
     timeScale: { borderColor: '#1f2839', timeVisible: true, secondsVisible: false, rightOffset: 6, barSpacing: 7, tickMarkFormatter: (time, type) => type >= 3 ? hhmm(time) : fmtTime(time, { month: 'short', day: '2-digit' }) },
     localization: { timeFormatter: t => full(t) }, crosshair: { mode: 0 } });
   series2 = chart2.addSeries(LightweightCharts.CandlestickSeries, { upColor: C.up, downColor: C.dn, borderVisible: false, wickUpColor: C.up, wickDownColor: C.dn });
@@ -1766,7 +1779,7 @@ async function restoreSession() {
     draw = drawFor(inst.sym);
     setChartData(); resetTicketForInst(true); loadHourly(S);
     return true;
-  } catch (e) { S = null; return false; }
+  } catch (e) { console.error(e); S = null; return false; }
 }
 
 // ---------------- playback ----------------
@@ -2029,7 +2042,15 @@ function ticketBridge() {
 
 function migrateLookBg() {
   const L = settings.look || (settings.look = {});
-  if (!L.bg || L.bg === '#080b12') { L.bg = '#000000'; if (!L.bg2 || L.bg2 === '#131722') L.bg2 = '#000000'; }
+  const before = [L.bg, L.bg2, L.up, L.dn, L.gridVColor, L.gridHColor, L.crossColor].join();
+  const oldBg = !L.bg || ['#080b12', '#000000', '#111112', '#0b0e14', '#ffffff', '#fff'].includes(String(L.bg).toLowerCase());
+  if (oldBg) { L.bg = '#131722'; L.bg2 = '#131722'; }
+  if (!L.up || L.up === '#2ebd85' || L.up === '#26a756') L.up = '#089981';
+  if (!L.dn || L.dn === '#f6465d' || L.dn === '#f5394f') L.dn = '#f23645';
+  if (!L.gridVColor || ['#111826', '#e0e3eb', '#f0f3fa'].includes(L.gridVColor)) L.gridVColor = '#2a2e39';
+  if (!L.gridHColor || ['#111826', '#e0e3eb', '#f0f3fa'].includes(L.gridHColor)) L.gridHColor = '#2a2e39';
+  if (!L.crossColor || ['#4c5a7a', '#9598a1'].includes(L.crossColor)) L.crossColor = '#758696';
+  if (before !== [L.bg, L.bg2, L.up, L.dn, L.gridVColor, L.gridHColor, L.crossColor].join()) { settings.ts = Date.now(); saveSettings(); }
 }
 migrateLookBg();
 function refresh() {
@@ -2038,7 +2059,9 @@ function refresh() {
   set('tbBalance', money(account.balance)); set('tbEquity', money(eq)); set('tbPnl', money(u, true), cls(u));
   set('sEquity', money(eq)); set('sBalance', money(account.balance)); set('sPnl', money(u, true), cls(u)); const sp = sessionPnl(); set('sSess', money(sp, true), cls(sp));
   $('clock').textContent = have ? fmtTime(nowT(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--';
-  $('clockDate').textContent = '';
+  $('clockDate').textContent = have ? fmtTime(nowT(), { weekday: 'short', month: 'short', day: '2-digit', year: 'numeric' }) : '';
+  const bb = $('bbClock');
+  if (bb) bb.textContent = have ? fmtTime(nowT(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' + (settings.tz || 'UTC').split('/').pop().replace(/_/g, ' ') : '';
   document.title = have && inst ? (inst.short || inst.sym) : 'Replay Trainer';
   $('instSym').textContent = inst ? (inst.short || inst.sym) : 'Select market'; $('instSub').textContent = inst ? MARKETS[inst.market] : '';
   if (window.TVLAY && inst) TVLAY.onMainSymbol(inst.sym);
@@ -2483,7 +2506,43 @@ function openMore() {
 }
 
 // ---------------- init ----------------
+function bindInstantTips() {
+  if (document.getElementById('tip')) return;
+  const tip = document.createElement('div');
+  tip.id = 'tip'; tip.hidden = true;
+  document.body.appendChild(tip);
+  const hostOf = el => el && el.closest && el.closest('button, a, select, [role="button"]');
+  const labelOf = el => {
+    const b = hostOf(el); if (!b || b.id === 'tip') return '';
+    if (b.title) { b.dataset.tip = b.title; b.removeAttribute('title'); }
+    const name = (b.dataset.tip || b.getAttribute('aria-label') || '').trim();
+    if (name) return name;
+    const text = (b.innerText || '').replace(/\s+/g, ' ').trim();
+    return text.length && text.length < 48 ? text : '';
+  };
+  const place = b => {
+    const r = b.getBoundingClientRect();
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = r.left + r.width / 2 - w / 2;
+    let y = r.bottom + 6;
+    if (y + h > innerHeight - 4) y = r.top - h - 6;
+    tip.style.left = Math.max(4, Math.min(x, innerWidth - w - 4)) + 'px';
+    tip.style.top = Math.max(4, y) + 'px';
+  };
+  document.addEventListener('pointerover', e => {
+    const b = hostOf(e.target), name = labelOf(e.target);
+    if (!b || !name) { tip.hidden = true; return; }
+    tip.textContent = name; tip.hidden = false; place(b);
+  }, true);
+  document.addEventListener('pointerout', e => {
+    const b = hostOf(e.target); if (!b) return;
+    if (hostOf(e.relatedTarget) === b) return;
+    tip.hidden = true;
+  }, true);
+  document.addEventListener('pointerdown', () => { tip.hidden = true; }, true);
+}
 async function init() {
+  bindInstantTips();
   Icons.hydrate();
   applyMobile(); mq.addEventListener('change', applyMobile); window.addEventListener('resize', applyMobile);
   if (mq.matches && !LS.get('settingsTouched', false)) settings.dock = false;
@@ -2508,10 +2567,10 @@ async function init() {
   });
   document.addEventListener('click', e => {
     if (e.target && e.target.id === 'tfAddGo') {
-      const n = ($('tfAddN') && $('tfAddN').value) || '', u = ($('tfAddU') && $('tfAddU').value) || 'm';
-      const sec = E.parseTf(n + u);
-      if (!sec) { toast('error', 'Interval', 'Enter a number and a unit (seconds, minutes, hours, days, weeks, months, ticks or range).'); return; }
-      saveTfMenu(Intervals.addCustom(tfMenuState(), canonTf(E.parseSpec(sec) || sec))); setTf(sec); closeTfMenu();
+      const n = ($('tfAddN') && $('tfAddN').value) || '';
+      const sec = E.parseTf(n);
+      if (!sec) { toast('error', 'Interval', 'Type 22, 81m, 9h, 3D, 5s or 10T.'); return; }
+      setTf(sec); rememberInterval(sec); closeTfMenu();
     }
   });
 
@@ -2519,12 +2578,43 @@ async function init() {
   bindReplayBar(); bindMarquee();
   $('paneMaxBtn') && ($('paneMaxBtn').onclick = ev => { ev.stopPropagation(); togglePaneMax(0); });
   if ($('chartarea')) $('chartarea').addEventListener('dblclick', ev => { if (tool === 'path' && channelPts.length >= 2) { ev.preventDefault(); finishPath(); return; } if (ev.target.closest('#drawsvg g, #overlay, #replayBar, #liveBar')) return; if (window.TVLAY && TVLAY.mode() !== '1') togglePaneMax(0); });
+  bindHotkeys();
   $('goBtn').onclick = goLive;
   $('moreBtn').onclick = openMore;
   $('liveGoBtn').onclick = openLiveModal; $('lvInst').onchange = liveDefault; $('lvGo').onclick = goLiveFromModal; $('lvCancel').onclick = $('lvClose').onclick = () => { $('liveModal').hidden = true; };
   $('lvEnd').onclick = endLive;
   addEventListener('pagehide', () => saveSession()); document.addEventListener('visibilitychange', () => { if (document.hidden) saveSession(); else if (S && S.live) liveTick(); });
-  $('tools').onclick = e => { if (e.target.closest('.tg-chev') || e.target.closest('button.dis,[disabled]')) return; const b = e.target.closest('button'); if (!b || !b.dataset.tool) return; setTool(b.dataset.tool); };
+  $('tools').onclick = e => {
+    const chev = e.target.closest('.tg-chev');
+    const bare = e.target.closest('.tg-main:not([data-tool])');
+    if (chev || bare) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      const g = (chev || bare).closest('.tg');
+      const open = g.classList.contains('open');
+      document.querySelectorAll('#tools .tg.open').forEach(x => x.classList.remove('open'));
+      if (!open) {
+        g.classList.add('open');
+        const fly = g.querySelector('.fly'), r = g.getBoundingClientRect();
+        if (fly) { fly.style.left = Math.round(r.right + 6) + 'px'; fly.style.top = Math.round(Math.min(r.top, innerHeight - 280)) + 'px'; }
+      }
+      return;
+    }
+    if (e.target.closest('button.dis,[disabled]')) return;
+    const b = e.target.closest('button[data-tool]'); if (!b) return;
+    const g = b.closest('.tg');
+    if (g && b.closest('.fly')) {
+      const main = g.querySelector('.tg-main');
+      if (main) {
+        main.dataset.tool = b.dataset.tool;
+        main.title = b.getAttribute('title') || '';
+        const ic = b.querySelector('i[data-icon]'), mic = main.querySelector('i[data-icon]');
+        if (ic && mic) { mic.setAttribute('data-icon', ic.getAttribute('data-icon')); if (window.Icons) Icons.hydrate(main); }
+      }
+      g.classList.remove('open');
+    }
+    setTool(b.dataset.tool);
+  };
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('#tools')) document.querySelectorAll('#tools .tg.open').forEach(x => x.classList.remove('open')); });
   $('clearDraw').onclick = () => { pushUndo(); draw = emptyDraw(); saveDraw(); setTool('cursor'); if (window.TVUI) TVUI.renderObjects(); };
   const togFlag = (key, btn, cls) => { drawFlags[key] = !drawFlags[key]; btn && btn.classList.toggle('on', drawFlags[key]); if (cls) document.body.classList.toggle(cls, drawFlags[key]); };
   $('magnetBtn') && ($('magnetBtn').onclick = () => togFlag('magnet', $('magnetBtn')));
@@ -2645,16 +2735,8 @@ function replaySpeed() {
   return (v > 0 && isFinite(v)) ? v : 1;
 }
 function renderReplayBar() {
-  const bar = $('replayBar'); if (!bar) return;
-  const live = !!(S && S.live && !S.ended);
-  bar.hidden = !S || live;
-  if (bar.hidden) { replayPick = false; return; }
-  const play = $('rbPlay');
-  if (play) { play.innerHTML = icon(S.playing ? 'pause' : 'play', 16); play.title = S.playing ? 'Pause' : 'Play'; play.classList.toggle('on', !!S.playing); }
-  const pick = $('rbPick'); if (pick) pick.classList.toggle('on', !!replayPick);
-  const spd = $('rbSpeed'); if (spd && document.activeElement !== spd) spd.value = String(settings.speed || 1);
-  const hint = $('rbHint');
-  if (hint) hint.textContent = replayPick ? 'Click a bar to start the replay there.' : (S.playing ? 'Playing' : 'Paused');
+  const bar = $('replayBar'); if (bar) bar.hidden = true;
+  replayPick = false;
   const maxBtn = $('paneMaxBtn');
   if (maxBtn) maxBtn.hidden = !window.TVLAY || TVLAY.mode() === '1';
 }
@@ -2935,7 +3017,7 @@ function bindHotkeys() {
   bindChartHotkeys();
   HOTKEYS.bind({
     $, settings: () => settings, saveSettings, setTf, tfName,
-    setTool, setPlaying, step, flatten: () => flatten('flatten'),
+    setTool, setPlaying, step, flatten: () => flatten('flatten'), rememberInterval,
     openTicket, closeTicket, toggleTicket, marketOrder, placePendingFromTicket,
     undoDraw, redoDraw, deleteSelected, deselectDraw,
     hasSelection: () => selectedAll().length > 0,

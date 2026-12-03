@@ -44,10 +44,10 @@
 
   function paneOpts() {
     const L = (settings().look) || {};
-    const bg = L.bg || '#080b12';
+    const bg = L.bg || '#131722';
     return {
       autoSize: true,
-      layout: { background: { color: bg }, textColor: '#8591a8', fontFamily: 'Trebuchet MS, Inter, sans-serif', fontSize: L.fontSize || 11 },
+      layout: { background: { color: bg }, textColor: '#d1d4dc', fontFamily: 'Trebuchet MS, Inter, sans-serif', fontSize: L.fontSize || 11, attributionLogo: false },
       grid: { vertLines: { color: L.gridVColor || '#111826', visible: L.grid !== false }, horzLines: { color: L.gridHColor || '#111826', visible: L.grid !== false } },
       rightPriceScale: { borderColor: '#1f2839', scaleMargins: { top: 0.08, bottom: 0.12 } },
       timeScale: { borderColor: '#1f2839', timeVisible: true, secondsVisible: false, rightOffset: 8, barSpacing: 7 },

@@ -98,8 +98,6 @@ input[type=number]{-moz-appearance:textfield}input::-webkit-outer-spin-button,in
 #gate{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:4}
 #gate[hidden]{display:none}
 #goBtn{font-size:20px;padding:16px 56px;border-radius:12px}
-body.live .brand{display:none}
-body.live #clockDate{display:none}
 #pauseBtn[hidden]{display:none}
 #moreBtn{font-weight:700;letter-spacing:1px}
 
@@ -702,9 +700,7 @@ body.dual #chart2wrap{display:block} /* legacy 2-chart until layout manager take
 #rrail{background:#0b0e14;width:38px}
 body{font:12.5px/1.35 Inter,"Trebuchet MS",sans-serif}
 
-/* Desktop Supercharts chrome: clock + account chips leave the top bar */
 @media (min-width: 901px) {
-  body:not(.mobile) #topbar .desk-hide { display: none !important; }
   body:not(.mobile) #bottombar #tz {
     max-width: 150px; height: 22px; margin: 0 8px 0 4px; padding: 0 4px;
     background: transparent; border: 0; color: #d1d4dc;
@@ -764,7 +760,75 @@ body.mobile #replayBar{left:8px;right:8px;bottom:8px;transform:none;width:auto;m
 #chartgrid.pane-max .is-max,#chartgrid.pane-max #chartarea.is-max{grid-column:1 / -1;grid-row:1 / -1}
 #selBox{position:absolute;border:1px dashed #4c8dff;background:#4c8dff22;pointer-events:none;z-index:8}
 g[data-k].sel .vis,g[data-k].sel .box,g[data-k].sel .circ,g[data-k].sel .fibl{filter:drop-shadow(0 0 3px #fff8)}
+
+/* TradingView dark. Default. */
+:root{
+  --bg0:#131722;--bg1:#131722;--bg2:#1e222d;--bg3:#2a2e39;
+  --bd:#2a2e39;--bd2:#363a45;
+  --tx:#d1d4dc;--mut:#787b86;--dim:#787b86;
+  --up:#089981;--dn:#f23645;--acc:#2962ff;--warn:#f0b44c;
+  --top-h:38px;
+}
+body{background:#131722;color:#d1d4dc;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Trebuchet MS",Roboto,Ubuntu,sans-serif}
+.brand{display:flex !important}
+.brand b{display:none}
+#topbar{height:38px;gap:2px;padding:0 4px;background:#131722;border-bottom:1px solid #2a2e39;color:#d1d4dc}
+.inst-btn{flex:none;height:28px;padding:0 8px;border:0;border-radius:4px;background:transparent;white-space:nowrap}
+.inst-btn:hover{background:#2a2e39}
+.inst-sym{font-size:15px;font-weight:600;white-space:nowrap;color:#d1d4dc}
+.inst-sub{font-size:11px;color:#787b86}
+#symSearch{width:132px;height:28px;padding:0 8px;border:0;border-radius:4px;background:transparent;color:#d1d4dc}
+#symSearch:focus{background:#2a2e39}
+.pills{background:transparent;border:0;padding:0;gap:0;border-radius:0}
+#tfs.fav-tfs{display:flex !important}
+.pills button{height:28px;padding:0 7px;border-radius:4px;color:#b2b5be;font-weight:400;font-size:13px}
+.pills button.on{background:transparent;color:#2962ff;font-weight:600}
+#ctypeBtn,#tplBtn,#tfMenuBtn{height:28px;border:0;border-radius:4px;background:transparent;color:#d1d4dc;font-weight:400}
+#ctypeBtn:hover,#tplBtn:hover,#tfMenuBtn:hover,#tfMenuBtn.open{background:#2a2e39}
+.icon-btn{width:28px;height:28px;border-radius:4px;color:#b2b5be}
+.icon-btn:hover:not(:disabled){background:#2a2e39;color:#d1d4dc}
+.trade-btn{height:28px;padding:0 10px;border-radius:4px;background:#2962ff;color:#fff;font-weight:600;font-size:13px}
+#tools{width:52px;background:#131722;border-right:1px solid #2a2e39;padding:2px 0}
+#tools button{width:36px;height:34px;border-radius:4px;color:#b2b5be}
+#tools button.on{background:transparent;color:#2962ff}
+#tools .tg-chev{opacity:1;color:#787b86;width:14px;min-width:14px}
+#rrail,#bottombar,#dock{background:#131722;border-color:#2a2e39;color:#d1d4dc}
+#workspace,#chartarea,#chartgrid,#chart{background:#131722}
+#bottombar{height:32px;color:#b2b5be}
+#bbClock{margin-left:auto;color:#d1d4dc;font:13px/1 "Trebuchet MS",sans-serif;font-variant-numeric:tabular-nums}
+.clockbox{display:flex !important;color:#d1d4dc}
+#clock{color:#d1d4dc;font-variant-numeric:tabular-nums}
+#gate{background:transparent;align-items:flex-end;padding-bottom:40px;pointer-events:none}
+.gatebox{pointer-events:auto;flex-direction:row;gap:6px;background:#1e222df2;border:1px solid #2a2e39;border-radius:6px;padding:6px 8px;box-shadow:0 8px 24px #000a}
+.gate-kicker,.gate-note{display:none}
+#goBtn{min-width:0;height:28px;padding:0 14px;border-radius:4px;background:#2962ff;border-color:#2962ff;color:#fff;font-size:13px;font-weight:600}
+.live-go{height:28px;padding:0 10px;border-radius:4px;border:1px solid #363a45;background:transparent;color:#d1d4dc;font-size:13px}
 .fiblx{cursor:pointer;fill:#f6465d;font:10px Inter,sans-serif}
 #eventMarks{position:absolute;inset:0;pointer-events:none;z-index:4}
 .ev-mark{position:absolute;transform:translate(-50%,-100%);font:10px Inter,sans-serif;background:#1e222d;border:1px solid #2a2e39;border-radius:3px;padding:1px 4px;color:#d1d4dc;white-space:nowrap}
 .ev-mark.div{border-color:#2ebd85}.ev-mark.split{border-color:#f0b44c}.ev-mark.earn{border-color:#4c8dff}
+#tools .fly,#tfMenu,#cmpMenu,#layoutMenu,.tv-fly,#rpanel{background:#1e222d;border-color:#2a2e39;color:#d1d4dc}
+#tools .fly button,#tfMenu button,#legend{color:#d1d4dc}
+#replayBar{display:none !important}
+@media (min-width:901px){
+  #topbar #symSearch,#topbar #syncBtn,#topbar #soundBtn,#topbar #anaBtn,#topbar #helpBtn,#topbar #pauseBtn,#topbar .clockbox,#topbar .stat-chip{display:none !important}
+  #instSub,#ctypeLbl,#tplLbl{display:none !important}
+  #indBtn{width:auto;padding:0 8px;gap:6px;font-size:14px;font-weight:400;color:#d1d4dc}
+  #tfMenuBtn{width:28px;padding:0;font-size:14px;color:#b2b5be}
+  #instBtn{font-size:16px}
+}
+#rpanel{width:340px;background:#131722;color:#d1d4dc}
+.wl-cols,.wl-row{display:grid;grid-template-columns:1.15fr .85fr .7fr .72fr 14px;gap:6px;align-items:center}
+.wl-cols{padding:6px 10px 2px;font-size:11px;color:#787b86}
+.wl-row{padding:4px 10px;font-size:12px}
+.wl-row b{font-weight:600}
+.wl-row .last,.wl-row .chg{text-align:right;font-variant-numeric:tabular-nums}
+.wl-row.on{background:#1e222d;box-shadow:inset 0 0 0 1px #434651}
+.wl-row .x{opacity:0}
+.wl-row:hover .x{opacity:1}
+.wl-quote{padding:12px 12px 8px;border-top:1px solid #2a2e39}
+.wl-quote b{font-size:14px}
+.wl-quote .px{margin-top:4px;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+.pos{color:#089981}.neg{color:#f23645}
+#tip{position:fixed;z-index:500;pointer-events:none;background:#131722;color:#fff;font:12px/1.2 "Trebuchet MS",sans-serif;padding:4px 8px;border-radius:4px;white-space:nowrap;box-shadow:0 4px 14px #0006}
+#tip[hidden]{display:none !important}

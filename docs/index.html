@@ -9,16 +9,16 @@
 <div id="app">
   <header id="topbar">
     <div class="brand"><span class="logo" data-icon="chart-candlestick" data-size="20"></span><b>Replay<span>Trainer</span></b></div>
-    <button id="instBtn" class="inst-btn"><span class="inst-sym" id="instSym">Select market</span><span class="inst-sub" id="instSub"></span><i data-icon="chevron-down" data-size="14"></i></button>
+    <button id="instBtn" class="inst-btn" title="Symbol"><span class="inst-sym" id="instSym">Select market</span><span class="inst-sub" id="instSub"></span></button>
+    <div class="pills fav-tfs" id="tfs"></div>
+    <button id="tfMenuBtn" title="Intervals"><i data-icon="chevron-down" data-size="14"></i><span id="tfMenuLbl" hidden>1m</span></button>
     <button id="cmpBtn" class="icon-btn" title="Compare symbol">+</button>
     <input id="symSearch" type="search" placeholder="Search symbol" autocomplete="off" spellcheck="false">
-    <div class="pills fav-tfs" id="tfs"></div>
-    <button id="tfMenuBtn" title="Interval"><span id="tfMenuLbl">1m</span><i data-icon="chevron-down" data-size="12"></i></button>
     <button id="ctypeBtn" title="Chart type"><i data-icon="chart-candlestick"></i><span id="ctypeLbl">Candles</span></button>
-    <button class="icon-btn" id="indBtn" title="Indicators (I)" data-pop><i data-icon="activity"></i></button>
-    <button id="tplBtn" title="Indicator templates"><i data-icon="layers" data-size="14"></i><span id="tplLbl">Templates</span><i data-icon="chevron-down" data-size="12"></i></button>
+    <button class="icon-btn" id="indBtn" title="Indicators" data-pop><i data-icon="activity"></i><span>Indicators</span></button>
+    <button id="tplBtn" title="Indicator templates"><i data-icon="layers" data-size="14"></i><span id="tplLbl">Templates</span></button>
+    <button class="icon-btn" id="alertBtn" title="Alert"><i data-icon="bell"></i></button>
     <div class="grow"></div>
-    <button class="icon-btn" id="alertBtn" title="Alerts"><i data-icon="bell"></i></button>
     <button class="icon-btn" id="pauseBtn" title="Pause" hidden><i data-icon="pause" data-size="18"></i></button>
     <button class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)"><i data-icon="undo-2"></i></button>
     <button class="icon-btn" id="redoBtn" title="Redo (Ctrl+Y)"><i data-icon="redo-2"></i></button>
@@ -163,7 +163,7 @@
         <div id="legend"></div>
         <svg id="drawsvg"></svg>
         <div id="overlay"></div>
-        <div id="gate"><div class="gatebox"><button id="goBtn" class="btn primary big">Go</button><button id="liveGoBtn" class="btn big live-go"><span class="dot"></span> Go Live · 76 h</button></div></div>
+        <div id="gate"><div class="gatebox"><p class="gate-kicker">Real speed. No fast forward.</p><button id="goBtn" class="btn primary big">Go</button><button id="liveGoBtn" class="btn big live-go"><span class="dot"></span> Go Live · 76 h</button><p class="gate-note">Go opens a past day. Go Live runs the last 76 hours on the clock.</p></div></div>
         <div id="replayBar" hidden>
           <button type="button" id="rbPick" title="Select a bar as the replay start">Select bar</button>
           <button type="button" id="rbPlay" title="Play / pause" class="icon-btn"></button>
@@ -210,7 +210,7 @@
       <button id="dwBtn" data-panel="data" title="Data Window"><i data-icon="sigma"></i></button>
     </aside>
     <aside id="rpanel">
-      <div class="rp-head"><span id="rpTitle">Watchlist</span><span class="grow"></span><button class="icon-btn" id="rpClose"><i data-icon="x"></i></button></div>
+      <div class="rp-head"><span id="rpTitle">Watchlist</span><span class="grow"></span><button class="icon-btn" id="rpClose" title="Close"><i data-icon="x"></i></button></div>
       <div id="rpWatch">
         <input class="rp-search" id="wlSearch" type="search" placeholder="Search all assets">
         <div id="wlBody"></div>

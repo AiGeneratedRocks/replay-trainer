@@ -33,6 +33,13 @@ it('parses second, tick and range interval box values', () => {
   assert.equal(r.ok, true); assert.equal(r.kind, 'range'); assert.equal(r.id, '100R');
 });
 
+it('Mac Option shortcuts use the physical key, not the typed character', () => {
+  assert.equal(HK.eventKey({ code: 'KeyT', key: '†' }), 't');
+  assert.equal(HK.eventKey({ code: 'KeyL', key: '¬' }), 'l');
+  assert.equal(HK.eventKey({ code: 'Digit2', key: '2' }), '2');
+  assert.equal(HK.eventKey({ code: 'Comma', key: ',' }), ',');
+});
+
 it('a bare number means minutes', () => {
   assert.equal(HK.parseIntervalInput('3').sec, 180);
   assert.equal(HK.parseIntervalInput('3m').sec, 180);

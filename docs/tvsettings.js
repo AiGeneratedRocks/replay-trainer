@@ -5,9 +5,9 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   const $ = id => document.getElementById(id);
   const LOOK = {
-    up: '#2ebd85', dn: '#f6465d',
-    upBorder: '#2ebd85', dnBorder: '#f6465d',
-    upWick: '#2ebd85', dnWick: '#f6465d',
+    up: '#089981', dn: '#f23645',
+    upBorder: '#089981', dnBorder: '#f23645',
+    upWick: '#089981', dnWick: '#f23645',
     bodyOn: true, borderOn: false, wickOn: true,
     colorOnPrevClose: false,
     precision: 'default',
@@ -15,10 +15,10 @@
     statusIndTitle: true, statusIndArgs: false, statusIndVal: true,
     priceLabel: true, highLow: false, countdown: false, indLabels: true,
     scale: 'log', log: true, lockRatio: false, scaleSide: 'right', invert: false,
-    bg: '#000000', bg2: '#000000', bgGrad: false,
+    bg: '#131722', bg2: '#131722', bgGrad: false,
     grid: true, gridVert: true, gridHorz: true,
-    gridVColor: '#111826', gridHColor: '#111826',
-    crossColor: '#4c5a7a', crossStyle: 0, crossWidth: 1,
+    gridVColor: '#2a2e39', gridHColor: '#2a2e39',
+    crossColor: '#758696', crossStyle: 0, crossWidth: 1,
     watermark: false, watermarkOp: 12, fontSize: 12,
     marginTop: 10, marginBottom: 16, rightOffset: 12,
     buySellBtns: true, orderLines: true, execMarkers: true,
@@ -597,22 +597,22 @@
     if (!chart || !look) return;
     const L = mergeLook(look);
     const bg = L.bgGrad
-      ? { type: 'gradient', topColor: L.bg || '#000000', bottomColor: L.bg2 || '#000000' }
-      : { type: 'solid', color: L.bg || '#000000' };
+      ? { type: 'gradient', topColor: L.bg || '#131722', bottomColor: L.bg2 || '#131722' }
+      : { type: 'solid', color: L.bg || '#131722' };
     const mode = L.scale === 'pct' ? 2 : L.scale === 'index' ? 3 : (L.scale === 'log' || (L.log && L.scale !== 'regular')) ? 1 : 0;
     try {
       chart.applyOptions({
-        layout: { background: bg, textColor: '#8591a8', fontFamily: 'Trebuchet MS, Inter, sans-serif', fontSize: L.fontSize || 11 },
+        layout: { background: bg, textColor: '#d1d4dc', fontFamily: 'Trebuchet MS, sans-serif', fontSize: L.fontSize || 11, attributionLogo: false },
         grid: {
-          vertLines: { visible: L.grid !== false && L.gridVert !== false, color: L.gridVColor || '#111826' },
-          horzLines: { visible: L.grid !== false && L.gridHorz !== false, color: L.gridHColor || '#111826' }
+          vertLines: { visible: L.grid !== false && L.gridVert !== false, color: L.gridVColor || '#2a2e39' },
+          horzLines: { visible: L.grid !== false && L.gridHorz !== false, color: L.gridHColor || '#2a2e39' }
         },
         crosshair: {
-          vertLine: { color: L.crossColor || '#4c5a7a', style: L.crossStyle || 0, width: L.crossWidth || 1, labelBackgroundColor: '#2a3550' },
-          horzLine: { color: L.crossColor || '#4c5a7a', style: L.crossStyle || 0, width: L.crossWidth || 1, labelBackgroundColor: '#2a3550' }
+          vertLine: { color: L.crossColor || '#758696', style: L.crossStyle || 0, width: L.crossWidth || 1, labelBackgroundColor: '#363a45' },
+          horzLine: { color: L.crossColor || '#758696', style: L.crossStyle || 0, width: L.crossWidth || 1, labelBackgroundColor: '#363a45' }
         },
-        timeScale: { rightOffset: L.rightOffset == null ? 12 : L.rightOffset },
-        rightPriceScale: {
+        timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: true, rightOffset: L.rightOffset == null ? 12 : L.rightOffset },
+        rightPriceScale: { borderColor: '#2a2e39',
           visible: L.scaleSide !== 'left' && L.scaleSide !== 'hidden',
           mode, invertScale: !!L.invert, alignLabels: true,
           scaleMargins: { top: (L.marginTop == null ? 10 : L.marginTop) / 100, bottom: (L.marginBottom == null ? 16 : L.marginBottom) / 100 }
@@ -706,15 +706,6 @@
       });
     }
     nav.addEventListener('click', ev => {
-      const chev = ev.target.closest('.tg-chev');
-      if (chev) {
-        ev.preventDefault(); ev.stopPropagation();
-        const g = chev.closest('.tg');
-        const open = g.classList.contains('open');
-        nav.querySelectorAll('.tg.open').forEach(x => x.classList.remove('open'));
-        if (!open) { g.classList.add('open'); placeFly(g); }
-        return;
-      }
       const item = ev.target.closest('.fly [data-tool]');
       if (item) {
         const g = item.closest('.tg');

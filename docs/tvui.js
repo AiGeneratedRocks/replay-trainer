@@ -27,9 +27,9 @@
 
   function sectionOf(i) { return (SECTIONS.find(s => s.test(i)) || { id: 'other', name: 'Other' }); }
 
-  function loadWL() { return Object.assign({ ts: 0, syms: DEFAULT_WL.syms.slice() }, host.LS.get('watchlist', DEFAULT_WL)); }
-  function saveWL(w) { w.ts = Date.now(); host.LS.set('watchlist', w); host.touchSync && host.touchSync(); }
-  function loadAL() { return Object.assign({ ts: 0, list: [] }, host.LS.get('alerts', { ts: 0, list: [] })); }
+  function loadWL() { const base = { ts: 0, syms: DEFAULT_WL.syms.slice() }; if (!host || !host.LS) return base; return Object.assign(base, host.LS.get('watchlist', DEFAULT_WL)); }
+  function saveWL(w) { if (!host || !host.LS) return; w.ts = Date.now(); host.LS.set('watchlist', w); host.touchSync && host.touchSync(); }
+  function loadAL() { const base = { ts: 0, list: [] }; if (!host || !host.LS) return base; return Object.assign(base, host.LS.get('alerts', base)); }
   function saveAL(a) { a.ts = Date.now(); host.LS.set('alerts', a); host.touchSync && host.touchSync(); renderAlerts(); }
 
   function loadTpl() { const st = TPL.loadStore(host.LS.get('templates', null)); return st; }
@@ -136,14 +136,17 @@
       const sec = sectionOf(i); (by[sec.id] = by[sec.id] || []).push(i);
     }
     const cur = host.getInst() && host.getInst().sym;
-    let h = '';
+    const px = (i, v) => v == null ? '—' : (host.pxFor ? host.pxFor(i, v) : String(v));
+    let h = '<div class="wl-cols"><span>Symbol</span><span>Last</span><span>Chg</span><span>Chg%</span><span></span></div>';
     for (const s of SECTIONS) {
       const rows = by[s.id] || []; if (!rows.length) continue;
       h += `<div class="wl-sec"><h4>${s.name}</h4>`;
       for (const i of rows) {
         const q = quotes[i.sym] || {};
         const chg = q.chg, cls = chg > 0 ? 'pos' : chg < 0 ? 'neg' : '';
-        h += `<div class="wl-row ${i.sym === cur ? 'on' : ''}" data-s="${i.sym}"><b>${host.esc(i.short || i.sym)}</b><span>${q.last != null ? (host.pxFor ? host.pxFor(i, q.last) : (q.last != null ? String(q.last) : '—')) : '—'}</span><span class="chg ${cls}">${chg == null ? '' : (chg >= 0 ? '+' : '') + (q.pct != null ? q.pct.toFixed(2) + '%' : '')}</span><span class="chg ${cls}">${chg == null ? '' : (host.pxFor ? host.pxFor(i, Math.abs(chg)) : String(Math.abs(chg)))}</span><button class="x" data-del="${i.sym}">×</button></div>`;
+        const pts = chg == null ? '' : (chg >= 0 ? '+' : '−') + px(i, Math.abs(chg));
+        const pct = q.pct == null ? '' : (q.pct >= 0 ? '+' : '') + q.pct.toFixed(2) + '%';
+        h += `<div class="wl-row ${i.sym === cur ? 'on' : ''}" data-s="${i.sym}"><b>${host.esc(i.short || i.sym)}</b><span class="last">${px(i, q.last)}</span><span class="chg ${cls}">${pts}</span><span class="chg ${cls}">${pct}</span><button class="x" data-del="${i.sym}" title="Remove">×</button></div>`;
       }
       h += `</div>`;
     }
@@ -156,11 +159,10 @@
   function showDetail(sym) {
     const i = host.insts().find(x => x.sym === sym), box = $('wlDetail'); if (!box || !i) return;
     const q = quotes[sym] || {}, days = i.days || [];
-    box.innerHTML = `<h3>${host.esc(i.short || i.sym)}</h3>
-      <div>${host.esc(i.name || '')} · ${host.esc(host.MARKETS[i.market] || i.market)}</div>
-      <div style="margin-top:6px">Last ${q.last != null ? (host.pxFor ? host.pxFor(i, q.last) : (q.last != null ? String(q.last) : '—')) : '—'} ${q.pct != null ? `<span class="${q.chg > 0 ? 'pos' : q.chg < 0 ? 'neg' : ''}">${q.pct.toFixed(2)}%</span>` : ''}</div>
-      <div class="muted">Data ${days[0] || '—'} to ${days[days.length - 1] || '—'}</div>
-      <div class="muted">Spread ${i.spread || 0} · multiplier ${i.mult || 1}</div>`;
+    const cls = q.chg > 0 ? 'pos' : q.chg < 0 ? 'neg' : '';
+    const last = q.last != null ? (host.pxFor ? host.pxFor(i, q.last) : String(q.last)) : '—';
+    const pct = q.pct != null ? (q.pct >= 0 ? '+' : '') + q.pct.toFixed(2) + '%' : '';
+    box.innerHTML = `<div class="wl-quote"><b>${host.esc(i.short || i.sym)}</b><div class="muted">${host.esc(i.name || '')}</div><div class="px">${last} ${pct ? `<span class="${cls}">${pct}</span>` : ''}</div><div class="muted">Data ${days[0] || '—'} to ${days[days.length - 1] || '—'}</div></div>`;
   }
   async function refreshQuotes() {
     if (!host.loadDay || qBusy) return; qBusy = 1;
@@ -293,7 +295,7 @@
     const L = host.getSettings().look;
     $('bbLog') && $('bbLog').classList.toggle('on', !!L.log);
     $('bbPct') && $('bbPct').classList.toggle('on', L.scale === 'pct');
-    const clk = $('bbClock'); if (clk) clk.textContent = host.nowT() ? host.fmtTime(host.nowT(), { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + '  ' + (host.getSettings().tz || '') : '';
+    const clk = $('bbClock'); if (clk && host.nowT()) { const tz = (host.getSettings().tz || 'UTC').split('/').pop().replace(/_/g, ' '); clk.textContent = host.fmtTime(host.nowT(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' + tz; }
   }
   function toggleLog() { const L = host.getSettings().look; L.log = !L.log; L.scale = L.log ? 'log' : (L.scale === 'pct' ? 'pct' : 'normal'); host.saveSettings(); host.applyLook(); syncToggles(); }
   function togglePct() { const L = host.getSettings().look; L.scale = L.scale === 'pct' ? (L.log ? 'log' : 'normal') : 'pct'; host.saveSettings(); host.applyLook(); syncToggles(); }

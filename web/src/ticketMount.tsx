@@ -1,21 +1,21 @@
-import '@astryxdesign/core/astryx.css'
-import '@astryxdesign/theme-neutral/fonts.css'
-import { Theme } from '@astryxdesign/core/theme'
-import { createRoot } from 'react-dom/client'
+/** @jsxImportSource preact */
+import './ticket.css'
+import { render } from 'preact'
 import { Ticket } from './screens/Ticket'
-import { replayTheme } from './theme'
 
 let started = false
 
-/** One root inside the legacy #side shell. Safe to call from the loader and from main. */
+/** Mount once, inside the legacy #side shell. Pending stays until this commit's click handlers exist. */
 export function mountTicket(): void {
   if (started) return
   const host = document.getElementById('ticket-root')
   if (!host) return
-  started = true
-  createRoot(host).render(
-    <Theme theme={replayTheme} mode="dark">
-      <Ticket />
-    </Theme>,
-  )
+  const go = () => {
+    if (started || !window.__rt) return
+    started = true
+    host.setAttribute('data-ticket-pending', '')
+    render(<Ticket />, host)
+  }
+  if (window.__rt) go()
+  else window.addEventListener('rt:ready', go, { once: true })
 }

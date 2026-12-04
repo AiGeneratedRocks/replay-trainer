@@ -8,12 +8,14 @@
   #rt-legacy { color-scheme: normal; }
 }
 body.mobile #ticket-root input { font-size: 16px; }
-</style><meta charset="utf-8"><title>Replay Trainer</title>
+</style>
+<meta charset="utf-8"><title>Replay Trainer</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0d121c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Replay">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  </head>
+  <link rel="modulepreload" crossorigin href="./ui/ticketMount-BwiWTbll.js"><link rel="preload" as="style" href="./ui/ticketMount-fAkBaT6n.css">
+</head>
 <body>
 <div id="rt-legacy" data-astryx-theme="app">
 <div id="app">
@@ -247,7 +249,7 @@ body.mobile #ticket-root input { font-size: 16px; }
         <button class="icon-btn" id="ticketPop" title="Pop out to a new window">↗</button>
         <button class="icon-btn" id="sheetClose" title="Close"><i data-icon="x" data-size="16"></i><i class="sheet-chev" data-icon="chevron-down" data-size="16"></i></button>
       </div>
-      <div id="ticket-root"></div>
+      <div id="ticket-root" data-ticket-pending></div>
     </aside>
   </div>
 

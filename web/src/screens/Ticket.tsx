@@ -1,12 +1,5 @@
-import { useSyncExternalStore } from 'react'
-import { Badge } from '@astryxdesign/core/Badge'
-import { Button } from '@astryxdesign/core/Button'
-import { Card } from '@astryxdesign/core/Card'
-import { HStack, VStack } from '@astryxdesign/core/Layout'
-import { ProgressBar } from '@astryxdesign/core/ProgressBar'
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl'
-import { Text } from '@astryxdesign/core/Text'
-import { TextInput } from '@astryxdesign/core/TextInput'
+/** @jsxImportSource preact */
+import { useLayoutEffect, useState } from 'preact/hooks'
 
 const EMPTY: TicketState = {
   equity: '-', balance: '-', pnl: '-', pnlTone: 'flat', sess: '-', sessTone: 'flat',
@@ -31,176 +24,169 @@ function act(name: string, payload?: Record<string, unknown>) {
   window.__rt?.ticketAction?.(name, payload)
 }
 
-function toneColor(tone: TicketTone): 'up' | 'down' | 'primary' {
-  if (tone === 'up') return 'up'
-  if (tone === 'down') return 'down'
-  return 'primary'
+function field(name: string) {
+  return (e: Event) => {
+    const el = e.currentTarget
+    if (el instanceof HTMLInputElement) act(name, { value: el.value })
+  }
 }
 
-function statusVariant(status: string): 'info' | 'success' | 'error' | 'neutral' {
-  if (status === 'PASSED') return 'success'
-  if (status === 'FAILED') return 'error'
-  if (status === 'ACTIVE') return 'info'
-  return 'neutral'
+function toneClass(tone: TicketTone): string | undefined {
+  if (tone === 'up') return 'tk-up'
+  if (tone === 'down') return 'tk-dn'
+  return undefined
+}
+
+function Seg(props: {
+  id: string
+  label: string
+  attr: string
+  value: string
+  tiny?: boolean
+  items: { value: string; label: string; id?: string; disabled?: boolean }[]
+  onPick: (value: string) => void
+}) {
+  return (
+    <div className={props.tiny ? 'seg tiny' : 'seg'} id={props.id} role="group" aria-label={props.label}>
+      {props.items.map((item) => (
+        <button
+          key={item.value}
+          type="button"
+          id={item.id}
+          {...{ [props.attr]: item.value }}
+          className={props.value === item.value ? 'on' : undefined}
+          disabled={item.disabled}
+          onClick={() => props.onPick(item.value)}
+        >{item.label}</button>
+      ))}
+    </div>
+  )
 }
 
 export function Ticket() {
-  const view = useSyncExternalStore(subscribe, snapshot, snapshot)
+  const [view, setView] = useState(snapshot())
   const chal = view.chal
+  useLayoutEffect(() => {
+    setView(snapshot())
+    document.getElementById('ticket-root')?.removeAttribute('data-ticket-pending')
+    return subscribe(() => setView(snapshot()))
+  }, [])
 
   return (
-    <VStack gap={1} width="100%">
-      <Card id="acct" padding={2}>
-        <VStack gap={1}>
-          <HStack hAlign="between" vAlign="center">
-            <Text type="label" color="secondary">Equity</Text>
-            <Text id="sEquity" size="lg" weight="bold" hasTabularNumbers>{view.equity}</Text>
-          </HStack>
-          <HStack gap={2} hAlign="between">
-            <VStack gap={0}>
-              <Text type="supporting" color="secondary">Balance</Text>
-              <Text id="sBalance" weight="semibold" hasTabularNumbers>{view.balance}</Text>
-            </VStack>
-            <VStack gap={0}>
-              <Text type="supporting" color="secondary">Open P&L</Text>
-              <Text id="sPnl" weight="semibold" hasTabularNumbers color={toneColor(view.pnlTone)}>{view.pnl}</Text>
-            </VStack>
-            <VStack gap={0}>
-              <Text type="supporting" color="secondary">Session P&L</Text>
-              <Text id="sSess" weight="semibold" hasTabularNumbers color={toneColor(view.sessTone)}>{view.sess}</Text>
-            </VStack>
-          </HStack>
-        </VStack>
-      </Card>
+    <>
+      <section className="tk-card" id="acct">
+        <div className="tk-row">
+          <span className="tk-k">Equity</span>
+          <b className="tk-v" id="sEquity">{view.equity}</b>
+        </div>
+        <div className="tk-grid">
+          <div><div className="tk-k">Balance</div><b className="tk-v" id="sBalance">{view.balance}</b></div>
+          <div><div className="tk-k">Open P&L</div><b className={'tk-v ' + (toneClass(view.pnlTone) || '')} id="sPnl">{view.pnl}</b></div>
+          <div><div className="tk-k">Session P&L</div><b className={'tk-v ' + (toneClass(view.sessTone) || '')} id="sSess">{view.sess}</b></div>
+        </div>
+      </section>
 
       {chal ? (
-        <Card id="chalCard" padding={2}>
-          <VStack gap={1}>
-            <HStack hAlign="between" vAlign="center">
-              <Text weight="bold">{chal.name}</Text>
-              <Badge label={chal.status} variant={statusVariant(chal.status)} />
-            </HStack>
-            <Text type="supporting" color="secondary">Profit target</Text>
-            <Text weight="semibold" hasTabularNumbers color={chal.pnlUp ? 'up' : chal.pnlDown ? 'down' : 'primary'}>{chal.pnlText}</Text>
-            <ProgressBar label="Profit target" isLabelHidden value={chal.targetPct} variant="success" />
-            {chal.daily ? (
-              <VStack gap={1}>
-                <HStack hAlign="between">
-                  <Text type="supporting" color="secondary">{chal.daily.label}</Text>
-                  <Text weight="semibold" hasTabularNumbers>{chal.daily.text}</Text>
-                </HStack>
-                <ProgressBar label={chal.daily.label} isLabelHidden value={chal.daily.pct} variant={chal.daily.hot ? 'error' : 'warning'} />
-              </VStack>
-            ) : (
-              <HStack hAlign="between">
-                <Text type="supporting" color="secondary">Daily loss</Text>
-                <Text type="supporting" color="secondary">none</Text>
-              </HStack>
-            )}
-            <HStack hAlign="between">
-              <Text type="supporting" color="secondary">Max drawdown {chal.ddLabel}</Text>
-              <Text weight="semibold" hasTabularNumbers>{chal.floorText}</Text>
-            </HStack>
-            <ProgressBar label="Max drawdown" isLabelHidden value={chal.ddPct} variant={chal.ddHot ? 'error' : 'warning'} />
-            {chal.consistency ? <Text type="supporting" color="secondary">{chal.consistency}</Text> : null}
-            <HStack hAlign="between">
-              <Text type="supporting" color="secondary">Trading days</Text>
-              <Text weight="semibold" hasTabularNumbers>{chal.days}</Text>
-            </HStack>
-            {chal.block ? <Text type="supporting" color="secondary">{chal.block}</Text> : null}
-            {chal.reason ? <Text type="supporting" color="secondary">{chal.reason}</Text> : null}
-            {chal.canClose ? <Button id="chalEnd" label="Close challenge" variant="secondary" width="100%" onClick={() => act('chalEnd')} /> : null}
-          </VStack>
-        </Card>
+        <section className="tk-card" id="chalCard">
+          <div className="tk-row">
+            <b>{chal.name}</b>
+            <span className={'badge' + (chal.status === 'PASSED' ? ' ok' : chal.status === 'FAILED' ? ' bad' : '')}>{chal.status}</span>
+          </div>
+          <div className="tk-k">Profit target</div>
+          <b className={'tk-v ' + (chal.pnlUp ? 'tk-up' : chal.pnlDown ? 'tk-dn' : '')}>{chal.pnlText}</b>
+          <div className="bar" role="progressbar" aria-label="Profit target" aria-valuenow={Math.round(chal.targetPct)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: chal.targetPct + '%' }} /></div>
+          {chal.daily ? (
+            <>
+              <div className="tk-row"><span className="tk-k">{chal.daily.label}</span><b className="tk-v">{chal.daily.text}</b></div>
+              <div className={'bar' + (chal.daily.hot ? ' hot' : ' warn')} role="progressbar" aria-label={chal.daily.label} aria-valuenow={Math.round(chal.daily.pct)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: chal.daily.pct + '%' }} /></div>
+            </>
+          ) : (
+            <div className="tk-row"><span className="tk-k">Daily loss</span><span className="tk-k">none</span></div>
+          )}
+          <div className="tk-row"><span className="tk-k">Max drawdown {chal.ddLabel}</span><b className="tk-v">{chal.floorText}</b></div>
+          <div className={'bar' + (chal.ddHot ? ' hot' : ' warn')} role="progressbar" aria-label="Max drawdown" aria-valuenow={Math.round(chal.ddPct)} aria-valuemin={0} aria-valuemax={100}><span style={{ width: chal.ddPct + '%' }} /></div>
+          {chal.consistency ? <div className="hint">{chal.consistency}</div> : null}
+          <div className="tk-row"><span className="tk-k">Trading days</span><b className="tk-v">{chal.days}</b></div>
+          {chal.block ? <div className="hint">{chal.block}</div> : null}
+          {chal.reason ? <div className="hint">{chal.reason}</div> : null}
+          {chal.canClose ? <button type="button" className="btn" id="chalEnd" onClick={() => act('chalEnd')}>Close challenge</button> : null}
+        </section>
       ) : (
-        <VStack id="chalCard" hidden />
+        <section id="chalCard" hidden />
       )}
 
-      <Card padding={2}>
-        <VStack gap={1}>
-          <Text id="unitLbl" type="supporting" color="secondary" hidden={!view.unitLbl}>{view.unitLbl || ' '}</Text>
-          <SegmentedControl id="ordType" label="Order type" size="sm" layout="fill" value={view.type} onChange={(value) => act('type', { type: value })}>
-            <SegmentedControlItem label="Market" value="market" data-ot="market" />
-            <SegmentedControlItem label="Limit" value="limit" data-ot="limit" />
-            <SegmentedControlItem label="Stop" value="stop" data-ot="stop" />
-          </SegmentedControl>
-          <HStack gap={1} vAlign="center" width="100%">
-            <Button
-              id="sell"
-              label={view.sellLabel}
-              variant="destructive"
-              width="100%"
-              style={{ flex: '1 1 0', background: 'var(--color-error)', color: 'var(--color-on-error)' }}
-              onClick={() => act('order', { side: 'short' })}
-            >
-              <VStack gap={0}>
-                <Text weight="bold">{view.sellLabel}</Text>
-                <Text id="bidPx" weight="bold" hasTabularNumbers>{view.bid}</Text>
-              </VStack>
-            </Button>
-            <Text id="sprd" type="supporting" color="secondary" hasTabularNumbers>{view.spread}</Text>
-            <Button
-              id="buy"
-              label={view.buyLabel}
-              variant="primary"
-              width="100%"
-              style={{ flex: '1 1 0', background: 'var(--color-success)', color: 'var(--color-on-success)' }}
-              onClick={() => act('order', { side: 'long' })}
-            >
-              <VStack gap={0}>
-                <Text weight="bold">{view.buyLabel}</Text>
-                <Text id="askPx" weight="bold" hasTabularNumbers>{view.ask}</Text>
-              </VStack>
-            </Button>
-          </HStack>
-          <HStack id="priceField" gap={1} vAlign="end" hidden={view.type === 'market'}>
-            <TextInput id="limitPrice" label="Order price" size="sm" width="100%" inputMode="decimal" value={view.limit} onChange={(value) => act('limit', { value })} />
-            <Button id="lpNow" label="now" size="sm" variant="secondary" tooltip="Use current price" onClick={() => act('limitNow')} />
-          </HStack>
-          <HStack hAlign="between" vAlign="center">
-            <Text type="label" color="secondary">Size <Text id="sizeUnit" type="inherit" color="inherit">{view.sizeUnit}</Text></Text>
-            <SegmentedControl id="sizeMode" label="Size mode" size="sm" value={view.sizeMode} onChange={(value) => act('sizeMode', { mode: value })}>
-              <SegmentedControlItem label="Size" value="size" data-sm="size" />
-              <SegmentedControlItem label="Risk" value="risk" data-sm="risk" />
-            </SegmentedControl>
-          </HStack>
-          <VStack id="sizeBox" gap={1} hidden={view.sizeMode === 'risk'}>
-            <TextInput id="size" label="Size" isLabelHidden size="sm" inputMode="decimal" value={view.size} onChange={(value) => act('size', { value })} />
-            <HStack id="presets" gap={1} wrap="wrap">
-              {view.presets.map((preset) => (
-                <Button key={preset.value} label={preset.value} size="sm" data-v={preset.value} variant={preset.on ? 'primary' : 'secondary'} onClick={() => act('preset', { value: preset.value })} />
-              ))}
-            </HStack>
-          </VStack>
-          <VStack id="riskBox" gap={1} hidden={view.sizeMode !== 'risk'}>
-            <HStack gap={1} vAlign="end">
-              <TextInput id="riskVal" label="Risk" isLabelHidden size="sm" width="100%" inputMode="decimal" value={view.riskVal} onChange={(value) => act('risk', { value })} />
-              <SegmentedControl id="riskMode" label="Risk unit" size="sm" value={view.riskMode} onChange={(value) => act('riskMode', { mode: value })}>
-                <SegmentedControlItem label="%" value="pct" data-rm="pct" />
-                <SegmentedControlItem label="$" value="usd" data-rm="usd" />
-              </SegmentedControl>
-            </HStack>
-            <Text id="riskHint" type="supporting" color="secondary">{view.riskHint}</Text>
-          </VStack>
-          <HStack hAlign="between" vAlign="center">
-            <Text type="label" color="secondary">Stops</Text>
-            <SegmentedControl id="stopMode" label="Stop mode" size="sm" value={view.stopMode} onChange={(value) => act('stopMode', { mode: value })}>
-              <SegmentedControlItem label="Price" value="price" data-st="price" />
-              <SegmentedControlItem id="ptsBtn" label={view.ptsLabel} value="pts" data-st="pts" />
-              <SegmentedControlItem label="$" value="usd" data-st="usd" isDisabled={view.usdDisabled} />
-            </SegmentedControl>
-          </HStack>
-          <HStack gap={2}>
-            <TextInput id="sl" label="SL" size="sm" width="100%" inputMode="decimal" placeholder={view.stopPlaceholder} value={view.sl} onChange={(value) => act('sl', { value })} />
-            <TextInput id="tp" label="TP" size="sm" width="100%" inputMode="decimal" placeholder={view.stopPlaceholder} value={view.tp} onChange={(value) => act('tp', { value })} />
-          </HStack>
-          <Text id="rr" type="supporting" color="secondary">{view.rr}</Text>
-          <HStack gap={2}>
-            <Button id="flat" label="Flatten (F)" variant="secondary" width="100%" onClick={() => act('flat')} />
-            <Button id="setstops" label="Update SL/TP" variant="secondary" width="100%" onClick={() => act('stops')} />
-          </HStack>
-        </VStack>
-      </Card>
-    </VStack>
+      <section className="tk-card">
+        <div className="hint" id="unitLbl" hidden={!view.unitLbl}>{view.unitLbl || ' '}</div>
+        <Seg id="ordType" label="Order type" attr="data-ot" value={view.type} onPick={(type) => act('type', { type })} items={[
+          { value: 'market', label: 'Market' },
+          { value: 'limit', label: 'Limit' },
+          { value: 'stop', label: 'Stop' },
+        ]} />
+        <div className="bsrow">
+          <button type="button" className="bs sell" id="sell" onClick={() => act('order', { side: 'short' })}>
+            <span>{view.sellLabel}</span><span className="px" id="bidPx">{view.bid}</span>
+          </button>
+          <div className="spr" id="sprd">{view.spread}</div>
+          <button type="button" className="bs buy" id="buy" onClick={() => act('order', { side: 'long' })}>
+            <span>{view.buyLabel}</span><span className="px" id="askPx">{view.ask}</span>
+          </button>
+        </div>
+        <div className="field" id="priceField" hidden={view.type === 'market'}>
+          <label htmlFor="limitPrice">Order price</label>
+          <div className="inp">
+            <input id="limitPrice" inputMode="decimal" value={view.limit} onInput={field('limit')} />
+            <button type="button" className="mini" id="lpNow" title="Use current price" onClick={() => act('limitNow')}>now</button>
+          </div>
+        </div>
+        <div className="tk-row">
+          <span className="tk-lab">Size <span id="sizeUnit">{view.sizeUnit}</span></span>
+          <Seg id="sizeMode" label="Size mode" attr="data-sm" tiny value={view.sizeMode} onPick={(mode) => act('sizeMode', { mode })} items={[
+            { value: 'size', label: 'Size' },
+            { value: 'risk', label: 'Risk' },
+          ]} />
+        </div>
+        <div className="field" id="sizeBox" hidden={view.sizeMode === 'risk'}>
+          <input id="size" aria-label="Size" inputMode="decimal" value={view.size} onInput={field('size')} />
+          <div className="chips" id="presets">
+            {view.presets.map((preset) => (
+              <button key={preset.value} type="button" className={'mini' + (preset.on ? ' on' : '')} data-v={preset.value} onClick={() => act('preset', { value: preset.value })}>{preset.value}</button>
+            ))}
+          </div>
+        </div>
+        <div className="field" id="riskBox" hidden={view.sizeMode !== 'risk'}>
+          <div className="inp">
+            <input id="riskVal" aria-label="Risk" inputMode="decimal" value={view.riskVal} onInput={field('risk')} />
+            <Seg id="riskMode" label="Risk unit" attr="data-rm" tiny value={view.riskMode} onPick={(mode) => act('riskMode', { mode })} items={[
+              { value: 'pct', label: '%' },
+              { value: 'usd', label: '$' },
+            ]} />
+          </div>
+          <div className="hint" id="riskHint">{view.riskHint}</div>
+        </div>
+        <div className="tk-row">
+          <span className="tk-lab">Stops</span>
+          <Seg id="stopMode" label="Stop mode" attr="data-st" tiny value={view.stopMode} onPick={(mode) => act('stopMode', { mode })} items={[
+            { value: 'price', label: 'Price' },
+            { value: 'pts', label: view.ptsLabel, id: 'ptsBtn' },
+            { value: 'usd', label: '$', disabled: view.usdDisabled },
+          ]} />
+        </div>
+        <div className="two">
+          <div className="field">
+            <label htmlFor="sl">SL</label>
+            <input id="sl" inputMode="decimal" placeholder={view.stopPlaceholder} value={view.sl} onInput={field('sl')} />
+          </div>
+          <div className="field">
+            <label htmlFor="tp">TP</label>
+            <input id="tp" inputMode="decimal" placeholder={view.stopPlaceholder} value={view.tp} onInput={field('tp')} />
+          </div>
+        </div>
+        <div className="hint" id="rr">{view.rr}</div>
+        <div className="two">
+          <button type="button" className="btn" id="flat" onClick={() => act('flat')}>Flatten (F)</button>
+          <button type="button" className="btn" id="setstops" onClick={() => act('stops')}>Update SL/TP</button>
+        </div>
+      </section>
+    </>
   )
 }

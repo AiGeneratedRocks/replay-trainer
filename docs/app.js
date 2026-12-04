@@ -2111,6 +2111,8 @@ function applyTicketChrome() {
   document.body.classList.add('side-off'); // never let the ticket steal chart width
   const btn = $('tradeBtn'); if (btn) btn.classList.toggle('on', !!settings.side || popped);
   if (settings.side && !popped && !isMobileTicket()) placeTicketFromSettings();
+  // Opening the panel (Trade) has to mount the ticket. Startup only preloads it when it is already open.
+  if (settings.side && !popped) pokeTicket();
 }
 function bindTicketDrag() {
   const el = $('side'), handle = $('ticketDrag'); if (!el || !handle) return;

@@ -1,0 +1,77 @@
+/* Ticket-only rules. The full Astryx stylesheet stays on the lazy screens. */
+#ticket-root {
+  --tk-up: #089981;
+  --tk-dn: #f23645;
+  --tk-bg: #1e222d;
+  --tk-line: #2a2e39;
+  --tk-tx: #d1d4dc;
+  --tk-mut: #787b86;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: var(--tk-tx);
+  font: 13px/1.35 Inter, sans-serif;
+}
+#ticket-root .tk-card {
+  background: var(--tk-bg);
+  border: 1px solid var(--tk-line);
+  border-radius: 8px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#ticket-root .tk-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#ticket-root .tk-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+#ticket-root .tk-k { color: var(--tk-mut); font-size: 11px; }
+#ticket-root .tk-v { font-weight: 650; font-variant-numeric: tabular-nums; }
+#ticket-root .tk-up { color: var(--tk-up); }
+#ticket-root .tk-dn { color: var(--tk-dn); }
+#ticket-root .seg { display: flex; gap: 2px; background: #131722; border: 1px solid var(--tk-line); border-radius: 6px; padding: 2px; }
+#ticket-root .seg button { flex: 1; border: 0; background: transparent; color: var(--tk-mut); border-radius: 4px; padding: 4px 6px; font: 600 12px/1.2 Inter, sans-serif; cursor: pointer; }
+#ticket-root .seg button.on { background: #2962ff; color: #fff; }
+#ticket-root .seg button:disabled { opacity: 0.4; cursor: default; }
+#ticket-root .seg.tiny { flex: none; }
+#ticket-root .seg.tiny button { flex: none; padding: 3px 8px; }
+#ticket-root .bsrow { display: flex; align-items: stretch; gap: 6px; }
+#ticket-root .bs { flex: 1; border: 0; border-radius: 8px; color: #fff; padding: 8px 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; font-weight: 800; }
+#ticket-root .bs.sell { background: var(--tk-dn); }
+#ticket-root .bs.buy { background: var(--tk-up); }
+#ticket-root .bs .px { font-size: 15px; font-variant-numeric: tabular-nums; }
+#ticket-root .spr { align-self: center; color: var(--tk-mut); font-size: 11px; min-width: 28px; text-align: center; }
+#ticket-root .field { display: flex; flex-direction: column; gap: 4px; }
+#ticket-root .field label, #ticket-root .tk-lab { color: var(--tk-mut); font-size: 11px; }
+#ticket-root input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #131722;
+  color: var(--tk-tx);
+  border: 1px solid var(--tk-line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font: 13px/1.2 Inter, sans-serif;
+}
+#ticket-root .inp { display: flex; align-items: center; gap: 6px; }
+#ticket-root .inp input { flex: 1; }
+#ticket-root .mini, #ticket-root .btn {
+  border: 1px solid var(--tk-line);
+  background: #131722;
+  color: var(--tk-tx);
+  border-radius: 6px;
+  padding: 6px 8px;
+  cursor: pointer;
+  font: 600 12px/1 Inter, sans-serif;
+}
+#ticket-root .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+#ticket-root .chips button.on { background: #2962ff; color: #fff; border-color: #2962ff; }
+#ticket-root .two { display: flex; gap: 8px; }
+#ticket-root .two > * { flex: 1; }
+#ticket-root .bar { height: 4px; border-radius: 4px; background: #131722; overflow: hidden; }
+#ticket-root .bar > span { display: block; height: 100%; background: var(--tk-up); }
+#ticket-root .bar.warn > span { background: #f0b44c; }
+#ticket-root .bar.hot > span { background: var(--tk-dn); }
+#ticket-root .badge { font-size: 10px; font-weight: 700; letter-spacing: 0.04em; border-radius: 4px; padding: 2px 6px; background: #131722; }
+#ticket-root .badge.ok { color: var(--tk-up); }
+#ticket-root .badge.bad { color: var(--tk-dn); }
+#ticket-root .hint { color: var(--tk-mut); font-size: 11px; }

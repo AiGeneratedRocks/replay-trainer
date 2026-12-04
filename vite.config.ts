@@ -57,12 +57,31 @@ body.mobile #ticket-root input { font-size: 16px; }
       order: 'post',
       handler(html, ctx) {
         let out = html.replace(/<head>/, `<head>\n${block}`)
-        // Vite hoists the module entry into <head>. Put it back after the legacy scripts
-        // so the built page matches web/index.html (the module stays deferred either way).
-        const moduleTag = out.match(/<script type="module"[^>]*\bsrc="[^"]*"[^>]*>\s*<\/script>\s*/)
-        if (moduleTag && moduleTag[0].includes('/ui/main.js')) {
-          out = out.replace(moduleTag[0], '')
-          out = out.replace('<div id="rt-react">', `${moduleTag[0].trim()}\n<div id="rt-react">`)
+        // The lazy UI entry stays after the legacy scripts. The ticket entry stays in <head>
+        // so its download overlaps those scripts.
+        const mainTag = out.match(/<script type="module"[^>]*src="[^"]*\/ui\/main\.js"[^>]*>\s*<\/script>\s*/)
+        if (mainTag) {
+          out = out.replace(mainTag[0], '')
+          out = out.replace('<div id="rt-react">', `${mainTag[0].trim()}\n<div id="rt-react">`)
+        }
+        if (ctx.bundle) {
+          const main = ctx.bundle['ui/main.js']
+          const seen = new Set<string>()
+          const queue = main && main.type === 'chunk' ? main.dynamicImports.filter((file) => file.includes('ticketMount')) : []
+          while (queue.length) {
+            const file = queue.pop()!
+            if (!file || seen.has(file)) continue
+            seen.add(file)
+            const next = ctx.bundle[file]
+            if (next && next.type === 'chunk') queue.push(...next.imports)
+          }
+          for (const file of Object.keys(ctx.bundle)) {
+            if (file.includes('ticketMount') && file.endsWith('.css')) seen.add(file)
+          }
+          const links = [...seen].map((file) => file.endsWith('.css')
+            ? `<link rel="preload" as="style" href="./${file}">`
+            : `<link rel="modulepreload" crossorigin href="./${file}">`).join('')
+          if (links) out = out.replace('</head>', `${links}\n</head>`)
         }
         out = out.replace(/<script\s+src=/g, '<script src=')
         if (ctx.bundle) out = '<!-- Generated from web/index.html by `npm run build`. -->\n' + out
@@ -87,13 +106,18 @@ export default defineConfig(({ command }) => ({
     copyPublicDir: false,
     // CSS imported by the lazy UI chunk must not become a render-blocking <link> in index.html.
     cssCodeSplit: true,
-    // A modulepreload link would fetch the React chunk before the loader's idle wait.
+    // Do not preload the lazy screen graph. The ticket's own chunks are linked from the HTML plugin.
     modulePreload: false,
     rollupOptions: {
       output: {
-        entryFileNames: 'ui/main.js',
+        entryFileNames(chunk) {
+          return (chunk.facadeModuleId || '').includes('ticketEntry') ? 'ui/ticket.js' : 'ui/main.js'
+        },
         chunkFileNames: 'ui/[name]-[hash].js',
         assetFileNames: 'ui/[name]-[hash][extname]',
+        manualChunks(id) {
+          if (id.includes('node_modules/react-dom/') || id.includes('node_modules/react/') || id.includes('node_modules/scheduler/')) return 'react'
+        },
       },
     },
   },

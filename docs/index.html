@@ -1,11 +1,20 @@
+<!-- Generated from web/index.html by `npm run build`. -->
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Replay Trainer</title>
+<html lang="en"><head>
+<style>
+@layer reset, legacy, astryx-base, astryx-theme;
+@import url("./style.css") layer(legacy);
+@layer legacy {
+  #rt-legacy { color-scheme: normal; }
+}
+</style><meta charset="utf-8"><title>Replay Trainer</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0d121c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Replay">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="style.css"></head>
+  </head>
 <body>
+<div id="rt-legacy" data-astryx-theme="app">
 <div id="app">
   <header id="topbar">
     <div class="brand"><span class="logo" data-icon="chart-candlestick" data-size="20"></span><b>Replay<span>Trainer</span></b></div>
@@ -391,6 +400,7 @@
   <div class="mfoot"><div class="grow"></div><button class="btn primary" id="setDone">Done</button></div>
 </div></div>
 
+</div>
 <script src="lightweight-charts.js"></script>
 <script src="icons.js"></script>
 <script src="data-config.js"></script>
@@ -410,4 +420,6 @@
 <script src="tvui.js"></script>
 <script src="hotkeys.js"></script>
 <script src="app.js"></script>
+<script type="module" crossorigin src="./ui/main.js"></script>
+<div id="rt-react"></div>
 </body></html>

@@ -15,6 +15,18 @@ python3 fetch.py                        # last 60 days, all instruments (resumab
 python3 fetch.py --days 150 --only EURUSD,BTCUSDT
 ```
 
+## Develop
+Page source is `web/` (Vite + React). `docs/` is the site GitHub Pages serves. Legacy scripts, `style.css`, and `docs/data/` stay as plain files; the build only writes `docs/index.html` and `docs/ui/`.
+
+```
+npm ci
+npm run dev      # app at the Vite URL; legacy scripts and data come from docs/
+npm run build    # refresh docs/index.html and docs/ui; commit that output
+npm run typecheck
+```
+
+Cloudflare Pages: output directory `docs`. Build command `npm ci && npm run build` (or leave it empty when the committed `docs/` is already current).
+
 ## Using it
 - **Start screen:** pick Random / Crypto / Forex / Futures and an instrument, set the starting balance, press **Start session**. It picks a random weekday you haven't played (remembered in localStorage). Starts: futures/index 8:30 AM CT, forex London or New York open, crypto a random hour. ~3000 history bars are shown before the start. The top-bar instrument picker (search + market tabs) starts a new session too.
 - **Playback bar (bottom of chart):** play/pause, 1x/2x/5x, next-bar, +5m/+15m, **Strict** (locks 1x, disables skip), session progress. Keys: `Space` play/pause, `B` buy, `S` sell, `F` flatten, `→` next bar, `1-4` timeframe (1m/5m/15m/1h), `?` help, `Esc` close.

@@ -2866,6 +2866,7 @@ async function init() {
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
   window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
+  window.dispatchEvent(new Event('rt:ready'));
   bindHotkeys();
   if (S && !S.ended) setPlaying(true);
 }

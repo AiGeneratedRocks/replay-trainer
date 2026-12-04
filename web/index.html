@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Replay Trainer</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d121c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Replay">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+</head>
+<body>
+<div id="rt-legacy" data-astryx-theme="app">
+<div id="app">
+  <header id="topbar">
+    <div class="brand"><span class="logo" data-icon="chart-candlestick" data-size="20"></span><b>Replay<span>Trainer</span></b></div>
+    <button id="instBtn" class="inst-btn" title="Symbol"><span class="inst-sym" id="instSym">Select market</span><span class="inst-sub" id="instSub"></span></button>
+    <div class="pills fav-tfs" id="tfs"></div>
+    <button id="tfMenuBtn" title="Intervals"><i data-icon="chevron-down" data-size="14"></i><span id="tfMenuLbl" hidden>1m</span></button>
+    <button id="cmpBtn" class="icon-btn" title="Compare symbol">+</button>
+    <input id="symSearch" type="search" placeholder="Search symbol" autocomplete="off" spellcheck="false">
+    <button id="ctypeBtn" title="Chart type"><i data-icon="chart-candlestick"></i><span id="ctypeLbl">Candles</span></button>
+    <button class="icon-btn" id="indBtn" title="Indicators" data-pop><i data-icon="activity"></i><span>Indicators</span></button>
+    <button id="tplBtn" title="Indicator templates"><i data-icon="layers" data-size="14"></i><span id="tplLbl">Templates</span></button>
+    <button class="icon-btn" id="alertBtn" title="Alert"><i data-icon="bell"></i></button>
+    <div class="grow"></div>
+    <button class="icon-btn" id="pauseBtn" title="Pause" hidden><i data-icon="pause" data-size="18"></i></button>
+    <button class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)"><i data-icon="undo-2"></i></button>
+    <button class="icon-btn" id="redoBtn" title="Redo (Ctrl+Y)"><i data-icon="redo-2"></i></button>
+    <button id="layoutBtn" class="layout-btn" title="Chart layout"><i data-icon="layout-panel-top" data-size="14"></i><span id="layoutLbl">1</span></button>
+    <div id="layoutMenu" hidden></div>
+    <button class="icon-btn" id="setBtn" title="Settings: costs, colours, layout (,)"><i data-icon="settings"></i></button>
+    <button class="icon-btn" id="fullBtn" title="Fullscreen"><i data-icon="maximize"></i></button>
+    <button class="icon-btn" id="shotBtn" title="Snapshot"><i data-icon="camera"></i></button>
+    <button id="tradeBtn" class="trade-btn" title="Order ticket (Trade)">Trade</button>
+    <button id="syncBtn" class="sync keep" data-state="local" title="Cloud sync"><span class="dot"></span><span class="lbl">Local only</span></button>
+    <button class="icon-btn" id="soundBtn" title="Sound"><i data-icon="volume-x"></i></button>
+    <button class="icon-btn" id="mToolBtn" title="Drawing tools &amp; indicators"><i data-icon="ruler"></i></button>
+    <button class="icon-btn phone-only" id="wlRailBtn" title="Watchlist"><i data-icon="list"></i></button>
+    <button class="icon-btn" id="anaBtn" title="Analytics &amp; journal (A)"><i data-icon="chart-column"></i></button>
+    <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><i data-icon="keyboard"></i></button>
+    <button class="icon-btn" id="moreBtn" title="Menu">···</button>
+    <div class="clockbox desk-hide"><div id="clock">--:--:--</div><div id="clockDate">no session</div></div>
+    <div class="stat-chip desk-hide"><span>Balance</span><b id="tbBalance">-</b></div>
+    <div class="stat-chip keep desk-hide"><span>Equity</span><b id="tbEquity">-</b></div>
+    <div class="stat-chip desk-hide"><span>Open P&amp;L</span><b id="tbPnl">-</b></div>
+    <button class="icon-btn" id="sideBtn" title="Toggle order panel" hidden><i data-icon="panel-right-close"></i></button>
+  </header>
+
+  <div id="workspace">
+        <nav id="tools">
+      <div class="tg" data-g="cursors">
+        <button data-tool="cursor" class="tg-main on" title="Cursor / select"><i data-icon="mouse-pointer-2"></i></button>
+        <button type="button" class="tg-chev" title="Cursors">▾</button>
+        <div class="fly">
+          <div class="g-lab">Cursors</div>
+          <button data-tool="cursor" title="Cursor / select"><i data-icon="mouse-pointer-2"></i> Cursor</button>
+          <button data-tool="crosshair" title="Crosshair"><i data-icon="crosshair"></i> Cross / Dot</button>
+        </div>
+      </div>
+      <div class="tg" data-g="trend">
+        <button data-tool="trend" class="tg-main" title="Trend line (Alt+T)"><i data-icon="trending-up"></i></button>
+        <button type="button" class="tg-chev" title="Trend line tools">▾</button>
+        <div class="fly">
+          <div class="g-lab">Trend line tools</div>
+          <button data-tool="trend" title="Trend line (Alt+T)"><i data-icon="trending-up"></i> Trend line</button>
+          <button data-tool="ray" title="Ray"><i data-icon="trending-up"></i> Ray</button>
+          <button data-tool="hline" title="Horizontal line (Alt+H)"><i data-icon="minus"></i> Horizontal line</button>
+          <button data-tool="hray" title="Horizontal ray"><i data-icon="minus"></i> Horizontal ray</button>
+          <button data-tool="vline" title="Vertical line"><i data-icon="unfold-vertical"></i> Vertical line</button>
+          <button data-tool="channel" title="Parallel channel"><i data-icon="rows-2"></i> Parallel channel</button>
+          <button data-tool="eline" title="Extended line"><i data-icon="trending-up"></i> Extended line</button>
+          <button data-tool="infoline" title="Info line"><i data-icon="info"></i> Info line</button>
+          <button data-tool="xline" title="Cross line (Alt+C)"><i data-icon="crosshair"></i> Cross line</button>
+          <button data-tool="regr" title="Regression trend"><i data-icon="activity"></i> Regression trend</button>
+        </div>
+      </div>
+      <div class="tg" data-g="fib">
+        <button data-tool="fib" class="tg-main" title="Fib retracement (Alt+F / G)"><i data-icon="chart-no-axes-gantt"></i></button>
+        <button type="button" class="tg-chev" title="Gann and Fib tools">▾</button>
+        <div class="fly">
+          <div class="g-lab">Gann &amp; Fib tools</div>
+          <button data-tool="fib" title="Fib retracement (Alt+F / G)"><i data-icon="chart-no-axes-gantt"></i> Fib retracement</button>
+          <button data-tool="fibext" title="Fib extension"><i data-icon="chart-no-axes-gantt"></i> Fib extension</button>
+          <button data-tool="fibfan" title="Fib fan"><i data-icon="chart-no-axes-gantt"></i> Fib fan</button>
+          <button data-tool="fibtz" title="Fib time zones"><i data-icon="clock"></i> Fib time zones</button>
+          <button data-tool="fibcirc" title="Fib circles"><i data-icon="circle"></i> Fib circles</button>
+          <button data-tool="gannbox" title="Gann box"><i data-icon="square"></i> Gann box</button>
+          <button data-tool="gannfan" title="Gann fan"><i data-icon="trending-up"></i> Gann fan</button>
+          <button data-tool="gannsq" title="Gann square"><i data-icon="square"></i> Gann square</button>
+          <button data-tool="fibchan" title="Fib channel"><i data-icon="rows-2"></i> Fib channel</button>
+          <button data-tool="pitch" title="Andrews pitchfork"><i data-icon="layers"></i> Andrews pitchfork</button>
+          <button data-tool="pitchschiff" title="Schiff pitchfork"><i data-icon="layers"></i> Schiff pitchfork</button>
+          <button data-tool="pitchmod" title="Modified Schiff pitchfork"><i data-icon="layers"></i> Modified Schiff</button>
+          <button data-tool="pitchin" title="Inside pitchfork"><i data-icon="layers"></i> Inside pitchfork</button>
+        </div>
+      </div>
+      <div class="tg" data-g="patterns">
+        <button type="button" class="tg-main" title="Patterns"><i data-icon="layers"></i></button>
+        <button type="button" class="tg-chev" title="Patterns">▾</button>
+        <div class="fly">
+          <div class="g-lab">Patterns</div>
+          <button data-tool="xabcd" title="XABCD pattern"><i data-icon="layers"></i> XABCD pattern</button>
+          <button data-tool="hs" title="Head and shoulders"><i data-icon="layers"></i> Head and shoulders</button>
+          <button data-tool="abcd" title="ABCD pattern"><i data-icon="layers"></i> ABCD pattern</button>
+        </div>
+      </div>
+      <div class="tg" data-g="predict">
+        <button data-tool="pos" class="tg-main" title="Long / short position (P)"><i data-icon="arrow-up-down"></i></button>
+        <button type="button" class="tg-chev" title="Prediction and measurement">▾</button>
+        <div class="fly">
+          <div class="g-lab">Prediction &amp; measurement</div>
+          <button data-tool="pos" title="Long / short position (P)"><i data-icon="arrow-up-down"></i> Long / short position</button>
+          <button data-tool="measure" title="Measure (date / price range)"><i data-icon="ruler"></i> Date and price range</button>
+        </div>
+      </div>
+      <div class="tg" data-g="shapes">
+        <button data-tool="rect" class="tg-main" title="Rectangle (R)"><i data-icon="square"></i></button>
+        <button type="button" class="tg-chev" title="Geometric shapes">▾</button>
+        <div class="fly">
+          <div class="g-lab">Geometric shapes &amp; brush</div>
+          <button data-tool="rect" title="Rectangle (R)"><i data-icon="square"></i> Rectangle</button>
+          <button data-tool="circle" title="Circle"><i data-icon="circle"></i> Circle</button>
+          <button data-tool="ellipse" title="Ellipse"><i data-icon="circle"></i> Ellipse</button>
+          <button data-tool="triangle" title="Triangle"><i data-icon="layers"></i> Triangle</button>
+          <button data-tool="path" title="Polyline / path"><i data-icon="activity"></i> Polyline / path</button>
+          <button data-tool="brush" title="Brush"><i data-icon="pencil"></i> Brush</button>
+          <button data-tool="highlighter" title="Highlighter"><i data-icon="pencil"></i> Highlighter</button>
+        </div>
+      </div>
+      <div class="tg" data-g="annot">
+        <button data-tool="text" class="tg-main" title="Text / note"><i data-icon="type"></i></button>
+        <button type="button" class="tg-chev" title="Annotation">▾</button>
+        <div class="fly">
+          <div class="g-lab">Annotation</div>
+          <button data-tool="text" title="Text / note"><i data-icon="type"></i> Text / note / callout</button>
+          <button data-tool="pricelabel" title="Price label"><i data-icon="tag"></i> Price label</button>
+          <button data-tool="callout" title="Callout"><i data-icon="type"></i> Callout</button>
+          <button data-tool="note" title="Note"><i data-icon="type"></i> Note</button>
+        </div>
+      </div>
+      <div class="tg" data-g="icons">
+        <button data-tool="emoji" class="tg-main" title="Icon stamp"><i data-icon="smile"></i></button>
+        <button type="button" class="tg-chev" title="Icons">▾</button>
+        <div class="fly">
+          <div class="g-lab">Icons</div>
+          <button data-tool="emoji" title="Icon stamp"><i data-icon="smile"></i> Icons</button>
+        </div>
+      </div>
+      <span class="sep"></span>
+      <button data-tool="zoom" title="Box zoom"><i data-icon="zoom-in"></i></button>
+      <button data-tool="eraser" title="Eraser"><i data-icon="eraser"></i></button>
+      <span class="sep"></span>
+      <button id="magnetBtn" title="Magnet (snap to OHLC)"><i data-icon="magnet"></i></button>
+      <button id="stayBtn" title="Stay in drawing mode"><i data-icon="rotate-ccw"></i></button>
+      <button id="lockDrawBtn" title="Lock all drawings"><i data-icon="lock"></i></button>
+      <button id="hideDrawBtn" title="Hide all drawings"><i data-icon="eye-off"></i></button>
+      <button id="clearDraw" title="Remove all drawings"><i data-icon="trash-2"></i></button>
+    </nav>
+
+    <div id="centercol">
+      <div id="chartgrid"><div id="chartarea"><button type="button" class="pane-max-btn" id="paneMaxBtn" title="Maximize pane" hidden>⛶</button>
+        <div id="wmMark" hidden></div>
+        <div id="barCd" hidden></div>
+        <div id="chart"></div>
+        <div id="approxNote" hidden></div>
+        <div id="chart2wrap"><div id="c2Lbl"></div><div id="chart2"></div></div>
+        <div id="legend"></div>
+        <svg id="drawsvg"></svg>
+        <div id="overlay"></div>
+        <div id="gate"><div class="gatebox"><p class="gate-kicker">Real speed. No fast forward.</p><button id="goBtn" class="btn primary big">Go</button><button id="liveGoBtn" class="btn big live-go"><span class="dot"></span> Go Live · 76 h</button><p class="gate-note">Go opens a past day. Go Live runs the last 76 hours on the clock.</p></div></div>
+        <div id="replayBar" hidden>
+          <button type="button" id="rbPick" title="Select a bar as the replay start">Select bar</button>
+          <button type="button" id="rbPlay" title="Play / pause" class="icon-btn"></button>
+          <button type="button" id="rbStep" title="Step forward one bar" class="icon-btn"></button>
+          <label class="rbl">Speed
+            <select id="rbSpeed">
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+              <option value="5">5×</option>
+              <option value="10">10×</option>
+              <option value="30">30×</option>
+            </select>
+          </label>
+          <button type="button" id="rbLive" title="Jump to the latest bar in this practice session">Jump to real time</button>
+          <span id="rbHint" class="muted"></span>
+        </div>
+        <div id="liveBar" hidden><span class="lvdot"></span><b>LIVE</b><span class="lvk">Elapsed <b id="lvEl">0:00:00</b></span><span class="lvk">Left <b id="lvLeft">76:00:00</b></span><span id="lvMkt" hidden></span><span id="lvSync"></span><button id="lvEnd" class="chipbtn">End session</button></div>
+              <div id="ctxmenu" hidden></div>
+      </div>
+
+      <div id="extraPanes"></div></div>
+      <section id="dock">
+        <div id="dockHead">
+          <div class="tabs" id="dockTabs">
+            <button data-tab="positions" class="on">Positions <em id="cntPos">0</em></button>
+            <button data-tab="orders">Orders <em id="cntOrd">0</em></button>
+            <button data-tab="history">History <em id="cntHist">0</em></button>
+            <button data-tab="naked">Naked</button>
+            <button data-tab="stats">Stats / Journal</button>
+          </div>
+          <div class="grow"></div>
+          <button class="chipbtn" id="csvBtn"><i data-icon="download" data-size="14"></i> CSV</button>
+          <button class="icon-btn" id="dockToggle" title="Collapse"><i data-icon="chevron-down"></i></button>
+        </div>
+        <div id="dockBody"></div>
+      </section>
+    </div>
+
+    <aside id="rrail" aria-label="Panels">
+      <button id="wlBtn" data-panel="watch" title="Watchlist" class="on"><i data-icon="list"></i></button>
+      <button id="alRailBtn" data-panel="alerts" title="Alerts"><i data-icon="bell"></i></button>
+      <button id="obBtn" data-panel="objects" title="Object tree"><i data-icon="layers"></i></button>
+      <button id="dwBtn" data-panel="data" title="Data Window"><i data-icon="sigma"></i></button>
+    </aside>
+    <aside id="rpanel">
+      <div class="rp-head"><span id="rpTitle">Watchlist</span><span class="grow"></span><button class="icon-btn" id="rpClose" title="Close"><i data-icon="x"></i></button></div>
+      <div id="rpWatch">
+        <input class="rp-search" id="wlSearch" type="search" placeholder="Search all assets">
+        <div id="wlBody"></div>
+        <div id="wlDetail"><div class="muted">Select a symbol.</div></div>
+      </div>
+      <div id="rpAlerts" hidden>
+        <div style="padding:10px">
+          <label class="flabel">Price</label><input id="alPrice" type="number" step="any" class="inp">
+          <label class="flabel">Note</label><input id="alNote" type="text" class="inp" placeholder="Optional">
+          <button class="btn primary" id="alAdd" style="width:100%;margin-top:8px">Add alert at price</button>
+        </div>
+        <div id="alertsList"></div>
+      </div>
+      <div id="rpObjects" hidden><div id="objTree"></div></div>
+      <div id="rpData" hidden>
+        <div id="dwBody" class="dw-body"><div class="muted" style="padding:12px">Hover the chart to inspect a bar.</div></div>
+      </div>
+    </aside>
+    <aside id="side">
+      <div class="sheet-handle" id="ticketDrag">
+        <span class="drag-dots" aria-hidden="true"></span>
+        <b>Trade</b>
+        <span class="grow"></span>
+        <button class="icon-btn" id="ticketPop" title="Pop out to a new window">↗</button>
+        <button class="icon-btn" id="sheetClose" title="Close"><i data-icon="x" data-size="16"></i><i class="sheet-chev" data-icon="chevron-down" data-size="16"></i></button>
+      </div>
+      <div class="card" id="acct">
+        <div class="acct-main"><span>Equity</span><b id="sEquity">-</b></div>
+        <div class="acct-grid">
+          <div><span>Balance</span><b id="sBalance">-</b></div>
+          <div><span>Open P&amp;L</span><b id="sPnl">-</b></div>
+          <div><span>Session P&amp;L</span><b id="sSess">-</b></div>
+        </div>
+      </div>
+
+      <div class="card" id="chalCard" hidden></div>
+
+      <div class="card ticket">
+        <div class="ticket-head"><b>Order ticket</b><span id="unitLbl" class="muted"></span></div>
+        <div class="seg" id="ordType"><button data-ot="market" class="on">Market</button><button data-ot="limit">Limit</button><button data-ot="stop">Stop</button></div>
+
+        <div class="bsrow">
+          <button id="sell" class="bs sell"><span class="lbl">SELL</span><span class="px" id="bidPx">-</span></button>
+          <div class="spr" id="sprd">-</div>
+          <button id="buy" class="bs buy"><span class="lbl">BUY</span><span class="px" id="askPx">-</span></button>
+        </div>
+
+        <div class="field" id="priceField" hidden><label>Order price</label><div class="inp"><input id="limitPrice" type="number" step="any"><button class="mini" id="lpNow" title="Use current price">now</button></div></div>
+
+        <div class="field">
+          <div class="field-top"><label>Size <em id="sizeUnit"></em></label><div class="seg tiny" id="sizeMode"><button data-sm="size" class="on">Size</button><button data-sm="risk">Risk</button></div></div>
+          <div id="sizeBox"><div class="inp"><input id="size" type="number" step="any" min="0" value="1"></div><div class="chips" id="presets"></div></div>
+          <div id="riskBox" hidden>
+            <div class="inp"><input id="riskVal" type="number" step="any" min="0" value="1"><div class="seg tiny" id="riskMode"><button data-rm="pct" class="on">%</button><button data-rm="usd">$</button></div></div>
+            <div class="hint" id="riskHint"></div>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="field-top"><label>Stops</label><div class="seg tiny" id="stopMode"><button data-st="price" class="on">Price</button><button data-st="pts" id="ptsBtn">Pts</button><button data-st="usd">$</button></div></div>
+          <div class="two-inp">
+            <div class="inp sl"><span class="tag">SL</span><input id="sl" type="number" step="any" placeholder="-"></div>
+            <div class="inp tp"><span class="tag">TP</span><input id="tp" type="number" step="any" placeholder="-"></div>
+          </div>
+          <div class="rr" id="rr">Set SL / TP to see risk and R:R</div>
+        </div>
+        <div class="two-btn"><button id="flat" class="btn">Flatten (F)</button><button id="setstops" class="btn">Update SL/TP</button></div>
+      </div>
+    </aside>
+  </div>
+
+  <div id="mbar">
+    <button id="mSell" class="mb sell"><span class="lbl">SELL</span><span class="px" id="mBid">-</span></button>
+    <div class="mmid"><button id="mSheet" class="chipbtn"><i data-icon="chevron-up" data-size="14"></i><span id="mSheetLbl">Ticket</span></button><button id="mFlat" class="chipbtn" hidden></button></div>
+    <button id="mBuy" class="mb buy"><span class="lbl">BUY</span><span class="px" id="mAsk">-</span></button>
+  </div>
+  <div id="bottombar">
+    <div class="rng" id="bbRange">
+      <button data-r="1D">1D</button><button data-r="5D">5D</button><button data-r="1M">1M</button><button data-r="3M">3M</button><button data-r="6M">6M</button><button data-r="YTD">YTD</button><button data-r="1Y">1Y</button><button data-r="5Y">5Y</button><button data-r="All">All</button>
+    </div>
+    <input id="gotoDate" type="datetime-local" title="Go to date (replay time)">
+    <span id="bbClock" class="muted"></span>
+    <select id="tz" title="Chart time zone"></select>
+    <div id="bbToggles">
+      <button id="bbLog" title="Log scale">L</button>
+      <button id="bbPct" title="Percentage scale">%</button>
+      <button id="bbAuto" title="Auto-fit">A</button>
+    </div>
+  </div>
+  <div id="styleBar"></div>
+  <div id="symSuggest" hidden></div>
+  <div id="tfMenu" hidden></div>
+  <div id="tfHint" hidden></div>
+  <div id="tplMenu" hidden></div>
+  <div id="ctypeMenu" hidden></div>
+  <div id="cmpMenu" hidden></div>
+  <div id="indDialog"></div>
+  <div id="toasts"></div>
+  <div id="pop" hidden></div>
+</div>
+
+<div class="modal" id="startModal" hidden><div class="mbox wide">
+  <div class="mhead"><div><h2>New practice session</h2><p class="muted">A random past weekday, played at real speed. Don't peek at the market.</p></div><button class="icon-btn" id="startClose"><i data-icon="x"></i></button></div>
+  <div class="cards" id="marketCards">
+    <button class="mcard" data-m="any"><i data-icon="shuffle" data-size="26"></i><b>Random</b><span>Surprise me, any market</span></button>
+    <button class="mcard" data-m="crypto"><i data-icon="bitcoin" data-size="26"></i><b>Crypto</b><span id="cnt-crypto"></span></button>
+    <button class="mcard" data-m="forex"><i data-icon="dollar-sign" data-size="26"></i><b>Forex</b><span id="cnt-forex"></span></button>
+    <button class="mcard" data-m="futures"><i data-icon="landmark" data-size="26"></i><b>Futures / Index</b><span id="cnt-futures"></span></button>
+  </div>
+  <div class="mlabel" id="instLabel">Instrument</div>
+  <div class="chips big" id="instChips"></div>
+  <div class="mrow modes">
+    <div class="seg" id="modeSeg"><button data-v="random" class="on"><i data-icon="shuffle" data-size="14"></i> Random day</button><button data-v="date"><i data-icon="calendar" data-size="14"></i> Pick a date</button></div>
+    <div id="datePick" hidden>
+      <div class="inp"><input type="date" id="pickDay"></div>
+      <select id="pickTime"><option value="rule">Usual open</option><option value="london">London 08:00</option><option value="ny">New York 09:30</option><option value="tokyo">Tokyo 09:00</option><option value="custom">Custom time…</option></select>
+      <div class="inp" id="pickClockWrap"><input type="time" id="pickClock" value="09:30" hidden></div>
+      <span class="muted" id="pickInfo"></span>
+    </div>
+  </div>
+  <div class="mrow range" id="rangeRow">
+    <div class="mlabel">History depth</div>
+    <div class="rangef"><label>From<select id="rangeFrom"></select></label><label>To<select id="rangeTo"></select></label>
+    <label class="ck" title="ES, NQ, CL and GC only have ~30 days of real 1m futures data. This fills older days with the matching CFD (US500, US Tech 100, WTI, gold). Prices are close but not identical (basis, roll)."><input type="checkbox" id="proxyFill"> Fill older futures days from the CFD (approximate)</label>
+    <span class="muted small" id="rangeInfo"></span></div>
+    <div class="depth" id="depthList"></div>
+  </div>
+  <div class="chal" id="chalBox">
+    <label class="ck big"><input type="checkbox" id="chalOn"> <i data-icon="shield-check" data-size="15"></i> Prop firm challenge</label>
+    <div class="chalf">
+      <label>Firm<select id="chalPreset"></select></label><label>Account<select id="chalSize"></select></label>
+      <span id="chalCustom" class="chalc"><label>Profit target %<input id="chalTarget" type="number" step="0.5" value="8"></label><label>Daily loss limit %<input id="chalDaily" type="number" step="0.5" value="5"></label><label>Max drawdown %<input id="chalDD" type="number" step="0.5" value="10"></label>
+      <label>Drawdown<select id="chalDDType"><option value="static">Static</option><option value="eod">Trailing (end of day)</option><option value="intraday">Trailing (intraday)</option></select></label><label>Consistency %<input id="chalCons" type="number" step="5" min="0" placeholder="off"></label></span>
+      <span class="muted small" id="chalInfo">Resets your account. Hit the target without breaking a limit to pass.</span></div>
+  </div>
+  <div class="mrow">
+    <div class="field"><label>Starting balance ($)</label><div class="inp"><input id="startBal" type="number" min="100" step="100" value="10000"></div><div class="hint" id="balHint"></div></div>
+    <div class="played"><b id="playedCount">0</b><span>sessions played</span></div>
+  </div>
+  <div class="mfoot"><span class="muted" id="startNote"></span><div class="grow"></div><button class="btn" id="resumeBtn" hidden>Resume current</button><button class="btn primary big" id="startGo"><i data-icon="play" data-size="16"></i> Start session</button></div>
+</div></div>
+
+<div class="modal" id="liveModal" hidden><div class="mbox">
+  <div class="mhead"><div><h2>Go Live · 76 hours</h2><p class="muted">The market runs minute by minute in real time from the moment you press Start, for 76 hours. Close the tab or switch devices: when you come back it is exactly where real time puts it, with stops, targets and orders filled while you were away. No pause, no speed-up.</p></div><button class="icon-btn" id="lvClose">×</button></div>
+  <label class="flabel">Instrument</label><select id="lvInst" class="inp"></select>
+  <label class="flabel">Historical start (<span id="lvTz"></span>)</label><input id="lvStart" type="datetime-local" class="inp">
+  <p class="muted" id="lvNote" style="font-size:12px"></p>
+  <p class="muted" id="lvWhere" style="font-size:12px"></p>
+  <div class="mfoot"><button class="btn" id="lvCancel">Cancel</button><button class="btn primary" id="lvGo">Start live session</button></div>
+</div></div>
+<button type="button" id="fbBtn" title="Report a bug or send feedback"><span class="fb-l">Report bug / </span>Feedback</button>
+<div class="modal" id="fbModal" hidden><div class="mbox">
+  <div class="mhead"><div><h2>Report bug / feedback</h2><p class="muted">Goes to the beta channel with app version, symbol, timeframe, screen size and the last console errors. The session date is never sent.</p></div><button class="icon-btn" id="fbClose"><i data-icon="x"></i></button></div>
+  <div class="seg" id="fbCat"></div>
+  <textarea id="fbMsg" maxlength="1500" placeholder="What happened? What did you expect?"></textarea>
+  <div class="fbrate"><span class="muted">Rating (optional)</span><div id="fbRate"></div></div>
+  <details class="fbsee"><summary class="muted small">What gets attached</summary><pre id="fbPreview"></pre></details>
+  <div class="mfoot"><span class="muted small" id="fbDest"></span><div class="grow"></div><button class="btn" id="fbCancel">Cancel</button><button class="btn primary" id="fbSend">Send</button></div>
+</div></div>
+<div class="modal" id="sumModal" hidden><div class="mbox wide">
+  <div class="mhead"><div><h2 id="sumTitle">Session summary</h2><p class="muted" id="sumSub"></p></div><button class="icon-btn" id="sumClose"><i data-icon="x"></i></button></div>
+  <div id="sumBody"></div>
+  <div class="mfoot"><button class="btn" id="sumCsv"><i data-icon="download" data-size="14"></i> Export CSV</button><button class="btn" id="sumRecap" hidden><i data-icon="image" data-size="14"></i> Export Recap Card (9:16)</button><div class="grow"></div><button class="btn" id="sumKeep">Keep playing</button><button class="btn primary" id="sumNew"><i data-icon="shuffle" data-size="14"></i> New session</button></div>
+</div></div>
+
+<div class="modal" id="anaModal" hidden><div class="mbox xwide">
+  <div class="mhead"><div><h2>Analytics</h2><p class="muted">Every trade across all sessions. Click a trade to tag it and see its screenshots.</p></div><button class="icon-btn" id="anaClose"><i data-icon="x"></i></button></div>
+  <div id="anaBody"></div>
+</div></div>
+<div class="modal" id="tradeModal" hidden><div class="mbox wide">
+  <div class="mhead"><div><h2 id="trTitle">Trade</h2><p class="muted" id="trSub"></p></div><button class="icon-btn" id="trClose"><i data-icon="x"></i></button></div>
+  <div id="trBody"></div>
+  <div class="mfoot"><span class="muted small">Tags sync with your other devices. Screenshots stay on the device that took them.</span><div class="grow"></div><button class="btn primary" id="trDone">Done</button></div>
+</div></div>
+<div class="modal" id="setModal" hidden><div class="mbox wide">
+  <div class="mhead"><div><h2>Settings</h2><p class="muted">Costs, chart colours and layout. Saved and synced with your other devices.</p></div><button class="icon-btn" id="setClose"><i data-icon="x"></i></button></div>
+  <div id="setBody"></div>
+  <div class="mfoot"><div class="grow"></div><button class="btn primary" id="setDone">Done</button></div>
+</div></div>
+
+</div>
+<script vite-ignore src="lightweight-charts.js"></script>
+<script vite-ignore src="icons.js"></script>
+<script vite-ignore src="data-config.js"></script>
+<script vite-ignore src="feedback.js"></script>
+<script vite-ignore src="recap.js"></script>
+<script vite-ignore src="engine.js"></script>
+<script vite-ignore src="prop.js"></script>
+<script vite-ignore src="live.js"></script>
+<script vite-ignore src="indicators.js"></script>
+<script vite-ignore src="intervals.js"></script>
+<script vite-ignore src="templates.js"></script>
+<script vite-ignore src="analytics.js"></script>
+<script vite-ignore src="config.js"></script>
+<script vite-ignore src="sync.js"></script>
+<script vite-ignore src="layouts.js"></script>
+<script vite-ignore src="tvsettings.js"></script>
+<script vite-ignore src="tvui.js"></script>
+<script vite-ignore src="hotkeys.js"></script>
+<script vite-ignore src="app.js"></script>
+<script type="module" src="./src/loader.ts"></script>
+<div id="rt-react"></div>
+</body></html>

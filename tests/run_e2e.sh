@@ -10,7 +10,7 @@ RT_NO_SYNC=1 PORT=$PORT python3 server.py > "$OUT/server.log" 2>&1 & SRV=$!
 trap 'kill $SRV 2>/dev/null' EXIT
 for i in $(seq 50); do curl -s "$URL/config.js" | grep -q "token: ''" && break; sleep 0.2; done
 curl -s "$URL/config.js" | grep -q "token: ''" || { echo "server did not start in no-sync mode"; exit 2; }
-SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(e2e mobile v3 v3_mobile tv_e2e tv2_e2e tv3_e2e tv3_ticket_e2e tv4_e2e tv5_e2e live_e2e stage1_e2e blind_e2e)
+SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(e2e mobile v3 v3_mobile tv_e2e tv2_e2e tv3_e2e tv3_ticket_e2e tv4_e2e tv5_e2e live_e2e stage1_e2e blind_e2e offline_e2e)
 fail=0
 for t in "${SUITES[@]}"; do
   start=$(date +%s); timeout 600 node "tests/$t.js" > "$OUT/$t.log" 2>&1; rc=$?

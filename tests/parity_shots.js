@@ -1,6 +1,7 @@
 // Deterministic screenshots of the main screens (desktop 1440x900 + phone 412x915) for old-vs-new parity checks.
 //   URL=http://localhost:18820 OUT=/tmp/parity/old node tests/parity_shots.js   then   python3 tests/parity_compare.py /tmp/parity/old /tmp/parity/new
-// Cloud sync forced off; Math.random is seeded so the same session/date is picked each run.
+// Cloud sync forced off. Math.random is seeded, then re-seeded just before Start so
+// module-load draws (React) cannot change which day the session picks.
 const { chromium } = require('playwright'), fs = require('fs');
 const URL = process.env.URL || 'http://localhost:8777', OUT = process.env.OUT || '/tmp/parity/shots';
 fs.mkdirSync(OUT, { recursive: true });
@@ -10,18 +11,25 @@ async function run(b, name, vp, mobile) {
   await ctx.addInitScript(() => {
     window.RT_CLOUD_OVERRIDE = { url: '', token: '', profile: 'parity' };
     let s = 42; Math.random = () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+    window.__seed = n => { s = n };
   });
   const pg = await ctx.newPage();
   pg.on('pageerror', e => errors.push(`${name}: ${e.message}`));
   pg.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(`${name}: ${m.text()}`); });
   pg.on('dialog', d => d.accept());
-  const shot = async k => { await pg.waitForTimeout(500); await pg.screenshot({ path: `${OUT}/${name}-${k}.png` }); };
+  const shot = async (k, prep) => { await pg.waitForTimeout(500); if (prep) await prep(); await pg.screenshot({ path: `${OUT}/${name}-${k}.png` }); };
   const hide = sel => pg.evaluate(s => document.querySelectorAll(s).forEach(e => e.hidden = true), sel);
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && window.__rt.openStartModal, null, { timeout: 45000 });
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.openStartModal(); });
-  await pg.click('#marketCards [data-m="crypto"]'); await pg.click('#instChips [data-s="BTCUSDT"]');
-  await shot('01-start');
+  // DOM click, not a touch tap: a phone tap drops a text callout and sometimes scrolls the sheet.
+  await pg.evaluate(() => document.querySelector('#marketCards [data-m="crypto"]').click());
+  await pg.evaluate(() => document.querySelector('#instChips [data-s="BTCUSDT"]').click());
+  // A phone tap during the modal's open animation sometimes scrolls the sheet. Pin it so the shot is the top of the form.
+  await shot('01-start', () => pg.evaluate(() => { const b = document.querySelector('#startModal .mbox'); if (b) b.scrollTop = 0; }));
+  // Old pages have no RTUI. The new loader's ready flag means React's module-load draws are finished.
+  await pg.waitForFunction(() => !window.RTUI || window.RTUI.ready, null, { timeout: 30000 });
+  await pg.evaluate(() => window.__seed(42));
   await pg.click('#startGo');
   await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); });

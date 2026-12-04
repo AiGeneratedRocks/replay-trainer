@@ -124,7 +124,7 @@ Status: **implemented** (works like TradingView, for features this app has), **p
 | Action | Windows / Linux | Mac | Status | Notes |
 |---|---|---|---|---|
 | Start or stop replay playback | Shift + ↓ | ⇧ + ↓ | implemented | Disabled during a live session. |
-| Step forward one bar in replay | Shift + → | ⇧ + → | implemented | Disabled during a live session. |
+| Step forward one tick (one second) in replay | Shift + → | ⇧ + → | implemented | Disabled during a live session. |
 ## Desktop app only
 
 | Action | Windows / Linux | Mac | Status | Notes |
@@ -148,7 +148,7 @@ These Replay Trainer-only keys used letters that TradingView uses to type a symb
 |---|---|---|
 | `B` / `S` | Buy / sell at market | `Shift+B` / `Shift+S` (this is also TradingView’s trading shortcut) |
 | `F` | Flatten the position | `Shift+X` (TradingView has no flatten key; `Shift+F` is fullscreen) |
-| `Space` | Pause / resume replay | `Shift+↓` play/pause, `Shift+→` step one bar; both disabled in a live session. Space now steps the watchlist when that panel is focused. |
+| `Space` | Pause / resume replay | `Shift+↓` play/pause, `Shift+→` step one tick (one second); both disabled in a live session. Space now steps the watchlist when that panel is focused. |
 | `1` `2` `3` `4` jumped to 1m / 5m / 15m / 1h | Those digits now open the **Change interval** box (type `3` then `h` then Enter for 3 hours). A bare number is minutes. `,` opens the box with the current interval. `s` / `t` / `R` show a disabled hint. |
 | `/` | Symbol search | `/` opens **Indicators**, like TradingView. Type a letter, or press `Ctrl+F` / `Ctrl+K`, to search. |
 | `I` | Indicators | Type `I` starts a symbol search. Indicators are `/`. |

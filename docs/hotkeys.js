@@ -125,7 +125,7 @@
     { group: 'Trading', action: 'Center DOM data', win: 'Shift + Alt + C', mac: '⇧ + ⌥ + C', status: 'n/a' },
 
     { group: 'Bar Replay', action: 'Start or stop replay playback', win: 'Shift + ↓', mac: '⇧ + ↓', status: 'implemented', note: 'Disabled during a live session.' },
-    { group: 'Bar Replay', action: 'Step forward one bar in replay', win: 'Shift + →', mac: '⇧ + →', status: 'implemented', note: 'Disabled during a live session.' },
+    { group: 'Bar Replay', action: 'Step forward one tick (one second) in replay', win: 'Shift + →', mac: '⇧ + →', status: 'implemented', note: 'Disabled during a live session.' },
 
     { group: 'Desktop app only', action: 'Open Settings in the TradingView desktop app', win: 'Ctrl + ,', mac: '⌘ + ,', status: 'implemented', note: 'In this web app the same keys open chart settings. Browser tab shortcuts (Ctrl+T/N/W, Ctrl+1–9, F5, …) stay with the browser.' },
     { group: 'Desktop app only', action: 'New tab, duplicate tab, new window, close, reload, tab switcher', win: 'Ctrl + T / U / N / W / R, Ctrl + Tab, Ctrl + 1–9', mac: '⌘ + T / U / N / W / R, Ctrl + Tab, ⌘ + 1–9', status: 'n/a', note: 'Those keys belong to the browser, not this page.' },

@@ -203,9 +203,38 @@ async function loadHourly(Sess) {
   updateChart2(true);
 }
 const toBars = rows => rows.map(r => ({ t: r[0], o: r[1], h: r[2], l: r[3], c: r[4], v: r[5] }));
-const fmtTime = (t, o) => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: settings.tz, hourCycle: 'h23' }, o)).format(new Date(t * 1000));
+// Practice replay hides the calendar date until the session ends. Live sessions are "today" and may show it.
+const blind = () => !!(S && !S.ended && !S.live);
+function fmtTime(t, o) {
+  const opt = Object.assign({ timeZone: settings.tz, hourCycle: 'h23' }, o || {});
+  if (blind()) {
+    delete opt.year; delete opt.month; delete opt.day; delete opt.era; delete opt.dateStyle;
+    if (!Object.keys(opt).some(k => k !== 'timeZone' && k !== 'hourCycle')) opt.weekday = 'short';
+  }
+  return new Intl.DateTimeFormat('en-US', opt).format(new Date(t * 1000));
+}
 const hhmm = t => fmtTime(t, { hour: '2-digit', minute: '2-digit' });
 const full = t => fmtTime(t, { weekday: 'short', month: 'short', day: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function tickLabel(time, type) {
+  if (type >= 3) return hhmm(time);
+  if (blind()) return fmtTime(time, { weekday: 'short' });
+  return fmtTime(time, { month: 'short', day: '2-digit' });
+}
+const timeLabel = t => full(t);
+function pokeTimeFormat() {
+  const b = blind();
+  if (pokeTimeFormat.last === b) return;
+  pokeTimeFormat.last = b;
+  const patch = {
+    localization: { timeFormatter: t => timeLabel(t) },
+    timeScale: { tickMarkFormatter: (time, type) => tickLabel(time, type) },
+  };
+  try { if (chart) chart.applyOptions(patch); } catch (e) {}
+  try { if (chart2) chart2.applyOptions(patch); } catch (e) {}
+  try { if (inst && window.TVUI && TVUI.showDetail) TVUI.showDetail(inst.sym); } catch (e) {}
+  try { if (settings.tab === 'history') renderDock(); } catch (e) {}
+  try { if ($('rpData') && !$('rpData').hidden) renderDataWindow(); } catch (e) {}
+}
 const dec = () => { const p = settings.look && settings.look.precision; if (p != null && p !== '' && p !== 'default') return Number(p); return inst ? inst.dec : 2; };
 const money = (v, sign) => (v < 0 ? '-$' : (sign && v > 0 ? '+$' : '$')) + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const px = v => v == null || !isFinite(v) ? '-' : v.toFixed(dec());
@@ -345,8 +374,8 @@ function initChart() {
     grid: { vertLines: { color: '#2a2e39' }, horzLines: { color: '#2a2e39' } },
     rightPriceScale: { borderColor: '#2a2e39', scaleMargins: { top: 0.1, bottom: 0.16 } },
     timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: true, rightOffset: 12, barSpacing: 9,
-      tickMarkFormatter: (time, type) => type >= 3 ? hhmm(time) : fmtTime(time, { month: 'short', day: '2-digit' }) },
-    localization: { timeFormatter: t => full(t) },
+      tickMarkFormatter: (time, type) => tickLabel(time, type) },
+    localization: { timeFormatter: t => timeLabel(t) },
     crosshair: { mode: 0, vertLine: { color: '#9598a1', labelBackgroundColor: '#131722' }, horzLine: { color: '#9598a1', labelBackgroundColor: '#131722' } },
   });
   const ctype = (settings.look && settings.look.ctype) || 'candles';
@@ -745,8 +774,8 @@ function ensureChart2() {
   chart2 = LightweightCharts.createChart($('chart2'), { autoSize: true,
     layout: { background: { color: '#131722' }, textColor: '#d1d4dc', fontFamily: 'Trebuchet MS, sans-serif', fontSize: 11, attributionLogo: false },
     grid: { vertLines: { color: '#2a2e39' }, horzLines: { color: '#2a2e39' } }, rightPriceScale: { borderColor: '#2a2e39' },
-    timeScale: { borderColor: '#1f2839', timeVisible: true, secondsVisible: false, rightOffset: 6, barSpacing: 7, tickMarkFormatter: (time, type) => type >= 3 ? hhmm(time) : fmtTime(time, { month: 'short', day: '2-digit' }) },
-    localization: { timeFormatter: t => full(t) }, crosshair: { mode: 0 } });
+    timeScale: { borderColor: '#1f2839', timeVisible: true, secondsVisible: false, rightOffset: 6, barSpacing: 7, tickMarkFormatter: (time, type) => tickLabel(time, type) },
+    localization: { timeFormatter: t => timeLabel(t) }, crosshair: { mode: 0 } });
   series2 = chart2.addSeries(LightweightCharts.CandlestickSeries, { upColor: C.up, downColor: C.dn, borderVisible: false, wickUpColor: C.up, wickDownColor: C.dn });
 }
 function updateChart2(full) {
@@ -2118,6 +2147,7 @@ function refresh() {
   const bb = $('bbClock');
   if (bb) bb.textContent = have ? fmtTime(nowT(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' + (settings.tz || 'UTC').split('/').pop().replace(/_/g, ' ') : '';
   document.title = have && inst ? (inst.short || inst.sym) : 'Replay Trainer';
+  pokeTimeFormat();
   $('instSym').textContent = inst ? (inst.short || inst.sym) : 'Select market'; $('instSub').textContent = inst ? MARKETS[inst.market] : '';
   if (window.TVLAY && inst) TVLAY.onMainSymbol(inst.sym);
   if (have && p != null) {
@@ -2650,7 +2680,7 @@ function openMore() {
   showPop($('moreBtn'), `<div class="pophd">Menu</div><button class="btn" id="newBtn" style="width:100%;margin:4px 0">Choose a market</button><button class="btn" id="liveMenuBtn" style="width:100%;margin:0 0 4px">Go Live (76 h)</button><button class="btn" id="endBtn" style="width:100%">End day</button>`, 'more');
   $('liveMenuBtn').onclick = () => { closePop(); openLiveModal(); };
   $('newBtn').onclick = () => { closePop(); openStartModal(); };
-  $('endBtn').onclick = () => { closePop(); if (!S) return; if (S.live && !S.ended) return endLive(); setPlaying(false); showSummary(false); };
+  $('endBtn').onclick = () => { closePop(); if (!S) return; if (S.live && !S.ended) return endLive(); if (!S.ended) { S.ended = true; saveSession(); } setPlaying(false); showSummary(false); };
 }
 
 // ---------------- init ----------------
@@ -2830,12 +2860,12 @@ async function init() {
   if (window.TVUI) TVUI.bind({
     LS, Icons, toast, esc, MARKETS,
     insts: () => insts, getSettings: () => settings, saveSettings, getS: () => S, getInst: () => inst, getChart: () => chart, getDraw: () => draw,
-    saveDraw, layoutSvg, nowT, dayStr, fmtTime, loadDay, startSession,
+    saveDraw, layoutSvg, nowT, dayStr, fmtTime, blind, loadDay, startSession,
     openInst(sym) { const i = insts.find(x => x.sym === sym); if (!i) return; if (S && S.live && !S.ended) { toast('warn', 'Live session', 'The live session stays on the current instrument. End it first to switch.'); return; } confirmNew(i.market, i.sym); },
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, get DATA_BASE() { return DATA_BASE; } };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
   bindHotkeys();
   if (S && !S.ended) setPlaying(true);
 }

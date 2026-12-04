@@ -162,7 +162,8 @@
     const cls = q.chg > 0 ? 'pos' : q.chg < 0 ? 'neg' : '';
     const last = q.last != null ? (host.pxFor ? host.pxFor(i, q.last) : String(q.last)) : '—';
     const pct = q.pct != null ? (q.pct >= 0 ? '+' : '') + q.pct.toFixed(2) + '%' : '';
-    box.innerHTML = `<div class="wl-quote"><b>${host.esc(i.short || i.sym)}</b><div class="muted">${host.esc(i.name || '')}</div><div class="px">${last} ${pct ? `<span class="${cls}">${pct}</span>` : ''}</div><div class="muted">Data ${days[0] || '—'} to ${days[days.length - 1] || '—'}</div></div>`;
+    const range = (host.blind && host.blind()) ? '' : `<div class="muted">Data ${days[0] || '—'} to ${days[days.length - 1] || '—'}</div>`;
+    box.innerHTML = `<div class="wl-quote"><b>${host.esc(i.short || i.sym)}</b><div class="muted">${host.esc(i.name || '')}</div><div class="px">${last} ${pct ? `<span class="${cls}">${pct}</span>` : ''}</div>${range}</div>`;
   }
   async function refreshQuotes() {
     if (!host.loadDay || qBusy) return; qBusy = 1;
@@ -439,7 +440,7 @@
 
   root.TVUI = {
     bind, applyTemplate, openTplMenu, openIndDialog, openCtype, setCtype, openPanel, closePanel,
-    addAlert, removeAlert, checkAlerts, renderAlerts, renderObjects, renderWatch, refreshQuotes, renderTplBtn,
+    addAlert, removeAlert, checkAlerts, renderAlerts, renderObjects, renderWatch, refreshQuotes, showDetail, renderTplBtn,
     setRange, goTo, toggleLog, togglePct, autoFit, snapshot, fullscreen, onTypeSearch, closeMenus, addCurrentToWatch, cycleWatch, watchlistFocused, pickSymbol,
     loadWL, loadAL, loadTpl, CTYPE, SECTIONS, DEFAULT_WL
   };

@@ -50,7 +50,9 @@
       layout: { background: { color: bg }, textColor: '#d1d4dc', fontFamily: 'Trebuchet MS, Inter, sans-serif', fontSize: L.fontSize || 11, attributionLogo: false },
       grid: { vertLines: { color: L.gridVColor || '#111826', visible: L.grid !== false }, horzLines: { color: L.gridHColor || '#111826', visible: L.grid !== false } },
       rightPriceScale: { borderColor: '#1f2839', scaleMargins: { top: 0.08, bottom: 0.12 } },
-      timeScale: { borderColor: '#1f2839', timeVisible: true, secondsVisible: false, rightOffset: 8, barSpacing: 7 },
+      timeScale: { borderColor: '#1f2839', timeVisible: true, secondsVisible: false, rightOffset: 8, barSpacing: 7,
+        tickMarkFormatter: (time, type) => (window.__rt && window.__rt.tickLabel ? window.__rt.tickLabel(time, type) : '') },
+      localization: { timeFormatter: t => (window.__rt && window.__rt.timeLabel ? window.__rt.timeLabel(t) : '') },
       crosshair: { mode: 0 }
     };
   }

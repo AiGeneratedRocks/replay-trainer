@@ -596,7 +596,8 @@ body.mobile .tv-tabs button.on{border-bottom-color:#2962ff;border-left-color:tra
 body.mobile #tools .fly{left:44px;top:auto;bottom:0;margin-left:0}
 body.mobile #wmMark{font-size:36px}
 
-#legend .ind-leg{margin-left:8px;cursor:pointer;color:#b2b5be;font-size:12px}
+#legend .ind-leg{margin-left:8px;cursor:pointer;color:#b2b5be;font-size:12px;pointer-events:auto}
+#legend .cmp-leg{pointer-events:auto;cursor:pointer}
 #legend .ind-leg:hover{color:#e8eef8;text-decoration:underline}
 
 /* Settings pane is one column, like Supercharts. */

@@ -534,7 +534,11 @@
   let drawTab = 'style';
   function fmtTs(t) {
     if (!t) return '';
-    try { return new Date(t * 1000).toISOString().slice(0, 19); } catch (e) { return String(t); }
+    try {
+      const h = HOST();
+      if (h.blind && h.blind() && h.fmtTime) return h.fmtTime(t, { weekday: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      return new Date(t * 1000).toISOString().slice(0, 19);
+    } catch (e) { return String(t); }
   }
   function parseTs(s) {
     const n = Date.parse(s);

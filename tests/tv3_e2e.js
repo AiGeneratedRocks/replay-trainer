@@ -1,6 +1,7 @@
 // Phase 4: data window, scale menus, layouts, compare, new drawing tools.
 // LIVE=1 is read-only (open menus only; do not change layout, compare, or settings).
 const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs');
+const { dismissStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 const LIVE = process.env.LIVE === '1' || /github\.io/.test(URL);
@@ -17,6 +18,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   pg.on('dialog', d => d.dismiss());
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && window.TVLAY, null, { timeout: 45000 });
+  await dismissStart(pg);
   await pg.waitForTimeout(800);
   const prevTicket = await pg.evaluate(() => { const s = window.__rt.settings || {}; return { side: !!s.side, ticketPos: s.ticketPos || null }; });
   await pg.evaluate(() => { if (window.__rt.closeTicket) window.__rt.closeTicket(); });
@@ -120,6 +122,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   pp.on('console', m => { if (m.type() === 'error') perrs.push(m.text()); });
   await pp.goto(URL, { waitUntil: 'domcontentloaded' });
   await pp.waitForFunction(() => window.__rt, null, { timeout: 45000 });
+  await dismissStart(pp);
   await pp.waitForTimeout(600);
   await pp.screenshot({ path: `${SHOTS}/tv3-phone.png` });
   const pjs = perrs.filter(e => !/favicon|service worker|Failed to load|ResizeObserver/i.test(e));

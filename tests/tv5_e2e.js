@@ -1,6 +1,7 @@
 // Close remaining partials: seconds/ticks, alerts, events, new drawings, replay bar (local only),
 // multi-select/pane max/fib. LIVE=1 restores synced settings and must not start a session.
 const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs');
+const { dismissStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 const LIVE = process.env.LIVE === '1' || /github\.io/.test(URL);
@@ -18,6 +19,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   pg.on('dialog', d => d.dismiss());
   await pg.goto(URL, { waitUntil: 'domcontentloaded', waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && window.Intervals && window.TVSET, null, { timeout: 45000 });
+  await dismissStart(pg);
   await pg.waitForTimeout(800);
 
   const prev = await pg.evaluate(() => {
@@ -155,6 +157,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   pp.on('console', m => { if (m.type() === 'error') perrs.push(m.text()); });
   await pp.goto(URL, { waitUntil: 'domcontentloaded' });
   await pp.waitForFunction(() => window.__rt, null, { timeout: 45000 });
+  await dismissStart(pp);
   await pp.waitForTimeout(500);
   await pp.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); if (window.__rt.closeTicket) window.__rt.closeTicket(); });
   await pp.screenshot({ path: `${SHOTS}/tv5-phone.png` });

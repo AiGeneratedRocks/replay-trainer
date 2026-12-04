@@ -1,5 +1,6 @@
 // Stage 1: history depth selector, prop presets, fees/funding, gross vs net. Local only: cloud sync is forced off.
 const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs');
+const { choose, openList } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 if (/github\.io/.test(URL)) { console.log('stage1_e2e starts sessions: run it against a local server only'); process.exit(1); }
@@ -28,23 +29,29 @@ async function open(b, vp, qs) {
   ok(await pg.evaluate(() => window.__rt.DATA_BASE === 'data/'), 'data base defaults to the bundled docs/data/');
 
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.openStartModal(); });
+  await pg.waitForSelector('#marketCards [data-m="crypto"]', { timeout: 15000 });
   await pg.click('#marketCards [data-m="crypto"]');
   await pg.waitForTimeout(200);
-  const r = await pg.evaluate(() => ({ from: [...document.querySelectorAll('#rangeFrom option')].map(o => o.value), depth: document.getElementById('depthList').textContent, info: document.getElementById('rangeInfo').textContent }));
-  ok(r.from.length >= 3 && r.from.includes('2025'), 'year range offers the years in the archive: ' + r.from.filter(Boolean).join(','));
+  const fromList = await openList(pg, 'rangeFrom');
+  const from = await fromList.getByRole('option').allTextContents();
+  await fromList.getByRole('option', { name: 'Earliest', exact: true }).click();
+  const r = await pg.evaluate(() => ({ depth: document.getElementById('depthList').textContent, info: document.getElementById('rangeInfo').textContent }));
+  ok(from.length >= 3 && from.includes('2025'), 'year range offers the years in the archive: ' + from.filter(Boolean).join(','));
   ok(/BTC[^y]*\dy/.test(r.depth) && /Crypto \d/.test(r.depth), 'depth list shows years per instrument and market: ' + r.depth.slice(0, 60));
   ok(/instrument-days in range/.test(r.info) && !/\d{4}-\d{2}-\d{2}/.test(r.info), 'range info hides exact dates');
   await pg.check('#chalOn');
-  const presets = await pg.evaluate(() => [...document.querySelectorAll('#chalPreset option')].map(o => o.value));
-  ok(['tradeify50k', 'tradeify247', 'hyro', 'breakout', 'custom'].every(k => presets.includes(k)), 'five prop presets listed');
-  await pg.selectOption('#chalPreset', 'tradeify50k');
+  const presetList = await openList(pg, 'chalPreset');
+  const names = await presetList.getByRole('option').allTextContents();
+  const presets = await pg.evaluate(() => window.__rt.startModalData().challenge.presets.map(p => p.id));
+  await presetList.getByRole('option', { name: 'Tradeify Select 50K · futures', exact: true }).click();
+  ok(['tradeify50k', 'tradeify247', 'hyro', 'breakout', 'custom'].every(k => presets.includes(k)) && names.length === 5, 'five prop presets listed');
   ok(/Target \$3,000\.00 · max drawdown \$2,000\.00 trailing end of day/.test(await pg.textContent('#chalInfo')), 'Tradeify 50K shows $3,000 target / $2,000 EOD trailing');
   await pg.screenshot({ path: `${SHOTS}/stage1-start-modal.png` });
-  await pg.selectOption('#chalPreset', 'custom');
+  await choose(pg, 'chalPreset', 'Custom');
   ok(await pg.isVisible('#chalCons'), 'custom shows its own fields incl. consistency');
-  await pg.selectOption('#chalPreset', 'breakout');
-  await pg.selectOption('#chalSize', '50000');
-  await pg.selectOption('#rangeFrom', '2025'); await pg.selectOption('#rangeTo', '2025');
+  await choose(pg, 'chalPreset', 'Breakout 1-Step Classic 50K · crypto');
+  await choose(pg, 'chalSize', '$50K');
+  await choose(pg, 'rangeFrom', '2025'); await choose(pg, 'rangeTo', '2025');
   await pg.click('#instChips [data-s="BTCUSDT"]');
   await pg.screenshot({ path: `${SHOTS}/stage1-start-breakout.png` });
   await pg.click('#startGo');
@@ -158,11 +165,11 @@ async function open(b, vp, qs) {
     const R = window.__rt, es = () => window.__rt.S;
     const before = (await (await fetch('data/index.json')).json()).find(i => i.sym === 'ES=F').days.length;
     const sumClose = document.getElementById('sumClose'); if (sumClose) sumClose.click(); document.getElementById('setModal') && (document.getElementById('setModal').hidden = true);
-    R.openStartModal(); const cb = document.getElementById('proxyFill'); cb.checked = true; cb.dispatchEvent(new Event('change'));
-    const inst = window.__rt.settings && (await (async () => 0)()), list = [...document.querySelectorAll('#depthList span')].map(x => x.textContent).join(' ');
+    R.openStartModal();
+    await R.setPick({ proxyFill: true });
     await R.startSession(null, 'ES=F', null, { day: '2026-03-10', time: 'rule' });
     const out = { before, label: es() && es().label, sym: es() && es().sym, bars: es() && es().bars.length, mult: R.inst && R.inst.mult };
-    cb.checked = false; cb.dispatchEvent(new Event('change'));
+    await R.setPick({ proxyFill: false });
     return out;
   });
   ok(px.before < 60 && px.sym === 'ES=F' && /CFD proxy/.test(px.label) && px.bars > 30 && px.mult === 50, `proxy: ES on 2026-03-10 plays from the US500 CFD (${px.bars} bars, ES contract size 50)`);
@@ -171,11 +178,13 @@ async function open(b, vp, qs) {
 
   const ph = await open(b, { width: 412, height: 915 });
   await ph.pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.openStartModal(); });
-  await ph.pg.check('#chalOn'); await ph.pg.selectOption('#chalPreset', 'hyro');
+  await ph.pg.waitForSelector('#chalOn', { timeout: 15000 });
+  await ph.pg.check('#chalOn'); await choose(ph.pg, 'chalPreset', 'HyroTrader One-Step 50K · crypto');
   await ph.pg.waitForTimeout(200);
   ok(/Target \$5,000\.00 · max drawdown \$4,000\.00 static · daily \$2,000\.00/.test(await ph.pg.textContent('#chalInfo')), 'phone: HyroTrader 50K numbers');
   await ph.pg.screenshot({ path: `${SHOTS}/stage1-phone-start.png`, fullPage: true });
-  await ph.pg.evaluate(() => { document.getElementById('startModal').hidden = true; });
+  await ph.pg.click('#startClose');
+  await ph.pg.waitForFunction(() => { const m = document.getElementById('startModal'); return m && m.hidden; });
   ok(await ph.pg.isVisible('#fbBtn'), 'phone: feedback button visible');
   await ph.pg.screenshot({ path: `${SHOTS}/stage1-phone-feedback-btn.png` });
   await ph.pg.click('#fbBtn');

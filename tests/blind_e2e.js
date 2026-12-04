@@ -35,7 +35,9 @@ async function open(b, vp) {
 
 async function startRandom(pg) {
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); });
-  await pg.click('#goBtn');
+  const dialog = await pg.waitForSelector('#startGo', { state: 'visible', timeout: 8000 }).then(() => true).catch(() => false);
+  if (dialog) await pg.click('#startGo');
+  else await pg.click('#goBtn');
   await pg.waitForFunction(() => {
     const S = window.__rt && window.__rt.S;
     return S && !S.live && !S.ended && S.bars && S.bars.length > 30;

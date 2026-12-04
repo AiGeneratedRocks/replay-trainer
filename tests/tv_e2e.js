@@ -4,6 +4,7 @@
 // site, or it will sync into the shared cloud profile).
 const { chromium } = require('playwright'), assert = require('assert');
 const fs = require('fs');
+const { dismissStart, ensureStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 const START = process.env.START_SESSION === '1';
@@ -20,6 +21,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   const errs = errsOf(pg);
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt, null, { timeout: 45000 });
+  await dismissStart(pg);
   await pg.waitForTimeout(1200);
 
   const chrome = await pg.evaluate(() => {
@@ -73,8 +75,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pg.keyboard.press('Escape');
 
   if (START) {
-    await pg.click('#moreBtn');
-    await pg.click('#newBtn');
+    await ensureStart(pg);
     await pg.waitForSelector('#startModal:not([hidden])');
     await pg.click('#marketCards [data-m="futures"]');
     await pg.click('#instChips [data-s="ES=F"]');
@@ -102,6 +103,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   const perrs = errsOf(pp);
   await pp.goto(URL, { waitUntil: 'domcontentloaded' });
   await pp.waitForFunction(() => window.__rt, null, { timeout: 45000 });
+  await dismissStart(pp);
   await pp.waitForTimeout(1000);
   // phone: watchlist is a sheet, tools hide unless mToolBtn
   const mobile = await pp.evaluate(() => {

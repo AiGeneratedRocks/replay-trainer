@@ -1,5 +1,6 @@
 // Floating Trade ticket. LIVE=1 restores the previous open/closed state (it syncs).
 const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs');
+const { dismissStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 const LIVE = process.env.LIVE === '1' || /github\.io/.test(URL);
@@ -15,6 +16,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   pg.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt, null, { timeout: 45000 });
+  await dismissStart(pg);
   await pg.waitForTimeout(700);
 
   ok(await pg.isVisible('#tradeBtn'), 'Trade button is in the top bar');
@@ -78,6 +80,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   pp.on('console', m => { if (m.type() === 'error') perrs.push(m.text()); });
   await pp.goto(URL, { waitUntil: 'domcontentloaded' });
   await pp.waitForFunction(() => window.__rt, null, { timeout: 45000 });
+  await dismissStart(pp);
   await pp.waitForTimeout(600);
   if (await pp.$('#mSheet')) {
     await pp.tap('#mSheet');

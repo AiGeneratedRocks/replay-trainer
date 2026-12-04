@@ -1,6 +1,7 @@
 // After one online visit the shell is precached and the lazy UI chunk is in the runtime cache.
 // A reload with the network off must still reach the ready screen and the real RTUI.
 const { chromium } = require('playwright'), assert = require('assert');
+const { dismissStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
@@ -14,6 +15,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && navigator.serviceWorker.controller, null, { timeout: 45000 });
   await pg.waitForFunction(() => window.RTUI && window.RTUI.ready, null, { timeout: 20000 });
+  await dismissStart(pg);
   const miss = await pg.evaluate(async () => {
     const list = await (await fetch('ui/precache.js')).text(), files = JSON.parse(list.slice(list.indexOf('{'), list.lastIndexOf('}') + 1)).files;
     const out = []; for (const f of files) if (!(await caches.match(new URL(f, location.href).href))) out.push(f);

@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { VStack } from '@astryxdesign/core/Layout'
 import { subscribeOpens } from './bridge'
 
 const Feedback = lazy(() => import('./screens/Feedback').then((m) => ({ default: m.Feedback })))
 const Summary = lazy(() => import('./screens/Summary').then((m) => ({ default: m.Summary })))
 const Analytics = lazy(() => import('./screens/Analytics').then((m) => ({ default: m.Analytics })))
 const Trade = lazy(() => import('./screens/Trade').then((m) => ({ default: m.Trade })))
+const Start = lazy(() => import('./screens/Start').then((m) => ({ default: m.Start })))
 
 /** Screens opened through window.RTUI. Each one mounts only while it is open. */
 export function UIHost() {
@@ -12,6 +14,7 @@ export function UIHost() {
   const [summary, setSummary] = useState<{ key: number; auto: boolean } | null>(null)
   const [analytics, setAnalytics] = useState(false)
   const [trade, setTrade] = useState<{ n: number; uid: string; back: boolean } | null>(null)
+  const [start, setStart] = useState<{ n: number; force: boolean } | null>(null)
   const analyticsOn = useRef(false)
   analyticsOn.current = analytics
   useEffect(() => subscribeOpens((name, args) => {
@@ -25,8 +28,16 @@ export function UIHost() {
       setTrade((cur) => ({ n: (cur?.n ?? 0) + 1, uid, back }))
       setAnalytics(false)
     }
+    if (name === 'start') {
+      const force = args[0] !== false
+      if (!force && window.__rtHasSession?.()) return
+      setStart((cur) => ({ n: (cur?.n ?? 0) + 1, force }))
+    }
   }), [])
-  if (feedback === 0 && summary == null && !analytics && trade == null) return null
+  const startSlot = start
+    ? <Start key={start.n} force={start.force} onClose={() => setStart(null)} />
+    : <VStack id="startModal" hidden />
+  if (feedback === 0 && summary == null && !analytics && trade == null && start == null) return startSlot
 
   function closeTrade() {
     const back = trade?.back
@@ -37,7 +48,8 @@ export function UIHost() {
   }
 
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<VStack id="startModal" hidden />}>
+      {startSlot}
       {feedback > 0 ? <Feedback key={feedback} onClose={() => setFeedback(0)} /> : null}
       {summary ? <Summary key={summary.key} auto={summary.auto} onClose={() => setSummary(null)} /> : null}
       {trade ? (

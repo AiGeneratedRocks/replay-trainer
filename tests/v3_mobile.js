@@ -1,6 +1,7 @@
 // v3 features on a phone (412x915 touch): indicators popover, drawing tools, settings, journal, analytics, challenge card.
 //   URL=... SHOTS=screenshots PREFIX=v3-m- NODE_PATH=... node tests/v3_mobile.js
 const { chromium } = require('playwright'), assert = require('assert');
+const { ensureStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777/', SHOTS = process.env.SHOTS || 'screenshots', P = process.env.PREFIX || 'v3-m-';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
@@ -23,7 +24,7 @@ async function pickTool(pg, name) {
   const shot = async n => { await pg.waitForTimeout(400); await pg.screenshot({ path: `${SHOTS}/${P}${n}.png` }); };
   const fits = sel => pg.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1; }, sel);
   await pg.goto(URL); await pg.waitForFunction(() => window.__rt, null, { timeout: 30000 });
-  await pg.tap('#moreBtn'); await pg.tap('#newBtn'); await pg.waitForSelector('#startModal:not([hidden])');
+  await ensureStart(pg, true); await pg.waitForSelector('#startModal:not([hidden])');
   await pg.tap('#modeSeg [data-v="date"]'); await pg.tap('#marketCards [data-m="crypto"]'); await pg.tap('#instChips [data-s="XRPUSDT"]'); await pg.tap('#chalOn');
   ok(await fits('#startModal .card, #startModal > div'), 'start modal (date picker + challenge) fits the phone'); await shot('start');
   await pg.tap('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });

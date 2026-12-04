@@ -1,6 +1,7 @@
 // Headless browser test + screenshots. Server must be running.
 //   NODE_PATH=/path/to/node_modules node tests/e2e.js      (URL=... SHOTS=dir optional)
 const { chromium } = require('playwright'), assert = require('assert');
+const { ensureStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777', SHOTS = process.env.SHOTS || 'screenshots';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
@@ -22,7 +23,7 @@ async function pickTool(pg, name) {
   await pg.goto(URL); await pg.waitForFunction(() => window.__rt);
 
   // 1. start modal
-  await pg.click('#moreBtn'); await pg.click('#newBtn');
+  await ensureStart(pg);
   await pg.waitForSelector('#startModal:not([hidden])'); await pg.waitForTimeout(600); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}01-start-modal.png` });
   await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="ES=F"]'); await pg.click('#startGo');
   await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });

@@ -22,17 +22,20 @@ async function run(b, name, vp, mobile) {
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && window.__rt.openStartModal, null, { timeout: 45000 });
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.openStartModal(); });
+  await pg.waitForSelector('#marketCards [data-m="crypto"]', { timeout: 15000 });
   // DOM click, not a touch tap: a phone tap drops a text callout and sometimes scrolls the sheet.
   await pg.evaluate(() => document.querySelector('#marketCards [data-m="crypto"]').click());
   await pg.evaluate(() => document.querySelector('#instChips [data-s="BTCUSDT"]').click());
   // A phone tap during the modal's open animation sometimes scrolls the sheet. Pin it so the shot is the top of the form.
-  await shot('01-start', () => pg.evaluate(() => { const b = document.querySelector('#startModal .mbox'); if (b) b.scrollTop = 0; }));
+  await shot('01-start', () => pg.evaluate(() => { const b = document.getElementById('startBody'); if (b) b.scrollTop = 0; }));
   // Old pages have no RTUI. The new loader's ready flag means React's module-load draws are finished.
   await pg.waitForFunction(() => !window.RTUI || window.RTUI.ready, null, { timeout: 30000 });
   await pg.evaluate(() => window.__seed(42));
   await pg.click('#startGo');
   await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); });
+  // The Start button sits on the left of the phone dialog. A click there leaves the pointer over the sell side of the ticket, so the quote tag flips. Park it on the buy side, where the old dialog's button was.
+  if (mobile) await pg.mouse.move(vp.width - 50, vp.height - 36);
   await shot('02-chart');
   await pg.evaluate(() => { __rt.marketOrder('long'); __rt.skip(30); __rt.flatten('flatten'); __rt.skip(5); __rt.marketOrder('short'); __rt.skip(20); __rt.flatten('flatten'); });
   await pg.evaluate(() => document.getElementById('tradeBtn').click()); await shot('03-ticket'); await pg.evaluate(() => document.getElementById('tradeBtn').click());

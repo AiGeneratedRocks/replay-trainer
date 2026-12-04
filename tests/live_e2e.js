@@ -2,6 +2,7 @@
 // close the tab, jump 10 hours, reopen on a phone: market is where real elapsed time puts it and the bracket filled.
 //   URL=... SHOTS=screenshots NODE_PATH=... node tests/live_e2e.js
 const { chromium } = require('playwright'), assert = require('assert');
+const { dismissStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777/', SHOTS = process.env.SHOTS || 'screenshots', P = process.env.PREFIX || 'live-session-';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 const T0 = Date.parse('2026-11-27T23:30:00Z');   // "Friday after work"
@@ -12,6 +13,7 @@ const T0 = Date.parse('2026-11-27T23:30:00Z');   // "Friday after work"
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' }); await ctx.clock.install({ time: T0 });
   const pg = await ctx.newPage(); watch(pg);
   await pg.goto(URL); await pg.waitForFunction(() => window.__rt, null, { timeout: 30000 });
+  await dismissStart(pg);
   await pg.waitForSelector('#liveGoBtn'); await pg.click('#liveGoBtn'); await pg.waitForSelector('#liveModal:not([hidden])');
   await pg.selectOption('#lvInst', 'BTCUSDT'); await pg.waitForTimeout(200);
   const startVal = await pg.inputValue('#lvStart');

@@ -187,14 +187,6 @@ td input{width:96px;padding:3px 6px;font-size:12px;text-align:right}
 @keyframes fade{from{opacity:0}}@keyframes rise{from{opacity:0;transform:translateY(12px) scale(.985)}}
 .mbox{background:var(--bg1);border:1px solid var(--bd2);border-radius:16px;padding:22px 24px;width:min(760px,100%);max-height:calc(100vh - 30px);overflow:auto;box-shadow:0 30px 90px #000;animation:rise .25s}
 .mhead{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}.mhead h2{margin:0 0 3px;font-size:21px}.mhead p{margin:0}
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.mcard{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px;border-radius:12px;background:var(--bg2);border:1px solid var(--bd);text-align:left;color:var(--tx)}
-.mcard i{color:var(--acc);margin-bottom:6px}.mcard b{font-size:14px}.mcard span{color:var(--mut);font-size:12px}
-.mcard:hover{border-color:var(--bd2);background:var(--bg3);transform:translateY(-1px)}
-.mcard.on{border-color:var(--acc);background:#4c8dff17;box-shadow:0 0 0 1px var(--acc) inset}
-.mlabel{margin:16px 0 8px;color:var(--mut);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.6px}
-.mrow{display:flex;gap:20px;align-items:flex-end;margin-top:16px}.mrow .field{width:230px}
-.played{display:flex;flex-direction:column;align-items:center;padding:8px 18px;border-radius:10px;background:var(--bg2);border:1px solid var(--bd)}.played b{font-size:22px}.played span{font-size:11px;color:var(--mut)}
 .mfoot{display:flex;align-items:center;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid var(--bd)}
 .mfoot .btn{white-space:nowrap}.mfoot .muted{font-size:12px;max-width:340px}
 
@@ -248,14 +240,11 @@ body.mobile #toasts{right:8px;left:8px;top:auto;bottom:calc(76px + env(safe-area
 body.mobile .toast{max-width:none;pointer-events:none}
 body.mobile .modal{padding:0;align-items:flex-end}
 body.mobile .mbox{width:100%;max-height:92dvh;border-radius:18px 18px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
-body.mobile .cards{grid-template-columns:1fr 1fr}
-body.mobile .mrow{flex-wrap:wrap;gap:12px}body.mobile .mrow .field{width:100%;flex:1 1 60%}
 body.mobile .mfoot{flex-wrap:wrap}body.mobile .mfoot .muted{display:none}body.mobile .mfoot .btn.big{flex:1}
 body.mobile .stats-wrap{grid-template-columns:1fr}body.mobile .kpis{grid-template-columns:repeat(2,1fr)}
 body.mobile #pop.inst{width:calc(100vw - 16px);left:8px!important}
 body.mobile #pop.help{display:none!important}
 body.mobile td input{width:80px}
-body.mobile .mcard{padding:12px}
 
 /* landscape phone: right-hand drawer, single-row top bar */
 body.mobile.land{--top-h:42px}
@@ -337,17 +326,6 @@ body.dual #playbar{left:29%}
 body.mobile.dual #chart{right:0;bottom:45%}
 body.mobile.dual #chart2wrap{top:55%;width:auto;left:0;border-left:0;border-top:1px solid var(--bd2)}
 body.mobile.dual #playbar{left:50%}
-/* start modal: modes + challenge */
-.mrow.modes{align-items:center;flex-wrap:wrap}
-#modeSeg button{display:inline-flex;gap:6px;align-items:center;padding:7px 12px}
-#datePick{display:flex;gap:8px;align-items:center;flex-wrap:wrap}#datePick[hidden]{display:none}
-#datePick select,#datePick input{padding:6px 8px}
-.chal{margin-top:14px;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg2)}
-.chal .chalf{display:none;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:8px}
-.chal.on{border-color:#f0b44c88}.chal.on .chalf{display:flex}
-.chal .chalf label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--mut)}
-.chal .chalf input{width:110px;padding:5px 8px}
-.chal .chalf .muted{flex:1 1 220px}
 #chalCard{padding:12px}
 #chalCard .ch-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700;font-size:13px}
 #chalCard .badge{font-size:10.5px;padding:2px 8px;border-radius:10px;font-weight:700;letter-spacing:.4px}
@@ -355,7 +333,6 @@ body.mobile.dual #playbar{left:50%}
 .ch-row{font-size:11.5px;color:var(--mut);margin:7px 0 3px;display:flex;justify-content:space-between}
 .ch-row b{color:var(--tx);font-weight:600}
 .ch-bar{height:5px;border-radius:3px;background:var(--bg3);overflow:hidden}.ch-bar i{display:block;height:100%;border-radius:3px}
-#modeSeg button{white-space:nowrap}
 /* history filters in the dock. The analytics and trade dialogs are React. */
 .hfilters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg1);z-index:1}
 .hfilters select{padding:5px 8px;font-size:12px}
@@ -798,18 +775,6 @@ body{background:#131722;color:#d1d4dc;font:13px/1.4 -apple-system,BlinkMacSystem
 .pos{color:#089981}.neg{color:#f23645}
 #tip{position:fixed;z-index:500;pointer-events:none;background:#131722;color:#fff;font:12px/1.2 "Trebuchet MS",sans-serif;padding:4px 8px;border-radius:4px;white-space:nowrap;box-shadow:0 4px 14px #0006}
 #tip[hidden]{display:none !important}
-/* stage 1: history depth + prop presets */
-.mrow.range{display:block;margin-top:14px}
-.rangef{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:6px}
-.rangef label,.chal .chalf label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--mut)}
-.rangef select,.chal .chalf select{padding:5px 8px;background:var(--bg0);color:var(--tx);border:1px solid var(--bd);border-radius:6px;min-width:96px}
-.depth{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
-.depth span{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg0);border:1px solid var(--bd);color:var(--mut)}
-.depth span b{color:var(--tx);font-weight:600;margin-right:4px}
-.chal .chalc{display:contents}
-.chal .chalc[hidden]{display:none}
-.chal #chalInfo{flex:1 1 100%}
-.chal #chalInfo a{color:var(--acc)}
 .costrow{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:10px 0}
 .costrow .kpi b{font-size:13px}
 body.mobile .costrow{grid-template-columns:repeat(2,1fr)}

@@ -53,6 +53,7 @@ const NAKED_IND = { pack: 'naked1', vol: false, vwap: false, levels: false, sess
 const C = { up: '#089981', dn: '#f23645', acc: '#2962ff', warn: '#f0b44c' };
 
 let insts = [], inst = null, S = null;
+window.__rtHasSession = () => !!S;
 const savedSettings = LS.get('settings', {});
 const settings = Object.assign({ ts: 0, tz: 'America/Chicago', speed: 1, strict: false, tf: 60, sound: false, side: false, dock: true, tab: 'positions',
   ord: { type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' } }, savedSettings);
@@ -1733,7 +1734,6 @@ async function pickExact(sym, day, time) {
 }
 async function startSession(market, sym, balance, opt) {
   opt = opt || {};
-  const btn = $('startGo'); btn.disabled = true; btn.lastChild.textContent = ' Picking a session…';
   try {
     if (S) endSessionFlatten(); else if (account.pos) { account.flatten(account.pos.entry, account.pos.entryTime, 'session end'); }
     const p = opt.live ? await pickLive(sym, opt.live) : opt.day ? await pickExact(sym, opt.day, opt.time) : await pickSession(market, sym, 0, opt.range);
@@ -1750,14 +1750,16 @@ async function startSession(market, sym, balance, opt) {
     if (!LS.get('tzPinned', false) && TZS.includes(p.rule.tz)) { settings.tz = p.rule.tz; $('tz').value = p.rule.tz; }
     account.setContext(inst, S.id); applyCosts(); loadEvents();
     draw = drawFor(inst.sym);
-    $('startModal').hidden = true; const sumClose = $('sumClose'); if (sumClose) sumClose.click();
+    closeStartModal(); const sumClose = $('sumClose'); if (sumClose) sumClose.click();
     resetTicketForInst(); saveSession(); saveSettings(); setChartData(); setPlaying(false); refresh(); renderDock();
     loadHourly(S);
     if (S.live) await liveEnsure(S.start);
     const mkt = S.live ? Live.marketState(S.bars, S.idx, S.liveT || S.start) : { open: true };
     toast('info', inst.name, mkt.open ? 'Market open' : (mkt.until ? 'Market closed · opens ' + fmtTime(mkt.until, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Market closed'));
-  } catch (e) { toast('error', 'Could not start session', e.message); }
-  btn.disabled = false; btn.lastChild.textContent = ' Start session';
+  } catch (e) {
+    if (opt.fromModal) throw e;
+    toast('error', 'Could not start session', e.message);
+  }
 }
 // ---------------- live session (76 h, anchored to the wall clock) ----------------
 async function pickLive(sym, start) {
@@ -2524,85 +2526,167 @@ function bindFeedback() {
   if (!$('fbBtn') || !window.Feedback) return;
   $('fbBtn').onclick = openFeedback;
 }
-function openStartModal() {
+function closeStartModal() {
   const m = $('startModal');
-  for (const mk of Object.keys(MARKETS)) { const l = insts.filter(i => i.market === mk && i.days.length); $(`cnt-${mk}`).textContent = `${l.length} instruments · ~${l.length ? Math.max(...l.map(i => i.days.length)) : 0} days`; }
-  $('playedCount').textContent = getPlayed().length; $('startBal').value = Math.round(account.balance * 100) / 100;
-  $('balHint').textContent = 'Change it to reset your account and trade history.';
-  $('startClose').hidden = !S; $('resumeBtn').hidden = !S;
-  $('startNote').textContent = 'Starts: futures/index 8:30 CT · forex London/NY open · crypto random hour';
-  pick.mode = pick.mode || 'random'; renderPick(); renderDatePick(); renderRange(); renderChalForm(); m.hidden = false;
+  if (m) {
+    if (typeof m.close === 'function' && m.open) m.close();
+    m.hidden = true;
+  }
+  const ae = document.activeElement;
+  if (ae && ae !== document.body && ae.closest && ae.closest('dialog')) ae.blur();
+  window.dispatchEvent(new Event('rt:start-close'));
 }
-function renderRange() {
-  if (!$('rangeFrom')) return;
-  const list = insts.filter(i => i.days.length && (pick.market === 'any' || i.market === pick.market) && (!pick.sym || i.sym === pick.sym));
-  const ys = [...new Set(list.flatMap(i => [i.days[0].slice(0, 4), i.days[i.days.length - 1].slice(0, 4)]))].sort();
-  const all = ys.length ? Array.from({ length: +ys[ys.length - 1] - +ys[0] + 1 }, (_, k) => String(+ys[0] + k)) : [];
-  pick.range = pick.range || { from: '', to: '' };
-  if (pick.range.from && !all.includes(pick.range.from)) pick.range.from = '';
-  if (pick.range.to && !all.includes(pick.range.to)) pick.range.to = '';
-  $('rangeFrom').innerHTML = `<option value="">Earliest</option>` + all.map(y => `<option ${pick.range.from === y ? 'selected' : ''}>${y}</option>`).join('');
-  $('rangeTo').innerHTML = `<option value="">Latest</option>` + all.map(y => `<option ${pick.range.to === y ? 'selected' : ''}>${y}</option>`).join('');
-  const n = list.reduce((a, i) => a + rangeDays(i, pick.range).length, 0);
-  $('rangeInfo').textContent = `${n.toLocaleString()} instrument-days in range. The exact date stays hidden until the session ends.`;
-  const byM = {}; for (const i of insts) if (i.days.length) (byM[i.market] = byM[i.market] || []).push(i);
-  const lbl = { crypto: 'Crypto', forex: 'Forex', futures: 'Futures / Index' };
-  $('depthList').innerHTML = (pick.sym ? list : Object.keys(byM).filter(mk => pick.market === 'any' || mk === pick.market).flatMap(mk => byM[mk]))
-    .map(i => `<span title="${esc(i.name || i.sym)}: ${i.days[0].slice(0, 4)}-${i.days[i.days.length - 1].slice(0, 4)}"><b>${esc(i.short || i.sym)}</b>${yearsOf(i).toFixed(1)}y</span>`).join('') +
-    `<span class="muted">${Object.keys(byM).map(mk => `${lbl[mk] || mk} ${Math.max(...byM[mk].map(yearsOf)).toFixed(1)}y`).join(' · ')}</span>`;
+// force === false is the automatic first-visit open. A click always passes true.
+function openStartModal(force) {
+  if (window.RTUI) window.RTUI.open('start', force !== false);
 }
-function renderChalForm() {
-  if (!$('chalPreset') || !window.Prop) return;
-  const P = Prop.PRESETS, cur = pick.chalPreset || 'tradeify50k';
-  $('chalPreset').innerHTML = Object.keys(P).map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(P[k].name)}${P[k].market ? ' · ' + P[k].market : ''}</option>`).join('');
-  const sizes = Prop.sizesOf(cur), sz = sizes.includes(pick.chalSize) ? pick.chalSize : (P[cur].size && sizes.includes(P[cur].size) ? P[cur].size : sizes[0]);
-  $('chalSize').innerHTML = sizes.map(v => `<option value="${v}" ${v === sz ? 'selected' : ''}>$${(v / 1000).toLocaleString()}K</option>`).join('');
-  pick.chalPreset = cur; pick.chalSize = sz;
-  $('chalCustom').hidden = cur !== 'custom';
-  let info = '';
-  try {
-    const c = Prop.create(cur, cur === 'custom' ? chalCustomOpts(sz) : { size: sz }), lim = Prop.dailyLimit(c);
-    info = `Target ${money(c.target)} · max drawdown ${money(c.maxLoss)} ${({ static: 'static', eod: 'trailing end of day', intraday: 'trailing intraday' })[c.ddType]} · daily ${lim != null ? money(lim) : c.dailyPct ? c.dailyPct + '% of day start' : 'none'}${c.consistency ? ` · consistency ${c.consistency}%` : ''}${c.minDays ? ` · ${c.minDays} days min` : ''}${c.commission ? ` · fee ${c.commission.value}%/side` : ''}${c.funding ? ` · swap ${c.funding.rate}%/day` : ''}. ${P[cur].note}`;
-    if (P[cur].src) info += ` <a href="${P[cur].src}" target="_blank" rel="noopener">Rules</a>`;
-    if (P[cur].market && pick.market !== 'any' && pick.market !== P[cur].market) info = `<b>${esc(P[cur].short)} is a ${P[cur].market} firm; pick ${P[cur].market} above to match.</b> ` + info;
-  } catch (e) { info = esc(e.message); }
-  $('chalInfo').innerHTML = info + ' Starting it resets your account.';
+function ensurePick() {
+  if (!pick.mode) pick.mode = 'random';
+  if (!pick.range) pick.range = { from: '', to: '' };
+  if (pick.chalOn == null) pick.chalOn = false;
+  if (!pick.chalPreset) pick.chalPreset = 'tradeify50k';
+  if (!pick.custom) pick.custom = { target: '8', daily: '5', dd: '10', ddType: 'static', cons: '' };
+  if (!pick.time) pick.time = 'rule';
+  if (!pick.clock) pick.clock = '09:30';
+  if (pick.balance == null || pick.balance === '') pick.balance = String(Math.round(account.balance * 100) / 100);
 }
 function chalCustomOpts(size) {
-  const cons = Number($('chalCons').value);
-  return { size, targetPct: Number($('chalTarget').value) || 8, dailyPct: Number($('chalDaily').value) || null, maxLossPct: Number($('chalDD').value) || 10, ddType: $('chalDDType').value, consistency: cons > 0 ? cons : null };
+  const c = pick.custom || {};
+  const cons = Number(c.cons);
+  return { size, targetPct: Number(c.target) || 8, dailyPct: Number(c.daily) || null, maxLossPct: Number(c.dd) || 10, ddType: c.ddType || 'static', consistency: cons > 0 ? cons : null };
 }
-function renderPick() {
-  document.querySelectorAll('#marketCards .mcard').forEach(c => c.classList.toggle('on', c.dataset.m === pick.market));
-  const list = insts.filter(i => i.days.length && (pick.market === 'any' || i.market === pick.market));
-  $('instChips').innerHTML = `<button data-s="" class="${pick.sym ? '' : 'on'}">Any</button>` + list.map(i => `<button data-s="${i.sym}" class="${pick.sym === i.sym ? 'on' : ''}">${esc(i.short || i.sym)}</button>`).join('');
-  $('instChips').style.display = pick.market === 'any' ? 'none' : ''; $('instLabel').style.display = $('instChips').style.display;
-  if ($('datePick')) renderDatePick();
-  renderRange(); renderChalForm();
+function yearSpan(market, sym) {
+  const list = insts.filter(i => i.days.length && (market === 'any' || i.market === market) && (!sym || i.sym === sym));
+  const ys = [...new Set(list.flatMap(i => [i.days[0].slice(0, 4), i.days[i.days.length - 1].slice(0, 4)]))].sort();
+  const years = ys.length ? Array.from({ length: +ys[ys.length - 1] - +ys[0] + 1 }, (_, k) => String(+ys[0] + k)) : [];
+  return { list, years };
 }
-function startFromModal() {
-  const bal = Number($('startBal').value); let balance = null, opt = {};
-  if (pick.mode === 'date') {
-    if (!pick.sym) return toast('warn', 'Pick an instrument', 'Choose a market and an instrument for a specific date.');
-    opt.day = $('pickDay').value; opt.time = $('pickTime').value === 'custom' ? $('pickClock').value : $('pickTime').value;
-    if (!opt.day) return toast('warn', 'Pick a date');
+function startModalData() {
+  ensurePick();
+  const span = yearSpan(pick.market, pick.sym);
+  if (pick.range.from && !span.years.includes(pick.range.from)) pick.range.from = '';
+  if (pick.range.to && !span.years.includes(pick.range.to)) pick.range.to = '';
+  const markets = [{ id: 'any', label: 'Random', detail: 'Surprise me, any market' }];
+  for (const mk of Object.keys(MARKETS)) {
+    const l = insts.filter(i => i.market === mk && i.days.length);
+    markets.push({ id: mk, label: MARKETS[mk], detail: `${l.length} instruments · ~${l.length ? Math.max(...l.map(i => i.days.length)) : 0} days` });
   }
-  if (pick.range && (pick.range.from || pick.range.to)) opt.range = Object.assign({}, pick.range);
-  if ($('chalOn').checked) {
-    let c; try { const id = $('chalPreset').value, size = Number($('chalSize').value); c = Prop.create(id, id === 'custom' ? chalCustomOpts(size) : { size }); } catch (e) { return toast('error', 'Challenge', e.message); }
-    if (account.trades.length && !confirm(`Start a ${money(c.size)} ${c.name} challenge? This resets your account and trade history.`)) return;
-    opt.chal = c;
-  } else if (bal > 0 && Math.abs(bal - account.balance) > 0.005) { if (account.trades.length && !confirm('Changing the starting balance resets your account and trade history. Continue?')) return; balance = bal; }
-  startSession(pick.market, pick.sym, balance, opt);
+  const instruments = insts.filter(i => i.days.length && (pick.market === 'any' || i.market === pick.market)).map(i => ({ sym: i.sym, short: i.short || i.sym }));
+  const byM = {};
+  for (const i of insts) if (i.days.length) (byM[i.market] = byM[i.market] || []).push(i);
+  const depthInst = pick.sym ? span.list : Object.keys(byM).filter(mk => pick.market === 'any' || mk === pick.market).flatMap(mk => byM[mk]);
+  const depth = depthInst.map(i => ({ sym: i.sym, short: i.short || i.sym, years: yearsOf(i).toFixed(1) }));
+  const depthSummary = Object.keys(byM).map(mk => `${MARKETS[mk] || mk} ${Math.max(...byM[mk].map(yearsOf)).toFixed(1)}y`).join(' · ');
+  const n = span.list.reduce((a, i) => a + rangeDays(i, pick.range).length, 0);
+  const chosen = insts.find(x => x.sym === pick.sym);
+  let day = pick.day || '', dayMin = '', dayMax = '', dayInfo = '';
+  if (pick.mode === 'date') {
+    dayInfo = chosen ? `${chosen.short || chosen.sym}: ${chosen.days.length} days, ${chosen.days[0]} → ${chosen.days[chosen.days.length - 1]}` : 'Choose a market and instrument above.';
+    if (chosen) {
+      dayMin = chosen.days[0]; dayMax = chosen.days[chosen.days.length - 1];
+      if (!day || day < dayMin || day > dayMax) {
+        const wk = chosen.days.filter(d => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w > 0 && w < 6; });
+        day = wk[wk.length - 1] || chosen.days[chosen.days.length - 1];
+        pick.day = day;
+      }
+    }
+  }
+  const P = window.Prop ? Prop.PRESETS : {};
+  const cur = pick.chalPreset || 'tradeify50k';
+  const presets = Object.keys(P).map(k => ({ id: k, label: P[k].name + (P[k].market ? ' · ' + P[k].market : ''), note: P[k].note || '', src: P[k].src || '' }));
+  let sizes = [], size = '', chalText = '', chalWarn = '', chalSrc = '';
+  if (window.Prop && P[cur]) {
+    const list = Prop.sizesOf(cur);
+    const sz = list.includes(pick.chalSize) ? pick.chalSize : (P[cur].size && list.includes(P[cur].size) ? P[cur].size : list[0]);
+    pick.chalPreset = cur; pick.chalSize = sz; size = String(sz);
+    sizes = list.map(v => ({ value: String(v), label: '$' + (v / 1000).toLocaleString() + 'K' }));
+    chalSrc = P[cur].src || '';
+    try {
+      const c = Prop.create(cur, cur === 'custom' ? chalCustomOpts(sz) : { size: sz }), lim = Prop.dailyLimit(c);
+      const dd = { static: 'static', eod: 'trailing end of day', intraday: 'trailing intraday' }[c.ddType] || c.ddType;
+      chalText = `Target ${money(c.target)} · max drawdown ${money(c.maxLoss)} ${dd} · daily ${lim != null ? money(lim) : c.dailyPct ? c.dailyPct + '% of day start' : 'none'}${c.consistency ? ` · consistency ${c.consistency}%` : ''}${c.minDays ? ` · ${c.minDays} days min` : ''}${c.commission ? ` · fee ${c.commission.value}%/side` : ''}${c.funding ? ` · swap ${c.funding.rate}%/day` : ''}. ${P[cur].note}`;
+      if (P[cur].market && pick.market !== 'any' && pick.market !== P[cur].market) chalWarn = `${P[cur].short} is a ${P[cur].market} firm; pick ${P[cur].market} above to match.`;
+    } catch (e) { chalText = e.message; chalSrc = ''; }
+  }
+  return {
+    markets, instruments, showInstruments: pick.market !== 'any',
+    years: span.years,
+    rangeInfo: `${n.toLocaleString()} instrument-days in range. The exact date stays hidden until the session ends.`,
+    depth, depthSummary,
+    date: { on: pick.mode === 'date', info: dayInfo, min: dayMin, max: dayMax, day, showClock: pick.time === 'custom' },
+    times: [{ value: 'rule', label: 'Usual open' }, { value: 'london', label: 'London 08:00' }, { value: 'ny', label: 'New York 09:30' }, { value: 'tokyo', label: 'Tokyo 09:00' }, { value: 'custom', label: 'Custom time…' }],
+    challenge: { presets, sizes, size, text: chalText, warn: chalWarn, src: chalSrc, custom: cur === 'custom',
+      ddTypes: [{ value: 'static', label: 'Static' }, { value: 'eod', label: 'Trailing (end of day)' }, { value: 'intraday', label: 'Trailing (intraday)' }] },
+    pick: { market: pick.market, sym: pick.sym || '', mode: pick.mode, range: { from: pick.range.from || '', to: pick.range.to || '' },
+      chalOn: !!pick.chalOn, chalPreset: pick.chalPreset, chalSize: size, custom: Object.assign({}, pick.custom),
+      day, time: pick.time, clock: pick.clock, balance: String(pick.balance), proxyFill: !!settings.proxyFill },
+    session: { running: !!S, resumable: !!S },
+    played: getPlayed().length,
+    balHint: 'Change it to reset your account and trade history.',
+    startNote: 'Starts: futures/index 8:30 CT · forex London/NY open · crypto random hour',
+  };
 }
-function renderDatePick() {
-  const on = pick.mode === 'date'; $('datePick').hidden = !on;
-  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === (pick.mode || 'random')));
-  const i = insts.find(x => x.sym === pick.sym);
-  $('pickInfo').textContent = !on ? '' : i ? `${i.short || i.sym}: ${i.days.length} days, ${i.days[0]} → ${i.days[i.days.length - 1]}` : 'Choose a market and instrument above.';
-  if (i) { $('pickDay').min = i.days[0]; $('pickDay').max = i.days[i.days.length - 1]; if (!$('pickDay').value) { const wk = i.days.filter(d => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w > 0 && w < 6; }); $('pickDay').value = wk[wk.length - 1] || i.days[i.days.length - 1]; } }
-  $('pickClock').hidden = $('pickTime').value !== 'custom';
-  $('chalBox').classList.toggle('on', $('chalOn').checked);
+function setPick(partial) {
+  partial = partial || {};
+  ensurePick();
+  if (partial.market != null && partial.market !== pick.market) {
+    const mode = partial.mode != null ? partial.mode : pick.mode;
+    pick = { market: partial.market, sym: '', mode: mode || 'random' };
+    ensurePick();
+  }
+  if (partial.sym != null) pick.sym = partial.sym;
+  if (partial.mode != null) {
+    pick.mode = partial.mode;
+    if (pick.mode === 'date' && pick.market === 'any') pick.market = 'futures';
+  }
+  if (partial.range) {
+    if (partial.range.from != null) {
+      pick.range.from = partial.range.from;
+      if (pick.range.to && pick.range.from > pick.range.to) pick.range.to = pick.range.from;
+    }
+    if (partial.range.to != null) {
+      pick.range.to = partial.range.to;
+      if (partial.range.from == null && pick.range.from && pick.range.to < pick.range.from) pick.range.from = pick.range.to;
+    }
+  }
+  if (partial.chalPreset != null) { pick.chalPreset = partial.chalPreset; pick.chalSize = null; }
+  if (partial.chalSize != null) pick.chalSize = Number(partial.chalSize);
+  if (partial.chalOn != null) pick.chalOn = !!partial.chalOn;
+  if (partial.custom) pick.custom = Object.assign(pick.custom, partial.custom);
+  if (partial.day != null) pick.day = partial.day;
+  if (partial.time != null) pick.time = partial.time;
+  if (partial.clock != null) pick.clock = partial.clock;
+  if (partial.balance != null) pick.balance = String(partial.balance);
+  if (partial.proxyFill != null) { settings.proxyFill = !!partial.proxyFill; saveSettings(); applyProxy(); }
+  return startModalData();
+}
+function cancelStart() { const e = new Error('cancelled'); e.cancel = true; return e; }
+async function start(opts) {
+  opts = opts || {};
+  if (opts.pick) setPick(opts.pick);
+  ensurePick();
+  const bal = Number(pick.balance);
+  let balance = null;
+  const opt = { fromModal: true };
+  if (pick.mode === 'date') {
+    if (!pick.sym) throw new Error('Choose a market and an instrument for a specific date.');
+    opt.day = pick.day; opt.time = pick.time === 'custom' ? pick.clock : pick.time;
+    if (!opt.day) throw new Error('Pick a date');
+  }
+  if (pick.range && (pick.range.from || pick.range.to)) opt.range = { from: pick.range.from || '', to: pick.range.to || '' };
+  if (pick.chalOn) {
+    let c;
+    try {
+      const id = pick.chalPreset, size = Number(pick.chalSize);
+      c = Prop.create(id, id === 'custom' ? chalCustomOpts(size) : { size });
+    } catch (e) { throw new Error(e.message); }
+    if (account.trades.length && !confirm(`Start a ${money(c.size)} ${c.name} challenge? This resets your account and trade history.`)) throw cancelStart();
+    opt.chal = c;
+  } else if (bal > 0 && Math.abs(bal - account.balance) > 0.005) {
+    if (account.trades.length && !confirm('Changing the starting balance resets your account and trade history. Continue?')) throw cancelStart();
+    balance = bal;
+  }
+  await startSession(pick.market, pick.sym, balance, opt);
 }
 function confirmNew(market, sym) {
   if (S && !S.ended && started() && (account.pos || account.trades.some(t => t.sessionId === S.id)) && !confirm('Start a new session? Any open position will be closed at market.')) return;
@@ -2680,7 +2764,7 @@ async function applyMerged(m) {
     LS.set('session', ms); lastJ.session = JSON.stringify(sharedPlain(ms));
     if (m.eq) LS.set('eq', m.eq);
     if (m.draw) LS.set('draw', m.draw);
-    $('startModal').hidden = true;
+    closeStartModal();
     swapped = await restoreSession();
   } else if (ms && cur && cur.ts !== ms.ts) { LS.set('session', ms); lastJ.session = JSON.stringify(sharedPlain(ms)); }
   if (!swapped) { if (m.draw && inst) { draw = drawFor(inst.sym); layoutSvg(); } if (S) setChartData(); }
@@ -2763,6 +2847,7 @@ async function init() {
   try { insts = await (await fetch(dataUrl('index.json'))).json(); }
   catch (e) { if (DATA_BASE === 'data/') throw e; toast('warn', 'Data bucket unreachable', 'Using the bundled data instead.'); DATA_BASE = 'data/'; insts = await (await fetch(dataUrl('index.json'))).json(); }
   applyProxy();
+  if (!LS.get('session', null) && window.RTUI) openStartModal(false);
   $('tz').onchange = e => { settings.tz = e.target.value; LS.set('tzPinned', true); saveSettings(); if (S) setChartData(); refresh(); renderDock(); };
   renderTfs();
   $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTf(parseFavTok(b.dataset.tf)); };
@@ -2853,19 +2938,6 @@ async function init() {
   $('dockTabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (!settings.dock) { settings.dock = true; refresh(); } setTab(b.dataset.tab); } };
   bindFeedback();
   $('csvBtn').onclick = exportCsv;
-  $('startClose').onclick = $('resumeBtn').onclick = () => { $('startModal').hidden = true; };
-  $('marketCards').onclick = e => { const c = e.target.closest('.mcard'); if (c) { pick = { market: c.dataset.m, sym: '', mode: pick.mode }; renderPick(); } };
-  $('instChips').onclick = e => { const b = e.target.closest('button'); if (b) { pick.sym = b.dataset.s; renderPick(); } };
-  $('startGo').onclick = startFromModal;
-  $('modeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; pick.mode = b.dataset.v; if (pick.mode === 'date' && pick.market === 'any') pick.market = 'futures'; renderPick(); renderDatePick(); };
-  $('pickTime').onchange = renderDatePick; $('chalOn').onchange = renderDatePick;
-  $('proxyFill').checked = !!settings.proxyFill;
-  $('proxyFill').onchange = e => { settings.proxyFill = e.target.checked; saveSettings(); applyProxy(); renderPick(); };
-  $('rangeFrom').onchange = e => { pick.range = Object.assign(pick.range || {}, { from: e.target.value }); if (pick.range.to && pick.range.from > pick.range.to) pick.range.to = pick.range.from; renderRange(); };
-  $('rangeTo').onchange = e => { pick.range = Object.assign(pick.range || {}, { to: e.target.value }); if (pick.range.from && pick.range.to < pick.range.from) pick.range.from = pick.range.to; renderRange(); };
-  $('chalPreset').onchange = e => { pick.chalPreset = e.target.value; pick.chalSize = null; renderChalForm(); };
-  $('chalSize').onchange = e => { pick.chalSize = Number(e.target.value); renderChalForm(); };
-  ['chalTarget', 'chalDaily', 'chalDD', 'chalDDType', 'chalCons'].forEach(id => $(id).addEventListener('input', renderChalForm));
   // ticket
   $('ordType').onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.ord.type = b.dataset.ot; if (S && lastPrice() != null) $('limitPrice').value = lastPrice().toFixed(dec()); syncTicketUI(); };
   $('sizeMode').onclick = e => { const b = e.target.closest('button'); if (b) { settings.ord.sizeMode = b.dataset.sm; syncTicketUI(); } };
@@ -2896,9 +2968,11 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, startModalData, setPick, start, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
   window.dispatchEvent(new Event('rt:ready'));
   bindHotkeys();
+  if (S) closeStartModal();
+  else openStartModal(false);
   if (S && !S.ended) setPlaying(true);
 }
 let lastPtr = null, lastMod = { shift: false, ctrl: false }, drawClip = null;
@@ -3194,7 +3268,7 @@ function closeOverlays() {
   closePop(); closeTfMenu();
   if (window.TVUI) TVUI.closeMenus();
   deselectDraw();
-  if (S) { const sumClose = $('sumClose'); if (sumClose) sumClose.click(); $('startModal').hidden = true; }
+  if (S) { const sumClose = $('sumClose'); if (sumClose) sumClose.click(); closeStartModal(); }
   $('setModal') && ($('setModal').hidden = true);
   const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on');
   // Trade replaces analytics. One Escape closes the trade and the screen puts analytics back.

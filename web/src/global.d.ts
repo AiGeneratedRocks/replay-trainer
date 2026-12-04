@@ -172,11 +172,110 @@ interface TradeShots {
   exit: string | null
 }
 
+interface StartMarket {
+  id: string
+  label: string
+  detail: string
+}
+
+interface StartInstrument {
+  sym: string
+  short: string
+}
+
+interface StartDepth {
+  sym: string
+  short: string
+  years: string
+}
+
+interface StartOption {
+  value: string
+  label: string
+}
+
+interface StartPreset {
+  id: string
+  label: string
+  note: string
+  src: string
+}
+
+interface StartCustom {
+  target: string
+  daily: string
+  dd: string
+  ddType: string
+  cons: string
+}
+
+interface StartPick {
+  market: string
+  sym: string
+  mode: string
+  range: { from: string; to: string }
+  chalOn: boolean
+  chalPreset: string
+  chalSize: string
+  custom: StartCustom
+  day: string
+  time: string
+  clock: string
+  balance: string
+  proxyFill: boolean
+}
+
+interface StartPickPatch {
+  market?: string
+  sym?: string
+  mode?: string
+  range?: { from?: string; to?: string }
+  chalOn?: boolean
+  chalPreset?: string
+  chalSize?: string
+  custom?: Partial<StartCustom>
+  day?: string
+  time?: string
+  clock?: string
+  balance?: string
+  proxyFill?: boolean
+}
+
+interface StartModalData {
+  markets: StartMarket[]
+  instruments: StartInstrument[]
+  showInstruments: boolean
+  years: string[]
+  rangeInfo: string
+  depth: StartDepth[]
+  depthSummary: string
+  date: { on: boolean; info: string; min: string; max: string; day: string; showClock: boolean }
+  times: StartOption[]
+  challenge: {
+    presets: StartPreset[]
+    sizes: StartOption[]
+    size: string
+    text: string
+    warn: string
+    src: string
+    custom: boolean
+    ddTypes: StartOption[]
+  }
+  pick: StartPick
+  session: { running: boolean; resumable: boolean }
+  played: number
+  balHint: string
+  startNote: string
+}
+
 /** Legacy app API from docs/app.js (`window.__rt = { ... }`). */
 interface RtApi {
   readonly chart: unknown
   readonly S: unknown
-  openStartModal: () => void
+  openStartModal: (force?: boolean) => void
+  startModalData: () => StartModalData
+  setPick: (partial: StartPickPatch) => StartModalData
+  start: (opts?: { pick?: StartPickPatch }) => Promise<void>
   openFeedback: () => void
   openAnalytics: () => void
   openTrade: (tradeOrUid: unknown) => void
@@ -206,6 +305,7 @@ interface RtUiApi extends RtUiStub {
 
 interface Window {
   __rt?: RtApi
+  __rtHasSession?: () => boolean
   RTUI?: RtUiApi | RtUiStub
   Feedback?: FeedbackApi
   RT_FEEDBACK?: RtFeedback

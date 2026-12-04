@@ -321,47 +321,6 @@
   <div id="pop" hidden></div>
 </div>
 
-<div class="modal" id="startModal" hidden><div class="mbox wide">
-  <div class="mhead"><div><h2>New practice session</h2><p class="muted">A random past weekday, played at real speed. Don't peek at the market.</p></div><button class="icon-btn" id="startClose"><i data-icon="x"></i></button></div>
-  <div class="cards" id="marketCards">
-    <button class="mcard" data-m="any"><i data-icon="shuffle" data-size="26"></i><b>Random</b><span>Surprise me, any market</span></button>
-    <button class="mcard" data-m="crypto"><i data-icon="bitcoin" data-size="26"></i><b>Crypto</b><span id="cnt-crypto"></span></button>
-    <button class="mcard" data-m="forex"><i data-icon="dollar-sign" data-size="26"></i><b>Forex</b><span id="cnt-forex"></span></button>
-    <button class="mcard" data-m="futures"><i data-icon="landmark" data-size="26"></i><b>Futures / Index</b><span id="cnt-futures"></span></button>
-  </div>
-  <div class="mlabel" id="instLabel">Instrument</div>
-  <div class="chips big" id="instChips"></div>
-  <div class="mrow modes">
-    <div class="seg" id="modeSeg"><button data-v="random" class="on"><i data-icon="shuffle" data-size="14"></i> Random day</button><button data-v="date"><i data-icon="calendar" data-size="14"></i> Pick a date</button></div>
-    <div id="datePick" hidden>
-      <div class="inp"><input type="date" id="pickDay"></div>
-      <select id="pickTime"><option value="rule">Usual open</option><option value="london">London 08:00</option><option value="ny">New York 09:30</option><option value="tokyo">Tokyo 09:00</option><option value="custom">Custom time…</option></select>
-      <div class="inp" id="pickClockWrap"><input type="time" id="pickClock" value="09:30" hidden></div>
-      <span class="muted" id="pickInfo"></span>
-    </div>
-  </div>
-  <div class="mrow range" id="rangeRow">
-    <div class="mlabel">History depth</div>
-    <div class="rangef"><label>From<select id="rangeFrom"></select></label><label>To<select id="rangeTo"></select></label>
-    <label class="ck" title="ES, NQ, CL and GC only have ~30 days of real 1m futures data. This fills older days with the matching CFD (US500, US Tech 100, WTI, gold). Prices are close but not identical (basis, roll)."><input type="checkbox" id="proxyFill"> Fill older futures days from the CFD (approximate)</label>
-    <span class="muted small" id="rangeInfo"></span></div>
-    <div class="depth" id="depthList"></div>
-  </div>
-  <div class="chal" id="chalBox">
-    <label class="ck big"><input type="checkbox" id="chalOn"> <i data-icon="shield-check" data-size="15"></i> Prop firm challenge</label>
-    <div class="chalf">
-      <label>Firm<select id="chalPreset"></select></label><label>Account<select id="chalSize"></select></label>
-      <span id="chalCustom" class="chalc"><label>Profit target %<input id="chalTarget" type="number" step="0.5" value="8"></label><label>Daily loss limit %<input id="chalDaily" type="number" step="0.5" value="5"></label><label>Max drawdown %<input id="chalDD" type="number" step="0.5" value="10"></label>
-      <label>Drawdown<select id="chalDDType"><option value="static">Static</option><option value="eod">Trailing (end of day)</option><option value="intraday">Trailing (intraday)</option></select></label><label>Consistency %<input id="chalCons" type="number" step="5" min="0" placeholder="off"></label></span>
-      <span class="muted small" id="chalInfo">Resets your account. Hit the target without breaking a limit to pass.</span></div>
-  </div>
-  <div class="mrow">
-    <div class="field"><label>Starting balance ($)</label><div class="inp"><input id="startBal" type="number" min="100" step="100" value="10000"></div><div class="hint" id="balHint"></div></div>
-    <div class="played"><b id="playedCount">0</b><span>sessions played</span></div>
-  </div>
-  <div class="mfoot"><span class="muted" id="startNote"></span><div class="grow"></div><button class="btn" id="resumeBtn" hidden>Resume current</button><button class="btn primary big" id="startGo"><i data-icon="play" data-size="16"></i> Start session</button></div>
-</div></div>
-
 <div class="modal" id="liveModal" hidden><div class="mbox">
   <div class="mhead"><div><h2>Go Live · 76 hours</h2><p class="muted">The market runs minute by minute in real time from the moment you press Start, for 76 hours. Close the tab or switch devices: when you come back it is exactly where real time puts it, with stops, targets and orders filled while you were away. No pause, no speed-up.</p></div><button class="icon-btn" id="lvClose">×</button></div>
   <label class="flabel">Instrument</label><select id="lvInst" class="inp"></select>

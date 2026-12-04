@@ -1,6 +1,7 @@
 // TradingView keyboard shortcuts: Change interval box, help dialog, a sample of Alt keys.
 // LIVE=1 restores the previous timeframe so it is not left synced to the caleb profile.
 const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs');
+const { dismissStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 const LIVE = process.env.LIVE === '1' || /github\.io/.test(URL);
@@ -17,6 +18,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   pg.on('dialog', d => d.dismiss());
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && window.HOTKEYS, null, { timeout: 45000 });
+  await dismissStart(pg);
   await pg.waitForTimeout(700);
   const prev = await pg.evaluate(() => ({ tf: window.__rt.settings && window.__rt.settings.tf }));
 
@@ -71,6 +73,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   pp.on('console', m => { if (m.type() === 'error') perrs.push(m.text()); });
   await pp.goto(URL, { waitUntil: 'domcontentloaded' });
   await pp.waitForFunction(() => window.__rt, null, { timeout: 45000 });
+  await dismissStart(pp);
   await pp.waitForTimeout(400);
   const pjs = perrs.filter(e => !/favicon|service worker|Failed to load|ResizeObserver/i.test(e));
   ok(pjs.length === 0, 'phone: zero JS errors' + (pjs.length ? ' :: ' + pjs.join(' | ') : ''));

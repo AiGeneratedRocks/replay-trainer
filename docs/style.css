@@ -128,33 +128,7 @@ input[type=number]{-moz-appearance:textfield}input::-webkit-outer-spin-button,in
 /* side panel */
 #side{width:var(--side-w);flex:none;background:var(--bg1);border-left:1px solid var(--bd);padding:10px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;transition:margin .2s}
 body.side-off #side{display:none}body.side-off #toasts{right:78px}
-.card{background:var(--bg2);border:1px solid var(--bd);border-radius:10px;padding:11px 12px}
-.acct-main{display:flex;justify-content:space-between;align-items:baseline}.acct-main span{color:var(--mut);font-size:12px}.acct-main b{font-size:21px}
-.acct-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:9px;padding-top:9px;border-top:1px solid var(--bd)}
-.acct-grid div{display:flex;flex-direction:column}.acct-grid span{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--dim)}.acct-grid b{font-size:12.5px}
-.ticket{display:flex;flex-direction:column;gap:11px}
-.ticket-head{display:flex;justify-content:space-between;align-items:center}
-.bsrow{display:flex;align-items:stretch;gap:0;position:relative}
-.bs{flex:1;display:flex;flex-direction:column;align-items:center;padding:9px 6px;border-radius:9px;color:#fff;font-weight:800;letter-spacing:.5px;box-shadow:0 4px 14px #0006}
-.bs .lbl{font-size:12px;opacity:.9}.bs .px{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
-.bs.sell{background:linear-gradient(180deg,#f6465d,#cf3248)}.bs.sell:hover{filter:brightness(1.1)}
-.bs.buy{background:linear-gradient(180deg,#2ebd85,#1f9a69)}.bs.buy:hover{filter:brightness(1.1)}
-.spr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--bg0);border:1px solid var(--bd2);border-radius:999px;padding:1px 7px;font-size:10px;color:var(--mut);z-index:2;white-space:nowrap}
-.field label{display:block;color:var(--mut);font-size:12px;font-weight:500}.field label em{color:var(--dim);margin-left:3px}
-.field-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
 .inp{display:flex;align-items:center;gap:6px;position:relative}.inp input{width:100%}
-.inp .mini{padding:4px 8px;border-radius:5px;background:var(--bg3);color:var(--mut);font-size:11px;font-weight:600}
-.two-inp{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.inp .tag{position:absolute;left:8px;font-size:10px;font-weight:800;pointer-events:none}.inp.sl .tag{color:var(--dn)}.inp.tp .tag{color:var(--up)}
-.inp.sl input,.inp.tp input{padding-left:28px}
-.chips{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}
-.chips button{padding:3px 9px;border-radius:999px;background:var(--bg0);border:1px solid var(--bd);color:var(--mut);font-size:11.5px;font-weight:600}
-.chips button:hover{color:var(--tx);border-color:var(--bd2)}.chips button.on{background:#4c8dff22;border-color:var(--acc);color:var(--acc)}
-.chips.big button{padding:6px 13px;font-size:12.5px}
-.hint{color:var(--mut);font-size:11.5px;margin-top:6px}.hint b{color:var(--tx)}
-.rr{margin-top:7px;padding:7px 9px;border-radius:7px;background:var(--bg0);border:1px solid var(--bd);color:var(--mut);font-size:11.5px;line-height:1.5}
-.rr b{color:var(--tx)}
-.two-btn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 
 /* dock */
 #dock{height:var(--dock-h);flex:none;background:var(--bg1);border-top:1px solid var(--bd);display:flex;flex-direction:column;transition:height .2s}
@@ -220,7 +194,6 @@ body.mobile #side{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area
 body.mobile.sheet-open #side{transform:translateY(0)}
 body.mobile .sheet-handle{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg1);padding:8px 0 4px;z-index:2}
 body.mobile .sheet-handle span{position:absolute;left:50%;top:5px;width:38px;height:4px;border-radius:4px;background:var(--bd2);transform:translateX(-50%)}
-body.mobile .ticket-head{display:none}
 body.mobile #mbar{display:flex;align-items:stretch;gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--bg1);border-top:1px solid var(--bd);z-index:46;flex:none}
 .mb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px;border-radius:11px;color:#fff;font-weight:800;min-height:44px}
 .mb .lbl{font-size:11px;opacity:.9;letter-spacing:.5px}.mb .px{font-size:16px;font-variant-numeric:tabular-nums}
@@ -318,13 +291,6 @@ body.dual #playbar{left:29%}
 body.mobile.dual #chart{right:0;bottom:45%}
 body.mobile.dual #chart2wrap{top:55%;width:auto;left:0;border-left:0;border-top:1px solid var(--bd2)}
 body.mobile.dual #playbar{left:50%}
-#chalCard{padding:12px}
-#chalCard .ch-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700;font-size:13px}
-#chalCard .badge{font-size:10.5px;padding:2px 8px;border-radius:10px;font-weight:700;letter-spacing:.4px}
-.badge.active{background:#4c8dff26;color:#7fb0ff}.badge.passed{background:#2ebd8530;color:#2ebd85}.badge.failed{background:#f6465d30;color:#f6465d}
-.ch-row{font-size:11.5px;color:var(--mut);margin:7px 0 3px;display:flex;justify-content:space-between}
-.ch-row b{color:var(--tx);font-weight:600}
-.ch-bar{height:5px;border-radius:3px;background:var(--bg3);overflow:hidden}.ch-bar i{display:block;height:100%;border-radius:3px}
 /* history filters in the dock. The analytics and trade dialogs are React. */
 .hfilters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg1);z-index:1}
 .hfilters select{padding:5px 8px;font-size:12px}
@@ -529,6 +495,7 @@ body.ticket-popped #side{display:none !important}
 body.side-off #side{display:none}
 body.ticket-on #side,body.ticket-on.side-off #side{display:flex}
 body.ticket-popped #side,body.ticket-popped.side-off #side,body.ticket-popped.ticket-on #side{display:none !important}
+#ticket-root{display:flex;flex-direction:column;min-width:0;padding-top:8px}
 #ticketDrag{cursor:grab;user-select:none;display:flex;align-items:center;gap:8px;padding:10px 2px 8px;border-bottom:1px solid var(--bd);margin:0 -2px 2px}
 #ticketDrag:active{cursor:grabbing}
 #ticketDrag .drag-dots{width:10px;height:14px;flex:none;background:radial-gradient(circle, var(--mut) 1.1px, transparent 1.4px) 0 0 / 5px 5px;opacity:.7}
@@ -545,6 +512,8 @@ body.mobile #sheetClose i[data-icon="x"]{display:none}
 body.mobile #sheetClose .sheet-chev{display:inline-flex}
 body.mobile #side{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom));top:auto;z-index:45;width:auto;max-height:68vh;border:1px solid var(--bd2);border-bottom:0;border-radius:16px 16px 0 0;transform:translateY(110%);transition:transform .25s ease;padding:0 12px 14px;box-shadow:0 -20px 50px #000c;display:flex}
 body.mobile.sheet-open #side{transform:translateY(0);display:flex !important}
+body.mobile.sheet-open #side{z-index:65}
+body.mobile.sheet-open #toasts{z-index:40}
 body.mobile.land #side{left:auto;width:340px;top:0;bottom:calc(54px + env(safe-area-inset-bottom));max-height:none;border-radius:0;border:0;border-left:1px solid var(--bd2);transform:translateX(105%);padding-top:0}
 body.mobile.land.sheet-open #side{transform:translateX(0);display:flex !important}
 #tradeBtn{position:sticky;right:0;z-index:5;background:var(--bg1);box-shadow:-8px 0 10px var(--bg1)}

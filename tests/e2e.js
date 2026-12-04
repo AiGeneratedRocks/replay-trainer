@@ -66,6 +66,10 @@ async function pickTool(pg, name) {
   await pg.mouse.move(b2.x + 12, b2.y + b2.height / 2); await pg.mouse.down(); await pg.mouse.move(b2.x + 12, chartBox.y + yBad, { steps: 5 }); await pg.mouse.up();
   ok((await pg.evaluate(() => __rt.account.pos.sl)) === sl2, 'SL dragged above price is rejected (unchanged)');
   ok(await pg.isVisible('.toast'), 'toast shown');
+  await pg.click('#tradeBtn'); await pg.waitForSelector('#sl', { state: 'visible' });
+  const shownSl = Number(await pg.inputValue('#sl'));
+  ok(Math.abs(shownSl - Math.abs(pos.entry - sl2)) < 0.8, `ticket SL follows the chart drag (${shownSl})`);
+  await pg.click('#tradeBtn');
 
   // 5. right-click: place a buy limit below the market
   const midY = await pg.evaluate(() => __rt.priceToY(__rt.S.forming.c - 6));
@@ -98,9 +102,28 @@ async function pickTool(pg, name) {
   await pg.waitForSelector('#size', { state: 'visible' });
   await pg.click('#sizeMode [data-sm="risk"]'); await pg.fill('#riskVal', '12'); await pg.click('#stopMode [data-st="pts"]'); await pg.fill('#sl', '10'); await pg.fill('#tp', '');
   ok((await pg.textContent('#riskHint')).includes('size 2'), `risk hint: ${(await pg.textContent('#riskHint')).trim()}`);
+  await pg.click('#riskMode [data-rm="usd"]'); await pg.fill('#riskVal', '1000');
+  ok((await pg.textContent('#riskHint')).includes('size 2'), `dollar risk hint: ${(await pg.textContent('#riskHint')).trim()}`);
+  await pg.click('#riskMode [data-rm="pct"]'); await pg.fill('#riskVal', '12');
   await pg.click('#buy'); const p2 = await pg.evaluate(() => __rt.account.pos);
   ok(p2 && p2.size === 2, `risk-sized order size ${p2 && p2.size}`);
   await pg.click('#flat');
+  const midPx = await pg.evaluate(() => __rt.S.forming.c);
+  await pg.click('#ordType [data-ot="limit"]'); await pg.click('#sizeMode [data-sm="size"]'); await pg.fill('#size', '1'); await pg.fill('#limitPrice', String(midPx - 8)); await pg.click('#buy');
+  ok(await pg.evaluate(() => __rt.account.pending.some(o => o.type === 'limit' && o.side === 'long')), 'ticket buy limit is working');
+  await pg.click('#ordType [data-ot="stop"]'); await pg.fill('#limitPrice', String(midPx + 8)); await pg.click('#buy');
+  ok(await pg.evaluate(() => __rt.account.pending.some(o => o.type === 'stop' && o.side === 'long')), 'ticket buy stop is working');
+  await pg.evaluate(() => { __rt.account.pending.slice().forEach(o => __rt.account.cancelPending(o.id)); __rt.saveAccount(); });
+  await pg.click('#ordType [data-ot="market"]');
+  const [pop] = await Promise.all([pg.waitForEvent('popup'), pg.click('#ticketPop')]);
+  await pop.waitForSelector('#pBuy');
+  await pop.fill('#pSize', '1'); await pop.click('#pBuy');
+  const popped = await pg.evaluate(() => __rt.account.pos);
+  ok(popped && popped.side === 'long' && popped.size === 1, 'pop-out window places a buy');
+  await pop.click('#pFlat');
+  ok(!(await pg.evaluate(() => __rt.account.pos)), 'pop-out flatten closes the position');
+  await pop.close();
+  await pg.waitForSelector('#size', { state: 'visible' });
 
   // 9. real speed only: the replay strip (speed, jump, select-bar) stays off the chart
   ok(await pg.evaluate(() => {

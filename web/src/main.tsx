@@ -16,4 +16,5 @@ export function install(queue: RtOpenCall[]): void {
     )
   }
   installRtui(queue)
+  void import('./ticketMount').then((mod) => { mod.mountTicket() })
 }

@@ -49,6 +49,7 @@ function legacyCss(): Plugin {
 @layer legacy {
   #rt-legacy { color-scheme: normal; }
 }
+body.mobile #ticket-root input { font-size: 16px; }
 </style>`
   return {
     name: 'rt-legacy-css',

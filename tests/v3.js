@@ -132,7 +132,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.check('#chalOn'); await choose(pg, 'chalPreset', 'Tradeify Select 50K · futures'); await choose(pg, 'chalSize', '$50K'); await shot('challenge-setup');
   pg.once('dialog', d => d.accept()); await pg.click('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden && __rt.settings.chal, null, { timeout: 60000 });
   ok(await pg.evaluate(() => __rt.account.balance === 50000 && __rt.settings.chal.status === 'active'), 'challenge started at $50,000');
-  await pg.evaluate(() => { __rt.skip(2); const s = document.getElementById('size'); s.value = 3000; s.dispatchEvent(new Event('input')); __rt.marketOrder('long'); });
+  await pg.evaluate(() => { __rt.skip(2); __rt.ticketAction('size', { value: '3000' }); __rt.marketOrder('long'); });
   for (let i = 0; i < 60; i++) { if (await pg.evaluate(() => __rt.settings.chal.status !== 'active')) break; await pg.evaluate(() => __rt.skip(3)); }
   const ch = await pg.evaluate(() => __rt.settings.chal); ok(ch.status === 'failed' && /limit|drawdown/i.test(ch.reason), `challenge fails on a rule break: ${ch.reason}`);
   ok(await pg.evaluate(() => !__rt.account.pos), 'position closed on rule break'); await shot('challenge-failed');

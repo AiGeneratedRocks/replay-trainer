@@ -42,9 +42,9 @@ async function pickTool(pg, name) {
   await pg.evaluate(() => { __rt.marketOrder('long'); __rt.skip(5); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('short'); __rt.skip(5); __rt.flatten('flatten'); });
   await pg.waitForTimeout(500); await shot('chart');
   await pg.evaluate(() => document.getElementById('setBtn').click()); await pg.waitForSelector('#setModal:not([hidden])'); ok(await fits('#setModal .card, #setModal > div'), 'settings modal fits'); await shot('settings'); await pg.tap('#setDone');
-  await pg.keyboard.press('Shift+KeyJ'); await pg.waitForSelector('#tradeModal:not([hidden])');
-  await pg.tap('#tSetup [data-v="Breakout"]'); ok(await fits('#tradeModal .card, #tradeModal > div'), 'journal modal fits'); await shot('journal'); await pg.tap('#trDone');
-  await pg.evaluate(() => document.getElementById('anaBtn').click()); await pg.waitForSelector('#anaModal:not([hidden])'); ok(await fits('#anaModal .card, #anaModal > div'), 'analytics modal fits'); await shot('analytics');
+  await pg.keyboard.press('Shift+KeyJ'); await pg.waitForSelector('#tradeModal[open]');
+  await pg.tap('#tSetup [data-v="Breakout"]'); ok(await fits('#tradeModal'), 'journal modal fits'); await shot('journal'); await pg.tap('#trDone');
+  await pg.evaluate(() => document.getElementById('anaBtn').click()); await pg.waitForSelector('#anaModal[open]'); ok(await fits('#anaModal'), 'analytics modal fits'); await shot('analytics');
   ok(errs.length === 0, 'no JS errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close(); console.log('V3 MOBILE PASSED');
 })().catch(e => { console.error('V3 MOBILE FAIL', e.stack || e.message); process.exit(1); });

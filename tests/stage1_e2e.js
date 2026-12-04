@@ -82,12 +82,14 @@ async function open(b, vp, qs) {
   await pg.click('#sumClose');
   await pg.waitForFunction(() => !document.getElementById('sumModal'));
   await pg.evaluate(() => window.__rt.openTrade(window.__rt.account.trades[window.__rt.account.trades.length - 1]));
-  await pg.waitForTimeout(200);
-  const jr = await pg.textContent('#trBody .trinfo');
+  await pg.waitForSelector('#tradeModal[open]', { timeout: 15000 });
+  const jr = await pg.textContent('#trBody');
   ok(/Gross/.test(jr) && /Spread/.test(jr) && /Funding/.test(jr), 'journal trade view shows gross, spread, commission and funding');
   await pg.screenshot({ path: `${SHOTS}/stage1-journal-costs.png` });
   // recap card: hidden until the session ends (date reveal), then a 1080x1920 PNG
-  await pg.evaluate(() => { document.getElementById('tradeModal').hidden = true; window.__rt.showSummary(false); });
+  await pg.click('#trDone');
+  await pg.waitForFunction(() => !document.getElementById('tradeModal'));
+  await pg.evaluate(() => window.__rt.showSummary(false));
   await pg.waitForSelector('#sumModal[open]');
   ok(!(await pg.locator('#sumRecap').isVisible()), 'recap card button is hidden while the session runs');
   await pg.evaluate(() => { const R = window.__rt; R.S.planEnd = R.S.bars[R.S.idx].t + R.S.tick; R.S.ended = true; R.showSummary(true); });

@@ -136,7 +136,7 @@ const until = async (fn, msg, ms = 25000) => { const t0 = Date.now(); for (;;) {
   ok(A2.tags.some(t => t && t.setup === 'Breakout' && t.emotion === 'FOMO'), 'journal B→A: desktop has the Breakout / FOMO tag');
   ok(A2.tags.some(t => t && t.setup === 'Pullback'), 'desktop still has the earlier Pullback tag');
   await mac.pg.click('#anaBtn');
-  await mac.pg.waitForSelector('#anaModal:not([hidden])', { timeout: 10000 }).catch(() => {});
+  await mac.pg.waitForSelector('#anaModal[open]', { timeout: 10000 });
   await mac.pg.screenshot({ path: `${SHOTS}/${P}desktop-analytics.png` });
   const cA = await chip(mac), cB = await chip(phone);
   ok(cA.state === 'ok' && cA.label === 'Synced' && cB.state === 'ok' && cB.label === 'Synced', 'both chips still say Synced');

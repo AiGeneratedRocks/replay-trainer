@@ -2360,63 +2360,97 @@ function journalWatch() {   // called from saveAccount: notice new entries / exi
   }
   jLastPos = pk; jLastN = n;
 }
-function chipSet(list, sel, multi, attr) {
-  return list.map(x => `<button class="tchip ${(multi ? (sel || []).includes(x) : sel === x) ? 'on' : ''}" data-${attr}="${esc(x)}">${esc(x)}</button>`).join('');
-}
-async function openTrade(t) {
-  if (!t) return;
-  const tag = Object.assign({ setup: '', emotion: '', mistakes: [], note: '' }, getTag(t)), dd = insts.find(i => i.sym === t.sym) || inst, f = v => v.toFixed(dd ? dd.dec : 2);
-  const setups = [...new Set(SETUPS.concat(settings.setups || [], tag.setup ? [tag.setup] : []))];
-  $('trTitle').textContent = `Trade #${t.id} · ${(dd && dd.short) || t.sym} ${t.side.toUpperCase()} ${t.size}`;
-  $('trSub').innerHTML = `${full(t.entryTime)} → ${full(t.exitTime)} · held ${dur(t.exitTime - t.entryTime)}`;
-  const render = () => {
-    $('trBody').innerHTML = `<div class="trgrid">
-      <div class="trinfo">${[['Entry', f(t.entry)], ['Exit', f(t.exit)], ['P&L', `<b class="${cls(t.pnl)}">${money(t.pnl, true)}</b>`], ['R', t.r == null ? '-' : t.r.toFixed(2) + 'R'], ['Reason', t.reason], ['Gross', t.grossMid != null ? money(t.grossMid, true) : '-'], ['Spread', t.spread ? money(-t.spread, true) : '-'], ['Commission', t.comm ? money(-t.comm, true) : '-'], ['Funding', t.funding ? money(-t.funding, true) : '-']].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
-      <div class="shots"><figure><figcaption>At entry</figcaption><div class="shot" id="shotE"><span class="muted">no screenshot</span></div></figure><figure><figcaption>At exit</figcaption><div class="shot" id="shotX"><span class="muted">no screenshot</span></div></figure></div>
-      <div class="tsec"><label>Setup</label><div class="tchips" id="tSetup">${chipSet(setups, tag.setup, false, 'v')}<input id="tSetupNew" placeholder="+ new setup"></div></div>
-      <div class="tsec"><label>Emotion</label><div class="tchips" id="tEmo">${chipSet(EMOTIONS, tag.emotion, false, 'v')}</div></div>
-      <div class="tsec"><label>Mistakes</label><div class="tchips" id="tMis">${chipSet(MISTAKES, tag.mistakes, true, 'v')}</div></div>
-      <div class="tsec"><label>Notes</label><textarea id="tNote" placeholder="Why did you take it? What did you see?">${esc(tag.note || '')}</textarea></div></div>`;
-    const save = () => setTag(t, tag);
-    $('tSetup').onclick = e => { const b = e.target.closest('button'); if (!b) return; tag.setup = tag.setup === b.dataset.v ? '' : b.dataset.v; save(); render(); };
-    $('tEmo').onclick = e => { const b = e.target.closest('button'); if (!b) return; tag.emotion = tag.emotion === b.dataset.v ? '' : b.dataset.v; save(); render(); };
-    $('tMis').onclick = e => { const b = e.target.closest('button'); if (!b) return; const v = b.dataset.v; tag.mistakes = tag.mistakes.includes(v) ? tag.mistakes.filter(x => x !== v) : tag.mistakes.concat([v]); save(); render(); };
-    $('tSetupNew').onkeydown = e => { if (e.key !== 'Enter' || !e.target.value.trim()) return; const v = e.target.value.trim(); settings.setups = [...new Set((settings.setups || []).concat([v]))]; saveSettings(); tag.setup = v; save(); render(); };
-    $('tNote').oninput = e => { tag.note = e.target.value; save(); };
-    Promise.all([Shots.get(entryShotKey(t.sessionId, t.entryTime)), Shots.get(exitShotKey(t))]).then(([a, b]) => {
-      if (a && $('shotE')) $('shotE').innerHTML = `<img src="${a}" alt="chart at entry">`; if (b && $('shotX')) $('shotX').innerHTML = `<img src="${b}" alt="chart at exit">`;
-      $('trBody').querySelectorAll('.shot img').forEach(im => im.onclick = () => { const w = window.open(); if (w) w.document.write(`<img src="${im.src}" style="max-width:100%">`); });
-    });
-  };
-  render(); $('tradeModal').hidden = false;
-}
-const anaF = {};
-function openAnalytics() {
+function tradeByUid(uid) { return account.trades.find(t => Sync.tradeUid(t) === uid) || null; }
+function symShort(k) { const i = insts.find(x => x.sym === k); return i ? i.short || i.sym : k; }
+// The analytics and trade dialogs are React screens. These only build what they show.
+function analyticsData(filters) {
   const notes = getNotes(), tagOf = t => tagFrom(notes, t), hourOf = t => +fmtTime(t, { hour: '2-digit' });
-  const all = account.trades, syms = [...new Set(all.map(t => t.sym))], setups = [...new Set(all.map(t => tagOf(t).setup || '(untagged)'))], mis = [...new Set(all.flatMap(t => tagOf(t).mistakes || []))];
-  const list = Ana.filter(all, anaF, tagOf), s = Ana.stats(list, { tagOf, hourOf }), symName = k => { const i = insts.find(x => x.sym === k); return i ? i.short || i.sym : k; };
-  const sel = (k, label, opts, name) => `<select data-f="${k}"><option value="">${label}</option>${opts.map(o => `<option value="${esc(o)}" ${anaF[k] === o ? 'selected' : ''}>${esc(name ? name(o) : o)}</option>`).join('')}</select>`;
-  const kpi = (l, v, c) => `<div class="kpi"><span>${l}</span><b class="${c || ''}">${v}</b></div>`;
+  const all = account.trades, f = filters || {};
+  const list = Ana.filter(all, f, tagOf), s = Ana.stats(list, { tagOf, hourOf });
+  const tone = v => v > 0 ? 'up' : v < 0 ? 'down' : 'flat';
   const pct = v => (v * 100).toFixed(0) + '%', rr = v => v == null ? '-' : (v >= 0 ? '+' : '') + v.toFixed(2) + 'R';
-  const table = (title, rows, name) => `<div class="atab"><h4>${title}</h4>${rows.length ? `<table><thead><tr><th></th><th>Trades</th><th>Win</th><th>Net</th><th>Exp.</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(name ? name(r.key) : r.key)}</td><td>${r.n}</td><td>${pct(r.winRate)}</td><td class="${cls(r.net)}">${money(r.net, true)}</td><td class="${cls(r.expectancy)}">${money(r.expectancy, true)}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No data</div>'}</div>`;
-  const hourBars = () => { if (!s.by.hour.length) return '<div class="empty">No data</div>'; const mx = Math.max(...s.by.hour.map(h => Math.abs(h.net))) || 1;
-    return `<div class="hours">${Array.from({ length: 24 }, (_, h) => { const r = s.by.hour.find(x => x.key === h); const v = r ? r.net : 0;
-      return `<div class="hb" title="${String(h).padStart(2, '0')}:00 · ${r ? r.n + ' trades · ' + pct(r.winRate) + ' win · ' + money(v, true) : 'no trades'}"><i class="${v >= 0 ? 'p' : 'n'}" style="height:${Math.abs(v) / mx * 100}%"></i><span>${h % 3 ? '' : h}</span></div>`; }).join('')}</div>`; };
-  const curve = s.curve.map((v, i) => [i, settings.chal && settings.chal.size ? v : v]);
-  $('anaBody').innerHTML = `<div class="afilters"><i data-icon="filter" data-size="14"></i>${sel('sym', 'All instruments', syms, symName)}${sel('setup', 'All setups', setups)}${sel('side', 'Long & short', ['long', 'short'])}${sel('result', 'Wins & losses', ['win', 'loss'])}${sel('mistake', 'Any mistake', mis)}<span class="muted">${list.length} of ${all.length} trades</span></div>
-    <div class="kpis wide">${kpi('Trades', s.n)}${kpi('Win rate', pct(s.winRate))}${kpi('Net P&L', money(s.net, true), cls(s.net))}${kpi('Expectancy', money(s.expectancy, true) + (s.expR != null ? ` · ${rr(s.expR)}` : ''), cls(s.expectancy))}
-      ${kpi('Profit factor', isFinite(s.pf) ? s.pf.toFixed(2) : '∞')}${kpi('Avg win / loss', `${money(s.avgWin)} / ${money(Math.abs(s.avgLoss))}`)}${kpi('Avg hold', dur(s.avgHold))}${kpi('Streaks', `${s.maxWinStreak}W · ${s.maxLossStreak}L`)}${kpi('Max drawdown', money(s.maxDD), s.maxDD ? 'neg' : '')}${kpi('Commission', money(s.comm))}</div>
-    ${costRow({ gross: s.gross, spread: s.spread, comm: s.comm, funding: s.funding, net: s.net })}
-    <div class="acurve"><h4>Equity curve <span class="muted">(cumulative P&L by trade)</span></h4>${equitySVG(curve.length ? [[-1, 0]].concat(curve) : [], 0, 860, 170)}</div>
-    <div class="agrid">${table('By setup', s.by.setup)}${table('By instrument', s.by.sym, symName)}${table('By emotion', s.by.emotion)}${table('By mistake', s.by.mistake)}</div>
-    <div class="atab"><h4>By hour of entry <span class="muted">(${esc(settings.tz)})</span></h4>${hourBars()}</div>
-    <div class="atab"><h4>Trades</h4><table class="atrades"><thead><tr><th>#</th><th>Symbol</th><th>Side</th><th>Exit time</th><th>Setup</th><th>P&L</th><th>R</th><th></th></tr></thead><tbody>${list.slice().reverse().slice(0, 300).map(t => { const g = tagOf(t);
-      return `<tr data-uid="${esc(Sync.tradeUid(t))}"><td>${t.id}</td><td>${esc(symName(t.sym))}</td><td><span class="badge ${t.side}">${t.side.toUpperCase()}</span></td><td>${full(t.exitTime)}</td><td>${esc(g.setup || '')}${(g.mistakes || []).length ? ` <span class="mis">${g.mistakes.length} mistake${g.mistakes.length > 1 ? 's' : ''}</span>` : ''}</td><td class="${cls(t.pnl)}">${money(t.pnl, true)}</td><td>${t.r == null ? '-' : t.r.toFixed(2)}</td><td><button class="rowbtn">Journal</button></td></tr>`; }).join('')}</tbody></table></div>`;
-  Icons.hydrate($('anaBody'));
-  $('anaBody').querySelectorAll('[data-f]').forEach(x => x.onchange = () => { anaF[x.dataset.f] = x.value || undefined; openAnalytics(); });
-  $('anaBody').querySelectorAll('tr[data-uid]').forEach(r => r.onclick = () => openTrade(account.trades.find(t => Sync.tradeUid(t) === r.dataset.uid)));
-  $('anaModal').hidden = false;
+  const line = (label, value, toneName) => ({ label, value: String(value), tone: toneName });
+  const neg = v => v ? money(-v, true) : money(0);
+  const opt = (arr, name) => arr.map(k => ({ value: k, label: name ? name(k) : k }));
+  const row = (r, name) => ({ key: String(name ? name(r.key) : r.key), n: String(r.n), win: pct(r.winRate), net: money(r.net, true), netTone: tone(r.net), exp: money(r.expectancy, true), expTone: tone(r.expectancy) });
+  const mx = Math.max(0, ...s.by.hour.map(h => Math.abs(h.net))) || 1;
+  const curve = s.curve.map((v, i) => [i, v]);
+  const narrow = innerWidth < 640;
+  return {
+    filters: {
+      sym: opt([...new Set(all.map(t => t.sym))], symShort),
+      setup: opt([...new Set(all.map(t => tagOf(t).setup || '(untagged)'))]),
+      side: [{ value: 'long', label: 'Long' }, { value: 'short', label: 'Short' }],
+      result: [{ value: 'win', label: 'Win' }, { value: 'loss', label: 'Loss' }],
+      mistake: opt([...new Set(all.flatMap(t => tagOf(t).mistakes || []))]),
+    },
+    countText: `${list.length} of ${all.length} trades`,
+    kpis: [
+      line('Trades', s.n, 'flat'), line('Win rate', pct(s.winRate), 'flat'), line('Net P&L', money(s.net, true), tone(s.net)),
+      line('Expectancy', money(s.expectancy, true) + (s.expR != null ? ` · ${rr(s.expR)}` : ''), tone(s.expectancy)),
+      line('Profit factor', isFinite(s.pf) ? s.pf.toFixed(2) : '∞', 'flat'),
+      line('Avg win / loss', `${money(s.avgWin)} / ${money(Math.abs(s.avgLoss))}`, 'flat'),
+      line('Avg hold', dur(s.avgHold), 'flat'), line('Streaks', `${s.maxWinStreak}W · ${s.maxLossStreak}L`, 'flat'),
+      line('Max drawdown', money(s.maxDD), s.maxDD ? 'down' : 'flat'), line('Commission', money(s.comm), 'flat'),
+    ],
+    costs: [
+      line('Gross P&L', money(s.gross, true), tone(s.gross)), line('Spread', neg(s.spread), s.spread ? 'down' : 'flat'),
+      line('Commission', neg(s.comm), s.comm ? 'down' : 'flat'),
+      line('Funding / swap', neg(s.funding), s.funding > 0 ? 'down' : s.funding < 0 ? 'up' : 'flat'),
+      line('Net P&L', money(s.net, true), tone(s.net)),
+    ],
+    equitySvg: equitySVG(curve.length ? [[-1, 0]].concat(curve) : [], 0, narrow ? 520 : 860, narrow ? 96 : 170),
+    hasHours: s.by.hour.length > 0,
+    tables: { setup: s.by.setup.map(r => row(r)), sym: s.by.sym.map(r => row(r, symShort)), emotion: s.by.emotion.map(r => row(r)), mistake: s.by.mistake.map(r => row(r)) },
+    tz: settings.tz || '',
+    hours: Array.from({ length: 24 }, (_, h) => {
+      const r = s.by.hour.find(x => x.key === h), v = r ? r.net : 0;
+      return { hour: h, label: h % 3 ? '' : String(h), title: `${String(h).padStart(2, '0')}:00 · ${r ? r.n + ' trades · ' + pct(r.winRate) + ' win · ' + money(v, true) : 'no trades'}`, pct: Math.abs(v) / mx, up: v >= 0 };
+    }),
+    trades: list.slice().reverse().slice(0, 300).map(t => {
+      const g = tagOf(t);
+      return { uid: Sync.tradeUid(t), id: String(t.id), sym: symShort(t.sym), side: t.side.toUpperCase(), sideTone: t.side === 'long' ? 'up' : 'down', exit: full(t.exitTime), setup: g.setup || '', mistakes: (g.mistakes || []).length, pnl: money(t.pnl, true), pnlTone: tone(t.pnl), r: t.r == null ? '-' : t.r.toFixed(2) };
+    }),
+  };
 }
+function tradeData(uid) {
+  const t = tradeByUid(uid); if (!t) return null;
+  const tag = Object.assign({ setup: '', emotion: '', mistakes: [], note: '' }, getTag(t));
+  const dd = insts.find(i => i.sym === t.sym) || inst, f = v => v.toFixed(dd ? dd.dec : 2);
+  const tone = v => v > 0 ? 'up' : v < 0 ? 'down' : 'flat';
+  const fact = (label, value, toneName) => ({ label, value: String(value), tone: toneName || 'flat' });
+  return {
+    title: `Trade #${t.id} · ${(dd && dd.short) || t.sym} ${t.side.toUpperCase()} ${t.size}`,
+    subtitle: `${full(t.entryTime)} → ${full(t.exitTime)} · held ${dur(t.exitTime - t.entryTime)}`,
+    facts: [
+      fact('Entry', f(t.entry)), fact('Exit', f(t.exit)), fact('P&L', money(t.pnl, true), tone(t.pnl)),
+      fact('R', t.r == null ? '-' : t.r.toFixed(2) + 'R', t.r == null ? 'flat' : tone(t.r)), fact('Reason', t.reason),
+      fact('Gross', t.grossMid != null ? money(t.grossMid, true) : '-', t.grossMid != null ? tone(t.grossMid) : 'flat'),
+      fact('Spread', t.spread ? money(-t.spread, true) : '-', t.spread ? 'down' : 'flat'),
+      fact('Commission', t.comm ? money(-t.comm, true) : '-', t.comm ? 'down' : 'flat'),
+      fact('Funding', t.funding ? money(-t.funding, true) : '-', t.funding > 0 ? 'down' : t.funding < 0 ? 'up' : 'flat'),
+    ],
+    tag, setups: [...new Set(SETUPS.concat(settings.setups || [], tag.setup ? [tag.setup] : []))],
+    emotions: EMOTIONS, mistakes: MISTAKES,
+  };
+}
+function tradeShots(uid) {
+  const t = tradeByUid(uid);
+  if (!t) return Promise.resolve({ entry: null, exit: null });
+  return Promise.all([Shots.get(entryShotKey(t.sessionId, t.entryTime)), Shots.get(exitShotKey(t))]).then(([entry, exit]) => ({ entry: entry || null, exit: exit || null }));
+}
+function setTradeTag(uid, tag) { const t = tradeByUid(uid); if (t) setTag(t, tag); }
+function addSetup(name) {
+  const v = String(name || '').trim(); if (!v) return '';
+  settings.setups = [...new Set((settings.setups || []).concat([v]))]; saveSettings(); return v;
+}
+function openScreen(fn) { if (window.RTUI) fn(); else window.addEventListener('rtui:ready', fn, { once: true }); }
+function openTrade(t) {
+  if (!t) return;
+  const uid = typeof t === 'string' ? t : Sync.tradeUid(t);
+  if (uid) openScreen(() => window.RTUI.open('trade', uid));
+}
+function openAnalytics() { openScreen(() => window.RTUI.open('analytics')); }
 
 // ---------------- modals / popovers ----------------
 function equitySVG(pts, base, w, h) {
@@ -2426,12 +2460,6 @@ function equitySVG(pts, base, w, h) {
   const d = pts.map((p, i) => (i ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1)).join(' '), last = pts[pts.length - 1][1], col = last >= base ? C.up : C.dn;
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none"><defs><linearGradient id="eqg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
     <line x1="0" x2="${w}" y1="${Y(base)}" y2="${Y(base)}" stroke="#3a4766" stroke-dasharray="4 4"/><path d="${d} L${X(x1)} ${h} L${X(x0)} ${h} Z" fill="url(#eqg)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
-}
-// gross (before spread and fees) -> net, shown in the journal and analytics
-function costRow(c) {
-  if (!c) return '';
-  const k = (l, v, cl) => `<div class="kpi"><span>${l}</span><b class="${cl || ''}">${v}</b></div>`, neg = v => v ? money(-v, true) : money(0);
-  return `<div class="costrow" id="costRow">${k('Gross P&L', money(c.gross, true), cls(c.gross))}${k('Spread', neg(c.spread), c.spread ? 'neg' : '')}${k('Commission', neg(c.comm), c.comm ? 'neg' : '')}${k('Funding / swap', neg(c.funding), c.funding > 0 ? 'neg' : c.funding < 0 ? 'pos' : '')}${k('Net P&L', money(c.net, true), cls(c.net))}</div>`;
 }
 // The summary dialog is the React screen. This only builds what it shows and opens it.
 function summaryData(auto) {
@@ -2814,7 +2842,7 @@ async function init() {
     if (window.TVSET) { TVSET.openChart('symbol'); return; }
     if (window.TVUI) TVUI.openIndDialog(); else openIndPop();
   });
-  $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('anaClose').onclick = () => { $('anaModal').hidden = true; }; $('trClose').onclick = $('trDone').onclick = () => { $('tradeModal').hidden = true; if (!$('anaModal').hidden) openAnalytics(); renderDock(); }; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
+  $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
   applyLook();
   $('soundBtn').onclick = () => { settings.sound = !settings.sound; saveSettings(); refresh(); if (settings.sound) beep(SND.fill); };
   $('sideBtn') && ($('sideBtn').onclick = () => toggleTicket());
@@ -2868,7 +2896,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
   window.dispatchEvent(new Event('rt:ready'));
   bindHotkeys();
   if (S && !S.ended) setPlaying(true);
@@ -3168,9 +3196,10 @@ function closeOverlays() {
   deselectDraw();
   if (S) { const sumClose = $('sumClose'); if (sumClose) sumClose.click(); $('startModal').hidden = true; }
   $('setModal') && ($('setModal').hidden = true);
-  $('anaModal') && ($('anaModal').hidden = true);
   const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on');
-  if ($('tradeModal') && !$('tradeModal').hidden) $('trDone').click();
+  // Trade replaces analytics. One Escape closes the trade and the screen puts analytics back.
+  if ($('tradeModal') && $('tradeModal').open) { const b = $('trClose'); if (b) b.click(); }
+  else if ($('anaModal') && $('anaModal').open) { const b = $('anaClose'); if (b) b.click(); }
   setTool('cursor');
 }
 function hitDrawingAt(cx, cy) {

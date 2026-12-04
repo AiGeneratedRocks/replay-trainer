@@ -356,39 +356,10 @@ body.mobile.dual #playbar{left:50%}
 .ch-row b{color:var(--tx);font-weight:600}
 .ch-bar{height:5px;border-radius:3px;background:var(--bg3);overflow:hidden}.ch-bar i{display:block;height:100%;border-radius:3px}
 #modeSeg button{white-space:nowrap}
-/* analytics + trade journal */
-.mbox.xwide{width:min(1100px,100%)}
-.kpis.wide{grid-template-columns:repeat(5,1fr);margin:12px 0}
-.afilters,.hfilters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.afilters select,.hfilters select{padding:5px 8px;font-size:12px}
-.hfilters{padding:8px 10px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg1);z-index:1}
-.acurve h4,.atab h4{margin:14px 0 6px;font-size:13px}
-.agrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}
-.atab table{width:100%;border-collapse:collapse;font-size:12px}.atab th{text-align:left;color:var(--dim);font-weight:600;padding:5px 6px;border-bottom:1px solid var(--bd)}
-.atab td{padding:5px 6px;border-bottom:1px solid var(--bd)}
-.atrades tr{cursor:pointer}.atrades tr:hover td,#dockBody tr[data-uid]:hover td{background:var(--bg2)}
-#dockBody tr[data-uid]{cursor:pointer}
-.mis{font-size:10.5px;color:var(--warn);background:#f0b44c1f;padding:1px 6px;border-radius:8px}
-.hours{display:grid;grid-template-columns:repeat(24,1fr);gap:3px;height:110px;align-items:end;padding-bottom:16px;position:relative}
-.hb{height:100%;display:flex;flex-direction:column;justify-content:center;position:relative}
-.hb i{display:block;width:100%;border-radius:2px;position:absolute;left:0}
-.hb i.p{background:#2ebd85;bottom:50%}.hb i.n{background:#f6465d;top:50%}
-.hb span{position:absolute;bottom:-16px;left:0;font-size:10px;color:var(--dim)}
-.hb i{max-height:50%}
-.trgrid{display:grid;gap:12px}
-.trinfo{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.trinfo div{background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:7px 10px}
-.trinfo span{display:block;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.5px}.trinfo b{font-size:13.5px}
-.shots{display:grid;grid-template-columns:1fr 1fr;gap:10px}.shots figure{margin:0}.shots figcaption{font-size:11px;color:var(--mut);margin-bottom:4px}
-.shot{aspect-ratio:16/9;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.shot img{width:100%;height:100%;object-fit:cover;cursor:zoom-in}
-.tsec label{display:block;font-size:11px;color:var(--mut);margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px}
-.tchips{display:flex;flex-wrap:wrap;gap:6px}
-.tchip{padding:5px 10px;border-radius:14px;background:var(--bg2);border:1px solid var(--bd);font-size:12px;color:var(--mut)}
-.tchip:hover{border-color:var(--bd2);color:var(--tx)}.tchip.on{background:#4c8dff26;border-color:var(--acc);color:#cfe0ff}
-#tMis .tchip.on{background:#f0b44c22;border-color:#f0b44c;color:#ffe2ad}
-.tchips input{padding:4px 9px;font-size:12px;width:130px;border-radius:14px}
-#tNote{width:100%;min-height:70px;resize:vertical}
-body.mobile .kpis.wide{grid-template-columns:repeat(2,1fr)}body.mobile .agrid,body.mobile .shots{grid-template-columns:1fr}body.mobile .trinfo{grid-template-columns:repeat(3,1fr)}
+/* history filters in the dock. The analytics and trade dialogs are React. */
+.hfilters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--bg1);z-index:1}
+.hfilters select{padding:5px 8px;font-size:12px}
+#dockBody tr[data-uid]{cursor:pointer}#dockBody tr[data-uid]:hover td{background:var(--bg2)}
 body.mobile .hfilters select{max-width:46%}
 
 #mToolBtn{display:none}body.mobile:not(.land) #mToolBtn{display:flex}body.mobile.tools-on #mToolBtn{color:var(--acc);background:#4c8dff22}

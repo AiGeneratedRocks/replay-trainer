@@ -1,22 +1,50 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { subscribeOpens } from './bridge'
 
 const Feedback = lazy(() => import('./screens/Feedback').then((m) => ({ default: m.Feedback })))
 const Summary = lazy(() => import('./screens/Summary').then((m) => ({ default: m.Summary })))
+const Analytics = lazy(() => import('./screens/Analytics').then((m) => ({ default: m.Analytics })))
+const Trade = lazy(() => import('./screens/Trade').then((m) => ({ default: m.Trade })))
 
 /** Screens opened through window.RTUI. Each one mounts only while it is open. */
 export function UIHost() {
   const [feedback, setFeedback] = useState(0)
   const [summary, setSummary] = useState<{ key: number; auto: boolean } | null>(null)
+  const [analytics, setAnalytics] = useState(false)
+  const [trade, setTrade] = useState<{ n: number; uid: string; back: boolean } | null>(null)
+  const analyticsOn = useRef(false)
+  analyticsOn.current = analytics
   useEffect(() => subscribeOpens((name, args) => {
     if (name === 'feedback') setFeedback((n) => n + 1)
     if (name === 'summary') setSummary((cur) => ({ key: (cur?.key ?? 0) + 1, auto: args[0] === true }))
+    if (name === 'analytics') { setTrade(null); setAnalytics(true); window.__rt?.renderDock() }
+    if (name === 'trade') {
+      const uid = typeof args[0] === 'string' ? args[0] : ''
+      if (!uid) return
+      const back = analyticsOn.current
+      setTrade((cur) => ({ n: (cur?.n ?? 0) + 1, uid, back }))
+      setAnalytics(false)
+    }
   }), [])
-  if (feedback === 0 && summary == null) return null
+  if (feedback === 0 && summary == null && !analytics && trade == null) return null
+
+  function closeTrade() {
+    const back = trade?.back
+    setTrade(null)
+    window.__rt?.renderDock()
+    // Escape's default action still runs after this click. Open analytics on the next turn so that key does not close it too.
+    if (back) window.setTimeout(() => setAnalytics(true), 0)
+  }
+
   return (
     <Suspense fallback={null}>
       {feedback > 0 ? <Feedback key={feedback} onClose={() => setFeedback(0)} /> : null}
       {summary ? <Summary key={summary.key} auto={summary.auto} onClose={() => setSummary(null)} /> : null}
+      {trade ? (
+        <Trade key={trade.n} uid={trade.uid} onClose={closeTrade} />
+      ) : analytics ? (
+        <Analytics onOpenTrade={(uid) => { setTrade((cur) => ({ n: (cur?.n ?? 0) + 1, uid, back: true })); setAnalytics(false) }} onClose={() => setAnalytics(false)} />
+      ) : null}
     </Suspense>
   )
 }

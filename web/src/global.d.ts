@@ -72,6 +72,106 @@ interface SummaryData {
   }
 }
 
+type AnaTone = 'up' | 'down' | 'flat'
+
+interface AnaStat {
+  label: string
+  value: string
+  tone: AnaTone
+}
+
+interface AnaOption {
+  value: string
+  label: string
+}
+
+interface AnaFilters {
+  sym?: string
+  setup?: string
+  side?: string
+  result?: string
+  mistake?: string
+}
+
+interface AnaGroupRow extends Record<string, unknown> {
+  key: string
+  n: string
+  win: string
+  net: string
+  netTone: AnaTone
+  exp: string
+  expTone: AnaTone
+}
+
+interface AnaHour {
+  hour: number
+  label: string
+  title: string
+  pct: number
+  up: boolean
+}
+
+interface AnaTradeRow extends Record<string, unknown> {
+  uid: string
+  id: string
+  sym: string
+  side: string
+  sideTone: AnaTone
+  exit: string
+  setup: string
+  mistakes: number
+  pnl: string
+  pnlTone: AnaTone
+  r: string
+}
+
+interface AnalyticsData {
+  filters: {
+    sym: AnaOption[]
+    setup: AnaOption[]
+    side: AnaOption[]
+    result: AnaOption[]
+    mistake: AnaOption[]
+  }
+  countText: string
+  kpis: AnaStat[]
+  costs: AnaStat[]
+  equitySvg: string
+  hasHours: boolean
+  tables: { setup: AnaGroupRow[]; sym: AnaGroupRow[]; emotion: AnaGroupRow[]; mistake: AnaGroupRow[] }
+  tz: string
+  hours: AnaHour[]
+  trades: AnaTradeRow[]
+}
+
+interface TradeTag {
+  setup: string
+  emotion: string
+  mistakes: string[]
+  note: string
+}
+
+interface TradeFact {
+  label: string
+  value: string
+  tone: AnaTone
+}
+
+interface TradeData {
+  title: string
+  subtitle: string
+  facts: TradeFact[]
+  tag: TradeTag
+  setups: string[]
+  emotions: string[]
+  mistakes: string[]
+}
+
+interface TradeShots {
+  entry: string | null
+  exit: string | null
+}
+
 /** Legacy app API from docs/app.js (`window.__rt = { ... }`). */
 interface RtApi {
   readonly chart: unknown
@@ -79,6 +179,13 @@ interface RtApi {
   openStartModal: () => void
   openFeedback: () => void
   openAnalytics: () => void
+  openTrade: (tradeOrUid: unknown) => void
+  analyticsData: (filters?: AnaFilters) => AnalyticsData
+  tradeData: (uid: string) => TradeData | null
+  tradeShots: (uid: string) => Promise<TradeShots>
+  setTradeTag: (uid: string, tag: TradeTag) => void
+  addSetup: (name: string) => string
+  renderDock: () => void
   showSummary: (auto?: boolean) => void
   summaryData: (auto?: boolean) => SummaryData | null
   exportCsv: () => void

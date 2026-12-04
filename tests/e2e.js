@@ -26,22 +26,30 @@ async function pickTool(pg, name) {
   await pg.waitForSelector('#startModal:not([hidden])'); await pg.waitForTimeout(600); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}01-start-modal.png` });
   await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="ES=F"]'); await pg.click('#startGo');
   await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
-  const info = await pg.evaluate(() => ({ sym: __rt.S.sym, hist: __rt.S.hist.length, bars: __rt.S.bars.length, date: document.getElementById('clockDate').textContent }));
+  const info = await pg.evaluate(() => ({ sym: __rt.S.sym, hist: __rt.S.hist.length, bars: __rt.S.bars.length }));
   ok(info.sym === 'ES=F' && info.hist > 300, `session started ${JSON.stringify(info)}`);
+  ok(await pg.evaluate(() => {
+    const box = document.querySelector('.clockbox');
+    const bb = (document.getElementById('bbClock') || {}).textContent || '';
+    return (!box || getComputedStyle(box).display === 'none') && !/\b20\d\d\b/.test(bb);
+  }), 'date stays hidden while the session runs');
 
-  // 2. real-time playback with Space: 3.3s => ~3 ticks at 1x
+  // 2. real-time playback: Shift+↓ is play/pause. 3.3s => ~3 ticks at 1x
+  const play = () => pg.keyboard.press('Shift+ArrowDown');
   const ticks = () => pg.evaluate(() => __rt.S.idx * 60 + __rt.S.tick);
-  const t0 = await ticks(); await pg.keyboard.press('Space'); await pg.waitForTimeout(3300); await pg.keyboard.press('Space'); const t1 = await ticks();
+  const t0 = await ticks(); await play(); await pg.waitForTimeout(3300); await play(); const t1 = await ticks();
   ok(t1 - t0 >= 3 && t1 - t0 <= 4, `1x real time: ${t1 - t0} ticks in 3.3s`);
   await pg.waitForTimeout(1200); ok((await ticks()) === t1, 'paused: no ticks while paused');
 
-  // 3. open long with SL/TP in points via the ticket
+  // 3. open long with SL/TP in points via the ticket (Trade opens the floating ticket)
+  await pg.click('#tradeBtn'); await pg.waitForSelector('#size', { state: 'visible' });
   await pg.click('#stopMode [data-st="pts"]'); await pg.fill('#sl', '8'); await pg.fill('#tp', '16');
   const rr = await pg.textContent('#rr'); ok(/R:R\s*2\.00/.test(rr), `R:R shown: ${rr.replace(/\s+/g, ' ')}`);
-  await pg.evaluate(() => document.activeElement.blur()); await pg.keyboard.press('b');
+  await pg.evaluate(() => document.activeElement.blur()); await pg.keyboard.press('Shift+B');
   const pos = await pg.evaluate(() => JSON.parse(JSON.stringify(__rt.account.pos)));
   ok(pos && pos.side === 'long' && pos.size === 1, `bought: entry ${pos.entry}`);
   ok(Math.abs(pos.entry - pos.sl - 8) < 1e-6 && Math.abs(pos.tp - pos.entry - 16) < 1e-6, `SL ${pos.sl} / TP ${pos.tp} resolved from points`);
+  await pg.click('#tradeBtn'); // close the ticket so it does not cover the price scale
   await pg.waitForSelector('.ov[data-id="sl"] .tg'); await pg.waitForSelector('.ov[data-id="entry"] .tg');
 
   // 4. drag SL on the chart
@@ -67,7 +75,7 @@ async function pickTool(pg, name) {
 
   // 6. skip forward a bit, then screenshot with position open
   await pg.click('#dockTabs [data-tab="positions"]');
-  await pg.click('#pauseBtn'); await pg.waitForTimeout(1500); await pg.click('#pauseBtn');
+  await play(); await pg.waitForTimeout(1500); await play();
   await pg.evaluate(() => { const p = __rt.account.pos; return p; });
   await pg.mouse.move(700, 400); await pg.waitForTimeout(300);
   await pg.click('#tfs [data-tf="300"]'); await pg.waitForTimeout(4800);
@@ -77,21 +85,30 @@ async function pickTool(pg, name) {
   // 7. flatten with F and check P&L maths
   const before = await pg.evaluate(() => __rt.account.balance);
   const st = await pg.evaluate(() => ({ pos: __rt.account.pos, ex: __rt.account.exitPrice(__rt.S.forming ? __rt.S.forming.c : __rt.S.last) }));
-  await pg.keyboard.press('f');
+  await pg.keyboard.press('Shift+X');
   const tr = await pg.evaluate(() => __rt.account.trades.slice(-1)[0]);
   const exp = (tr.exit - tr.entry) * 1 * 1 * 50;
   ok(!(await pg.evaluate(() => __rt.account.pos)) && Math.abs(tr.pnl - exp) < 1e-6, `flatten: pnl ${tr.pnl.toFixed(2)} == (exit-entry)*50 = ${exp.toFixed(2)}`);
   ok(Math.abs((await pg.evaluate(() => __rt.account.balance)) - (before + tr.pnl)) < 1e-6, 'balance updated');
 
   // 8. risk-based sizing: 12% of ~$10k risk, SL 10 pts on ES => floor(~1200/(50*10)) = 2
+  // the chart menu opens the ticket again; only toggle Trade when it is closed
+  if (!(await pg.isVisible('#size'))) await pg.click('#tradeBtn');
+  await pg.waitForSelector('#size', { state: 'visible' });
   await pg.click('#sizeMode [data-sm="risk"]'); await pg.fill('#riskVal', '12'); await pg.click('#stopMode [data-st="pts"]'); await pg.fill('#sl', '10'); await pg.fill('#tp', '');
   ok((await pg.textContent('#riskHint')).includes('size 2'), `risk hint: ${(await pg.textContent('#riskHint')).trim()}`);
   await pg.click('#buy'); const p2 = await pg.evaluate(() => __rt.account.pos);
   ok(p2 && p2.size === 2, `risk-sized order size ${p2 && p2.size}`);
   await pg.click('#flat');
 
-  // 9. the chart has no fast-forward controls
-  ok(await pg.evaluate(() => !document.getElementById('playbar') && !document.getElementById('speeds')), 'no fast-forward bar on the chart');
+  // 9. real speed only: the replay strip (speed, jump, select-bar) stays off the chart
+  ok(await pg.evaluate(() => {
+    const bar = document.getElementById('replayBar');
+    const shown = bar && getComputedStyle(bar).display !== 'none' && !bar.hidden;
+    const speed = document.getElementById('rbSpeed');
+    const speedShown = speed && speed.offsetParent;
+    return !document.getElementById('playbar') && !document.getElementById('speeds') && !shown && !speedShown;
+  }), 'no fast-forward bar or speed control on the chart');
 
   // 10. stop-loss hit produces a trade with reason SL
   await pg.click('#sizeMode [data-sm="size"]'); await pg.click('#stopMode [data-st="pts"]'); await pg.fill('#sl', '3'); await pg.fill('#tp', '3');
@@ -107,11 +124,14 @@ async function pickTool(pg, name) {
 
   // 12. instrument popover + shortcuts help
   await pg.click('#instBtn'); await pg.fill('#instQ', 'eur'); ok((await pg.textContent('#pop .ilist')).includes('EUR/USD'), 'instrument search works'); await pg.keyboard.press('Escape');
-  await pg.click('#helpBtn'); ok((await pg.textContent('#pop')).includes('Pause / resume'), 'shortcuts popover'); await pg.keyboard.press('Escape');
+  await pg.keyboard.press('Control+Slash'); await pg.waitForSelector('#hotkeyDlg:not([hidden])');
+  ok((await pg.textContent('#hotkeyDlg')).includes('Start or stop replay playback'), 'shortcuts list play/pause'); await pg.keyboard.press('Escape');
 
   // 13. summary modal + persistence
   await pg.click('#moreBtn'); await pg.click('#endBtn'); await pg.waitForSelector('#sumModal:not([hidden])'); await pg.waitForTimeout(600);
-  ok((await pg.innerHTML('#sumBody')).includes('<svg'), 'summary has equity curve'); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}03-summary-modal.png` });
+  ok((await pg.innerHTML('#sumBody')).includes('<svg'), 'summary has equity curve');
+  ok(/\d{4}/.test(await pg.textContent('#sumSub')), 'summary reveals the session date');
+  await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}03-summary-modal.png` });
   await pg.click('#sumKeep');
   const before2 = await pg.evaluate(() => [__rt.account.trades.length, __rt.account.balance, __rt.S.idx]);
   await pg.reload(); await pg.waitForFunction(() => window.__rt && window.__rt.S);
@@ -122,7 +142,7 @@ async function pickTool(pg, name) {
   for (const [m, s] of [['crypto', 'BTCUSDT'], ['forex', 'EURUSD']]) {
     await pg.click('#moreBtn'); await pg.click('#newBtn'); await pg.click(`#marketCards [data-m="${m}"]`); await pg.click(`#instChips [data-s="${s}"]`); await pg.click('#startGo');
     await pg.waitForFunction(x => window.__rt.S.sym === x && document.getElementById('startModal').hidden, s, { timeout: 60000 });
-    await pg.keyboard.press('Space'); await pg.waitForTimeout(1300); await pg.keyboard.press('Space');
+    await play(); await pg.waitForTimeout(1300); await play();
     ok((await pg.evaluate(() => __rt.S.tick)) >= 1, `${s} session plays`);
   }
   await pg.click('#moreBtn'); await pg.click('#newBtn'); ok(Number(await pg.textContent('#playedCount')) >= 3, 'played-session counter'); await pg.keyboard.press('Escape');

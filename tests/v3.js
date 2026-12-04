@@ -22,21 +22,27 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   const s0 = await pg.evaluate(() => ({ start: __rt.S.start, label: __rt.S.label, id: __rt.S.id }));
   ok(new Date(s0.start * 1000).toISOString().slice(0, 10) === day && s0.label === 'London open', `started EURUSD on chosen date ${day} at London open`);
 
-  // 2. indicators: RSI + MACD panes, BB, VWAP, levels
+  // 2. indicators: RSI + MACD panes, BB, levels. EMA length is in the indicator settings.
   await pg.evaluate(() => __rt.skip(90));
-  await pg.click('#indBtn'); await pg.check('#pop [data-k="rsi"]'); await pg.check('#pop [data-k="macd"]'); await pg.check('#pop [data-k="bb"]');
-  await pg.fill('#pop [data-n="ma0"]', '12'); await pg.press('#pop [data-n="ma0"]', 'Enter'); await pg.waitForTimeout(300);
-  const ind = await pg.evaluate(() => ({ panes: __rt.chart.panes().length, ma0: __rt.settings.ind.ma[0].len }));
-  ok(ind.panes === 3 && ind.ma0 === 12, `RSI + MACD in their own panes (${ind.panes} panes), EMA length editable (${ind.ma0})`);
-  await shot('indicators'); await pg.keyboard.press('Escape');
+  await pg.click('#indBtn'); await pg.waitForSelector('#indDialog.on');
+  await pg.check('#indDialog [data-k="rsi"]'); await pg.check('#indDialog [data-k="macd"]'); await pg.check('#indDialog [data-k="bb"]'); await pg.check('#indDialog [data-k="levels"]');
+  await pg.keyboard.press('Escape');
+  await pg.click('#obBtn'); await pg.waitForSelector('#objTree [data-set-ind="ma0"]');
+  await pg.click('#objTree [data-set-ind="ma0"]'); await pg.waitForSelector('#setModal:not([hidden]) [data-in="_len"]');
+  await pg.fill('#setModal [data-in="_len"]', '12');
+  await pg.locator('#setModal [data-in="_len"]').evaluate(el => el.dispatchEvent(new Event('change', { bubbles: true })));
+  await pg.waitForTimeout(300);
+  const ind = await pg.evaluate(() => ({ panes: __rt.chart.panes().length, ma0: __rt.settings.ind.ma[0].len, rsi: __rt.settings.ind.rsi, macd: __rt.settings.ind.macd }));
+  ok(ind.rsi && ind.macd && ind.panes >= 4 && ind.ma0 === 12, `RSI + MACD in their own panes (${ind.panes} panes), EMA length editable (${ind.ma0})`);
+  await shot('indicators'); await pg.click('#setDone');
   ok(await pg.evaluate(() => __rt.dayLines() >= 3), 'previous-day H/L/C + session H/L lines drawn');
 
   // 3. drawing tools
   const cb = await (await pg.$('#chart')).boundingBox();
   const at = async (fx, fy) => { await pg.mouse.move(cb.x + cb.width * fx, cb.y + cb.height * fy); await pg.waitForTimeout(120); await pg.mouse.click(cb.x + cb.width * fx, cb.y + cb.height * fy); await pg.waitForTimeout(450); };
-  await pg.keyboard.press('r'); await at(.45, .2); await at(.58, .32);
-  await pg.keyboard.press('g'); await at(.25, .5); await at(.42, .15);
-  await pg.keyboard.press('p'); await at(.66, .3); await at(.8, .38);
+  await pg.keyboard.press('Alt+Shift+KeyR'); await at(.45, .2); await at(.58, .32);
+  await pg.keyboard.press('Alt+KeyF'); await at(.25, .5); await at(.42, .15);
+  await pg.click('#tools .tg-main[data-tool="pos"]'); await at(.66, .3); await at(.8, .38);
   const dr = await pg.evaluate(() => { const d = JSON.parse(localStorage.getItem('rt.draw')).by.EURUSD; return [d.rect.length, d.fib.length, d.pos.length, d.pos[0] && d.pos[0].side]; });
   ok(dr[0] === 1 && dr[1] === 1 && dr[2] === 1, `rectangle, fib and position tool drawn (${dr[3]} R:R box)`);
   const tp0 = await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw')).by.EURUSD.pos[0].tp);
@@ -49,7 +55,8 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   ok(await pg.evaluate(() => document.querySelectorAll('#drawsvg g[data-k]').length) === 3, 'drawings persist per instrument after reload');
 
   // 4. costs + dual layout
-  await pg.keyboard.press('Control+,'); await pg.check('#cOn'); await pg.click('#sprSeg [data-v="2"]'); await pg.click('#lkLay [data-v="dual"]'); await pg.fill('#lkUp', '#26a69a').catch(() => {}); await shot('settings'); await pg.click('#setDone');
+  await pg.keyboard.press('Control+Comma'); await pg.waitForSelector('#setTabs');
+  await pg.click('#setTabs [data-tab="replay"]'); await pg.check('#cOn'); await pg.click('#sprSeg [data-v="2"]'); await pg.click('#lkLay [data-v="dual"]'); await shot('settings'); await pg.click('#setDone');
   await pg.evaluate(() => { __rt.skip(3); __rt.marketOrder('long'); __rt.skip(8); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('short'); __rt.skip(9); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('long'); });
   const tc = await pg.evaluate(() => { const t = __rt.account.trades.slice(-1)[0]; return { comm: t.comm, gross: t.gross, pnl: t.pnl, spreadMult: __rt.account.spreadMult, dual: document.body.classList.contains('dual') }; });
   ok(tc.comm > 0 && Math.abs(tc.gross - tc.comm - tc.pnl) < 1e-9 && tc.spreadMult === 2, `commission charged ($${tc.comm.toFixed(2)}) and spread at 2x`);
@@ -73,7 +80,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
   // 6. prop challenge
   await pg.click('#moreBtn'); await pg.click('#newBtn'); await pg.click('#modeSeg [data-v="random"]'); await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="USA500IDXUSD"]');
-  await pg.check('#chalOn'); await pg.fill('#startBal', '50000'); await shot('challenge-setup');
+  await pg.check('#chalOn'); await pg.selectOption('#chalPreset', 'tradeify50k'); await pg.selectOption('#chalSize', '50000'); await shot('challenge-setup');
   pg.once('dialog', d => d.accept()); await pg.click('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden && __rt.settings.chal, null, { timeout: 60000 });
   ok(await pg.evaluate(() => __rt.account.balance === 50000 && __rt.settings.chal.status === 'active'), 'challenge started at $50,000');
   await pg.evaluate(() => { __rt.skip(2); const s = document.getElementById('size'); s.value = 3000; s.dispatchEvent(new Event('input')); __rt.marketOrder('long'); });

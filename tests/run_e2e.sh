@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Run every browser e2e suite against a local server with cloud sync OFF (Caleb's Turso profile is never touched).
+#   tests/run_e2e.sh                 # all suites
+#   tests/run_e2e.sh tv5_e2e e2e     # some
+# Needs playwright (NODE_PATH or a local node_modules). Logs: /tmp/rt-e2e/<suite>.log, shots: $SHOTS (default /tmp/rt-e2e/shots).
+cd "$(dirname "$0")/.."
+PORT="${PORT:-18820}"; OUT=/tmp/rt-e2e; mkdir -p "$OUT"
+export NODE_PATH="${NODE_PATH:-/workspace/pwtest/node_modules}" SHOTS="${SHOTS:-$OUT/shots}" URL="http://localhost:$PORT" START_SESSION=1
+RT_NO_SYNC=1 PORT=$PORT python3 server.py > "$OUT/server.log" 2>&1 & SRV=$!
+trap 'kill $SRV 2>/dev/null' EXIT
+for i in $(seq 50); do curl -s "$URL/config.js" | grep -q "token: ''" && break; sleep 0.2; done
+curl -s "$URL/config.js" | grep -q "token: ''" || { echo "server did not start in no-sync mode"; exit 2; }
+SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(e2e mobile v3 v3_mobile tv_e2e tv2_e2e tv3_e2e tv3_ticket_e2e tv4_e2e tv5_e2e live_e2e stage1_e2e)
+fail=0
+for t in "${SUITES[@]}"; do
+  start=$(date +%s); timeout 600 node "tests/$t.js" > "$OUT/$t.log" 2>&1; rc=$?
+  printf '%-16s %s  %3ss  %s\n' "$t" "$([ $rc = 0 ] && echo PASS || echo FAIL)" "$(( $(date +%s) - start ))" "$( [ $rc = 0 ] || grep -m1 -E 'Error|FAIL' "$OUT/$t.log" | cut -c1-140)"
+  [ $rc = 0 ] || fail=1
+done
+exit $fail

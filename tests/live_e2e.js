@@ -23,11 +23,14 @@ const T0 = Date.parse('2026-11-27T23:30:00Z');   // "Friday after work"
   ok(s1.live.len === 76 * 3600 && s1.live.wall0 === T0 + (s1.live.wall0 - T0) && s1.t - s1.live.data0 >= 2 && s1.t - s1.live.data0 <= 6, `clock runs at 1x from the chosen time (+${s1.t - s1.live.data0}s after ~3.5s)`);
   ok(s1.pause && s1.bar, 'no pause button; LIVE banner with elapsed / left / End session');
   ok(/device only/i.test(s1.sync), `banner says: "${s1.sync}"`);
-  await pg.keyboard.press(' '); await pg.waitForTimeout(1500);
+  await pg.keyboard.press(' '); await pg.waitForTimeout(400);
   ok(await pg.evaluate(() => __rt.S.playing), 'Space does not pause a live session');
+  await pg.keyboard.press('Shift+ArrowDown'); await pg.waitForTimeout(400);
+  ok(await pg.evaluate(() => __rt.S.playing), 'play shortcut does not pause a live session');
   // bracket: long with SL/TP 0.4% away, plus a sell limit 30% above that should never fill
   const px = await pg.evaluate(() => __rt.S.forming ? __rt.S.forming.c : __rt.S.last);
-  await pg.click('#stopMode [data-st="price"]').catch(() => {});
+  await pg.click('#tradeBtn'); await pg.waitForSelector('#size', { state: 'visible' });
+  await pg.click('#stopMode [data-st="price"]');
   await pg.fill('#size', '0.1'); await pg.fill('#sl', String(Math.round(px * 0.996))); await pg.fill('#tp', String(Math.round(px * 1.004)));
   await pg.evaluate(() => __rt.marketOrder('long'));
   const pos = await pg.evaluate(() => __rt.account.pos && { sl: __rt.account.pos.sl, tp: __rt.account.pos.tp, entry: __rt.account.pos.entry, t: __rt.account.pos.entryTime });

@@ -108,12 +108,24 @@ fs.mkdirSync(SHOTS, { recursive: true });
     });
     ok(started === true, 'local practice session started, got ' + started);
     await pg.waitForTimeout(500);
+    // The replay strip (select bar, speed, jump) was removed. Play and step are the controls, at real speed only.
     const rb = await pg.evaluate(() => {
       const bar = document.getElementById('replayBar');
-      return { hidden: !bar || bar.hidden, txt: bar && bar.innerText };
+      const cs = bar ? getComputedStyle(bar) : null;
+      const speed = document.getElementById('rbSpeed');
+      return { shown: !!(bar && cs && cs.display !== 'none' && !bar.hidden), speedShown: !!(speed && speed.offsetParent) };
     });
-    ok(!rb.hidden, 'replay bar is visible on a practice session');
-    ok(/Select bar/i.test(rb.txt) && /Jump to real time/i.test(rb.txt) && /Speed/i.test(rb.txt), 'replay bar has select, speed, jump');
+    ok(!rb.shown && !rb.speedShown, 'replay strip and its speed control stay hidden');
+    const t0 = await pg.evaluate(() => __rt.S.idx * 60 + __rt.S.tick);
+    await pg.keyboard.press('Shift+ArrowDown');
+    await pg.waitForTimeout(2200);
+    await pg.keyboard.press('Shift+ArrowDown');
+    const t1 = await pg.evaluate(() => __rt.S.idx * 60 + __rt.S.tick);
+    ok(t1 - t0 >= 1 && t1 - t0 <= 4, 'Shift+Down plays at real time (' + (t1 - t0) + ' ticks in ~2.2s)');
+    const step0 = t1;
+    await pg.keyboard.press('Shift+ArrowRight');
+    const step1 = await pg.evaluate(() => __rt.S.idx * 60 + __rt.S.tick);
+    ok(step1 === step0 + 1, 'Shift+Right steps one tick, got +' + (step1 - step0));
     await pg.screenshot({ path: `${SHOTS}/tv5-replay-bar.png` });
   }
 

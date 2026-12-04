@@ -38,7 +38,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
   ok(hours.length === 4, 'HOURS 1–4: ' + hours.join(','));
   const days = menu.rows.filter(r => ['1D','1W','1M','3M','6M','12M'].includes(r.t)).map(r => r.t);
   ok(days.length === 6, 'DAYS 1D,1W,1M,3M,6M,12M: ' + days.join(','));
-  ok(menu.rows.filter(r => /tick|s$|R$/i.test(r.t) && r.dis).length >= 4, 'ticks / seconds / ranges are listed and disabled');
+  const hiRes = menu.rows.filter(r => /tick|s$|R$/i.test(r.t));
+  ok(hiRes.length >= 4 && hiRes.every(r => !r.dis), 'ticks / seconds / ranges are listed and selectable: ' + hiRes.map(r => r.t).slice(0, 6).join(','));
   ok(menu.add, 'Add custom interval is in the menu');
   await pg.screenshot({ path: `${SHOTS}/tv2-tf-menu.png` });
 
@@ -50,9 +51,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pg.click('#tfMenu .sec-h[data-sec="minutes"]'); // reopen
 
   if (!LIVE) {
-    // star 81m custom, apply 9m
+    // a bare number is minutes; Add applies it and stars it
     await pg.fill('#tfAddN', '81');
-    await pg.selectOption('#tfAddU', 'm');
     await pg.click('#tfAddGo');
     await pg.waitForTimeout(400);
     const after = await pg.evaluate(() => ({ tf: window.__rt.settings.tf, fav: window.__rt.settings.tfFav, lbl: document.getElementById('tfMenuLbl').textContent }));

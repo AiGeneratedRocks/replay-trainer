@@ -26,7 +26,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
     const vis = id => { const e = document.getElementById(id); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
     const tools = [...document.querySelectorAll('#tools [data-tool]')].map(b => b.dataset.tool);
     return {
-      symSearch: vis('symSearch'), tfs: vis('tfs'), ctypeBtn: vis('ctypeBtn'), indBtn: vis('indBtn'), tplBtn: vis('tplBtn'),
+      sym: vis('instBtn'), tfs: vis('tfs'), ctypeBtn: vis('ctypeBtn'), indBtn: vis('indBtn'), tplBtn: vis('tplBtn'),
       rrail: vis('rrail'), rpanel: document.body.classList.contains('rp-on') && vis('rpanel'),
       bottombar: vis('bottombar'), bbLog: vis('bbLog'), bbPct: vis('bbPct'), bbAuto: vis('bbAuto'),
       tools, hasTrend: tools.includes('trend'), hasRay: tools.includes('ray'), hasHline: tools.includes('hline'),
@@ -34,16 +34,17 @@ fs.mkdirSync(SHOTS, { recursive: true });
       wlSearch: !!document.getElementById('wlSearch'), ranges: [...document.querySelectorAll('#bbRange button')].map(b => b.dataset.r),
     };
   });
-  ok(chrome.symSearch && chrome.tfs && chrome.ctypeBtn && chrome.indBtn && chrome.tplBtn, 'top bar: symbol search, TFs, chart type, indicators, templates');
+  ok(chrome.sym && chrome.tfs && chrome.ctypeBtn && chrome.indBtn && chrome.tplBtn, 'top bar: symbol, TFs, chart type, indicators, templates');
   ok(chrome.rrail && chrome.rpanel && chrome.wlSearch, 'right rail + watchlist panel open');
   ok(chrome.bottombar && chrome.bbLog && chrome.bbPct && chrome.bbAuto, 'bottom bar with log / % / auto');
   ok(chrome.hasTrend && chrome.hasRay && chrome.hasHline && chrome.hasFib && chrome.hasPos && chrome.hasMagnet, 'left toolbar has TV drawing tools + magnet');
   ok(chrome.ranges.join(',') === '1D,5D,1M,3M,6M,YTD,1Y,5Y,All', 'date range buttons ' + chrome.ranges.join(','));
 
-  // symbol search lists all assets (no session required)
-  await pg.fill('#symSearch', 'BTC');
-  await pg.waitForSelector('#symSuggest button', { timeout: 8000 });
-  const sug = await pg.evaluate(() => [...document.querySelectorAll('#symSuggest button')].map(b => b.dataset.s));
+  // symbol search lists all assets from the symbol button (the wide layout has no search field in the bar)
+  await pg.click('#instBtn');
+  await pg.waitForSelector('#instQ', { timeout: 8000 });
+  await pg.fill('#instQ', 'btc');
+  const sug = await pg.evaluate(() => [...document.querySelectorAll('#pop .irow')].map(b => b.dataset.s));
   ok(sug.some(s => /BTC/i.test(s)), 'symbol search finds BTC among all assets: ' + sug.slice(0, 6).join(','));
   await pg.keyboard.press('Escape');
 

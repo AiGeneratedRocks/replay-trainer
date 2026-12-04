@@ -30,12 +30,15 @@ async function pickTool(pg, name) {
   await pg.evaluate(() => __rt.skip(120));
   await pg.tap('#mToolBtn'); await pg.waitForTimeout(200); await shot('tools');
   const cb = await (await pg.$('#chart')).boundingBox();
-  await pickTool(pg, 'pos'); await pg.tap('#chart', { position: { x: cb.width * .5, y: cb.height * .45 } }); await pg.waitForTimeout(800); await pg.tap('#chart', { position: { x: cb.width * .7, y: cb.height * .52 } }); await pg.waitForTimeout(450);
+  await pickTool(pg, 'pos');
+  await pg.tap('#mToolBtn'); // the tool sheet sits on top of the chart
+  await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); });
+  await pg.tap('#chart', { position: { x: cb.width * .5, y: cb.height * .45 } }); await pg.waitForTimeout(800); await pg.tap('#chart', { position: { x: cb.width * .7, y: cb.height * .52 } }); await pg.waitForTimeout(450);
   ok(await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw')).by.XRPUSDT.pos.length) === 1, 'position tool drawn by touch on phone'); await shot('position-tool');
   const vis = await pg.evaluate(() => ['indBtn', 'anaBtn', 'setBtn'].map(id => { const e = document.getElementById(id); const r = e && e.getBoundingClientRect(); return !!(r && r.width && r.right <= innerWidth); }));
   ok(vis.every(Boolean), 'indicators, analytics and settings buttons reachable on phone');
-  await pg.tap('#indBtn'); await pg.waitForSelector('#pop'); await pg.tap('#pop [data-k="rsi"]'); await pg.waitForTimeout(300);
-  ok(await fits('#pop'), 'indicator popover fits'); await shot('indicators'); await pg.tap('#chart', { position: { x: 40, y: 40 } }).catch(() => {});
+  await pg.tap('#indBtn'); await pg.waitForSelector('#indDialog.on'); await pg.tap('#indDialog [data-k="macd"]'); await pg.waitForTimeout(300);
+  ok(await fits('#indDialog'), 'indicator dialog fits'); await shot('indicators'); await pg.keyboard.press('Escape');
   await pg.evaluate(() => { __rt.marketOrder('long'); __rt.skip(5); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('short'); __rt.skip(5); __rt.flatten('flatten'); });
   await pg.waitForTimeout(500); await shot('chart');
   await pg.evaluate(() => document.getElementById('setBtn').click()); await pg.waitForSelector('#setModal:not([hidden])'); ok(await fits('#setModal .card, #setModal > div'), 'settings modal fits'); await shot('settings'); await pg.tap('#setDone');

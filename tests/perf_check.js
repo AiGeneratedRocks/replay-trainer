@@ -26,10 +26,12 @@ async function once(browser, viewport, mobile) {
     hasTouch: !!mobile,
     deviceScaleFactor: 1,
   })
+  if (process.env.SIDE === '1') await ctx.addInitScript(() => { window.__PERF_SIDE = true })
   await ctx.addInitScript(() => {
     window.RT_CLOUD_OVERRIDE = { url: '', token: '', profile: 'perf' }
+    if (window.__PERF_SIDE) localStorage.setItem('rt.settings', JSON.stringify({ side: true }))
     const t0 = performance.now()
-    window.__perfMarks = { rt: 0, ready: 0 }
+    window.__perfMarks = { rt: 0, ready: 0, buy: 0 }
     const iv = setInterval(() => {
       if (!window.__perfMarks.rt && window.__rt) window.__perfMarks.rt = performance.now() - t0
       const gate = document.getElementById('gate')
@@ -37,7 +39,15 @@ async function once(browser, viewport, mobile) {
       const session = window.__rt && window.__rt.chart && window.__rt.S
       const firstVisit = gate && !gate.hidden && canvas
       if (!window.__perfMarks.ready && (session || firstVisit)) window.__perfMarks.ready = performance.now() - t0
-      if (window.__perfMarks.rt && window.__perfMarks.ready) clearInterval(iv)
+      if (!window.__perfMarks.buy) {
+        const buy = document.getElementById('buy')
+        if (buy) {
+          const r = buy.getBoundingClientRect()
+          if (r.width > 0 && r.height > 0) window.__perfMarks.buy = performance.now() - t0
+        }
+      }
+      const done = window.__perfMarks.rt && window.__perfMarks.ready && (!window.__PERF_SIDE || window.__perfMarks.buy)
+      if (done) clearInterval(iv)
     }, 16)
   })
   const page = await ctx.newPage()
@@ -60,10 +70,13 @@ async function once(browser, viewport, mobile) {
     else css += n
   })
   await page.goto(URL, { waitUntil: 'domcontentloaded' })
-  await page.waitForFunction(() => window.__perfMarks && window.__perfMarks.rt && window.__perfMarks.ready, null, { timeout: 60000 })
+  await page.waitForFunction(() => {
+    const m = window.__perfMarks
+    return !!(m && m.rt && m.ready && (!window.__PERF_SIDE || m.buy))
+  }, null, { timeout: 60000 })
   const marks = await page.evaluate(() => window.__perfMarks)
   await ctx.close()
-  return { rt: marks.rt, ready: marks.ready, js, css }
+  return { rt: marks.rt, ready: marks.ready, buy: marks.buy || 0, js, css }
 }
 
 async function sample(browser, name, viewport, mobile) {
@@ -72,6 +85,7 @@ async function sample(browser, name, viewport, mobile) {
   const line = (key) => median(rows.map((r) => r[key]))
   console.log(`${name} __rt median ${Math.round(line('rt'))} ms`)
   console.log(`${name} ready median ${Math.round(line('ready'))} ms`)
+  console.log(`${name} #buy median ${Math.round(line('buy'))} ms`)
   console.log(`${name} js bytes ${Math.round(line('js'))}`)
   console.log(`${name} css bytes ${Math.round(line('css'))}`)
 }

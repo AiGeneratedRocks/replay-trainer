@@ -43,6 +43,19 @@ function whenIdle(): Promise<void> {
   })
 }
 
+function ticketVisible(): boolean {
+  if (document.body.classList.contains('mobile')) return document.body.classList.contains('sheet-open')
+  return document.body.classList.contains('ticket-on')
+}
+
+function loadTicket(): Promise<void> {
+  return import('./ticketMount')
+    .then((mod) => { mod.mountTicket() })
+    .catch((err) => { console.error(err) })
+}
+
+window.__rtLoadTicket = () => { void loadTicket() }
+
 window.RTUI = {
   open(name: string, ...args: unknown[]) {
     queue.push({ name, args })
@@ -56,4 +69,4 @@ window.RTUI = {
   },
 }
 
-void whenLegacy().then(whenIdle).then(() => load())
+void whenLegacy().then(() => (ticketVisible() ? loadTicket() : Promise.resolve())).then(whenIdle).then(() => load())

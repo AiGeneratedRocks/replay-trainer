@@ -242,7 +242,8 @@ const dec = () => { const p = settings.look && settings.look.precision; if (p !=
 const money = (v, sign) => (v < 0 ? '-$' : (sign && v > 0 ? '+$' : '$')) + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const px = v => v == null || !isFinite(v) ? '-' : v.toFixed(dec());
 const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
-const num = id => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+const num = id => { const el = $(id); if (!el) return null; const v = el.value.trim(); return v === '' ? null : Number(v); };
+const fieldNum = s => { const v = String(s ?? '').trim(); return v === '' ? null : Number(v); };
 const rnd = v => Number(v.toFixed(dec()));
 const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 const dur = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
@@ -834,27 +835,40 @@ function chalBreached(price) {
   chalApply(r, price); return r.kind === 'fail' || r.kind === 'soft';
 }
 function evalChallenge() {
-  const card = $('chalCard'); if (!card) return;
   let c = settings.chal;
-  if (!c || !c.size) { card.hidden = true; return; }
-  c = chalMigrate(c); card.hidden = false;
+  if (c && c.size && window.Prop) {
+    c = chalMigrate(c);
+    const price = S ? lastPrice() : null;
+    if (c.status === 'active' && S) chalApply(chalTick(price), price);
+  }
+  emitTicket();
+}
+function chalView() {
+  let c = settings.chal;
+  if (!c || !c.size || !window.Prop) return null;
   const price = S ? lastPrice() : null, eq = price != null ? account.equity(price) : account.balance;
-  if (c.status === 'active' && S && window.Prop) chalApply(chalTick(price), price);
   const pnl = account.balance - c.size, fl = Prop.floor(c), lim = Prop.dailyLimit(c), cs = Prop.consistency(c);
   const dayUsed = Math.max(0, (c.dayStart ?? c.size) - eq), room = eq - fl;
-  const bar = (v, max, col) => `<div class="ch-bar"><i style="width:${Math.max(0, Math.min(100, v / max * 100))}%;background:${col}"></i></div>`;
   const ddLbl = { static: 'static', eod: 'end-of-day trailing', intraday: 'intraday trailing' }[c.ddType] || c.ddType;
   const block = c.status === 'active' ? Prop.blockers(c, account.balance) : [];
-  const html = `<div class="ch-h"><span>${esc(c.name || 'Challenge')} · ${money(c.size).replace('.00', '')}</span><span class="badge ${c.status}">${c.status.toUpperCase()}</span></div>
-    <div class="ch-row"><span>Profit target</span><b class="${cls(pnl)}">${money(pnl, true)} / ${money(c.target)}</b></div>${bar(pnl, c.target, C.up)}
-    ${lim != null ? `<div class="ch-row"><span>Daily loss${c.dailySoft ? ' (soft)' : ''}</span><b>${money(dayUsed)} / ${money(lim)}</b></div>${bar(dayUsed, lim, dayUsed > lim * 0.7 ? C.dn : C.warn)}` : '<div class="ch-row"><span>Daily loss</span><b class="muted">none</b></div>'}
-    <div class="ch-row"><span>Max drawdown <em class="muted">${ddLbl}</em></span><b>floor ${money(fl)}</b></div>${bar(c.maxLoss - room, c.maxLoss, room < c.maxLoss * 0.3 ? C.dn : C.warn)}
-    ${c.consistency ? `<div class="ch-row"><span>Consistency ${c.consistency}%${c.consBasis === 'target' ? ' of target' : ''}</span><b>${cs.ok || pnl < c.target ? 'best day ' + money(cs.best) : 'over'}</b></div>` : ''}
-    <div class="ch-row"><span>Trading days</span><b>${Prop.tradedDays(c)}${c.minDays ? ' / ' + c.minDays : ''}</b></div>
-    ${block.length && pnl >= c.target ? `<p class="muted small" style="margin:6px 0 0">Not passed yet: ${esc(block.join(' · '))}</p>` : ''}
-    ${c.reason ? `<p class="muted small" style="margin:8px 0 0">${esc(c.reason)}</p>` : ''}
-    ${c.status !== 'active' ? '<button class="btn" id="chalEnd" style="margin-top:8px;width:100%">Close challenge</button>' : ''}`;
-  if (card._h !== html) { card.innerHTML = html; card._h = html; const b = $('chalEnd'); if (b) b.onclick = () => { settings.chal = null; saveSettings(); applyCosts(); evalChallenge(); }; }
+  const targetMax = c.target || 1, ddMax = c.maxLoss || 1;
+  return {
+    name: (c.name || 'Challenge') + ' · ' + money(c.size).replace('.00', ''),
+    status: String(c.status || '').toUpperCase(),
+    pnlText: money(pnl, true) + ' / ' + money(c.target),
+    pnlUp: pnl > 0, pnlDown: pnl < 0,
+    targetPct: Math.max(0, Math.min(100, pnl / targetMax * 100)),
+    daily: lim == null ? null : { label: 'Daily loss' + (c.dailySoft ? ' (soft)' : ''), text: money(dayUsed) + ' / ' + money(lim), pct: Math.max(0, Math.min(100, dayUsed / (lim || 1) * 100)), hot: dayUsed > lim * 0.7 },
+    ddLabel: ddLbl,
+    floorText: 'floor ' + money(fl),
+    ddPct: Math.max(0, Math.min(100, (c.maxLoss - room) / ddMax * 100)),
+    ddHot: room < c.maxLoss * 0.3,
+    consistency: c.consistency ? ('Consistency ' + c.consistency + '%' + (c.consBasis === 'target' ? ' of target' : '') + ' · ' + (cs.ok || pnl < c.target ? 'best day ' + money(cs.best) : 'over')) : '',
+    days: String(Prop.tradedDays(c)) + (c.minDays ? ' / ' + c.minDays : ''),
+    block: block.length && pnl >= c.target ? ('Not passed yet: ' + block.join(' · ')) : '',
+    reason: c.reason || '',
+    canClose: c.status !== 'active',
+  };
 }
 
 // time <-> logical index (for drawings that extend beyond the data)
@@ -948,8 +962,8 @@ function startDrag(id, e) {
     const g = drag; drag = null; if (!g) return;
     try {
       const mid = lastPrice();
-      if (g.id === 'sl') account.setStops(g.price, account.pos.tp, mid);
-      else if (g.id === 'tp') account.setStops(account.pos.sl, g.price, mid);
+      if (g.id === 'sl') { account.setStops(g.price, account.pos.tp, mid); writeStopsFromPosition(); }
+      else if (g.id === 'tp') { account.setStops(account.pos.sl, g.price, mid); writeStopsFromPosition(); }
       else if (g.id[0] === 'o') account.movePending(+g.id.slice(1), g.price, mid);
       else if (g.id[0] === 'h') { const i = +g.id.slice(1), cur = draw.h[i]; pushUndo(); draw.h[i] = cur && typeof cur === 'object' ? Object.assign({}, cur, { p: g.price }) : g.price; saveDraw(); }
       saveAccount(); renderDock();
@@ -1892,14 +1906,49 @@ function stepBar() { // finish the current minute
 }
 
 // ---------------- order ticket ----------------
-function ordState() {
+// Strings the inputs show. Ticks never write these, so a focused field keeps what the user typed.
+const ticketFields = {
+  size: String(settings.ord.size ?? ''),
+  riskVal: String(settings.ord.riskVal ?? ''),
+  sl: settings.ord.sl == null ? '' : String(settings.ord.sl),
+  tp: settings.ord.tp == null ? '' : String(settings.ord.tp),
+  limit: '',
+};
+let ticketSnap = null, ticketFrame = 0;
+const ticketListeners = new Set();
+function emitTicket(now) {
+  ticketSnap = null;
+  if (now) {
+    if (ticketFrame) { cancelAnimationFrame(ticketFrame); ticketFrame = 0; }
+    ticketListeners.forEach(cb => cb());
+    return;
+  }
+  if (ticketFrame) return;
+  ticketFrame = requestAnimationFrame(() => {
+    ticketFrame = 0;
+    ticketSnap = null;
+    ticketListeners.forEach(cb => cb());
+  });
+}
+function onTicket(cb) { ticketListeners.add(cb); return () => ticketListeners.delete(cb); }
+function currentOrd() {
   const o = settings.ord;
-  o.size = num('size') ?? 0; o.riskVal = num('riskVal') ?? 0; o.sl = $('sl').value; o.tp = $('tp').value; return o;
+  return Object.assign({}, o, {
+    size: fieldNum(ticketFields.size) ?? 0,
+    riskVal: fieldNum(ticketFields.riskVal) ?? 0,
+    sl: ticketFields.sl,
+    tp: ticketFields.tp,
+  });
+}
+function ordState() {
+  const d = currentOrd();
+  settings.ord.size = d.size; settings.ord.riskVal = d.riskVal; settings.ord.sl = d.sl; settings.ord.tp = d.tp;
+  return settings.ord;
 }
 function modeFor(o) { return o.sizeMode === 'risk' && o.stopMode === 'usd' ? 'pts' : o.stopMode; }
 // returns {size, r, error}
 function ticket(side, entry) {
-  const o = ordState(), mode = modeFor(o), slv = o.sl === '' ? null : Number(o.sl), tpv = o.tp === '' ? null : Number(o.tp);
+  const o = currentOrd(), mode = modeFor(o), slv = o.sl === '' ? null : Number(o.sl), tpv = o.tp === '' ? null : Number(o.tp);
   let size = o.size;
   if (o.sizeMode === 'risk') {
     const riskUsd = o.riskMode === 'pct' ? account.balance * o.riskVal / 100 : o.riskVal;
@@ -1931,7 +1980,7 @@ function placePendingFromTicket(side, type, price) {
 function ticketOrder(side) {
   const o = settings.ord;
   if (o.type === 'market') return marketOrder(side);
-  const p = num('limitPrice'); if (p == null) return toast('error', 'Enter an order price');
+  const p = fieldNum(ticketFields.limit); if (p == null) return toast('error', 'Enter an order price');
   placePendingFromTicket(side, o.type, p);
 }
 function flatten(reason) {
@@ -1963,39 +2012,54 @@ function onEvents(ev, manual) {
 function resetTicketForInst(keep) {
   if (!inst) return;
   const o = settings.ord;
-  $('presets').innerHTML = inst.presets.map(v => `<button data-v="${v}">${v}</button>`).join('');
   if (!keep) o.size = inst.market === 'futures' ? inst.presets[0] : inst.presets[1];
-  $('size').value = o.size; $('riskVal').value = o.riskVal; $('sl').value = ''; $('tp').value = ''; o.sl = o.tp = '';
-  $('unitLbl').textContent = inst.name; $('sizeUnit').textContent = '(' + inst.unit + ')'; $('ptsBtn').textContent = inst.pipLabel === 'pips' ? 'Pips' : 'Pts';
-  $('limitPrice').step = Math.pow(10, -inst.dec); const lp = lastPrice(); if (lp != null) $('limitPrice').value = lp.toFixed(dec());
+  ticketFields.size = String(o.size); ticketFields.riskVal = String(o.riskVal);
+  ticketFields.sl = ''; ticketFields.tp = ''; o.sl = o.tp = '';
+  const lp = lastPrice(); if (lp != null) ticketFields.limit = lp.toFixed(dec());
   syncTicketUI();
+}
+function orderLabels(type) {
+  return type === 'market' ? ['SELL', 'BUY'] : type === 'limit' ? ['SELL LIMIT', 'BUY LIMIT'] : ['SELL STOP', 'BUY STOP'];
 }
 function syncTicketUI() {
   const o = settings.ord;
-  document.querySelectorAll('#ordType [data-ot]').forEach(b => b.classList.toggle('on', b.dataset.ot === o.type));
-  document.querySelectorAll('#sizeMode [data-sm]').forEach(b => b.classList.toggle('on', b.dataset.sm === o.sizeMode));
-  document.querySelectorAll('#riskMode [data-rm]').forEach(b => b.classList.toggle('on', b.dataset.rm === o.riskMode));
   if (o.sizeMode === 'risk' && o.stopMode === 'usd') o.stopMode = 'pts';
-  document.querySelectorAll('#stopMode [data-st]').forEach(b => { b.classList.toggle('on', b.dataset.st === o.stopMode); if (b.dataset.st === 'usd') b.disabled = o.sizeMode === 'risk'; });
-  $('sizeBox').hidden = o.sizeMode === 'risk'; $('riskBox').hidden = o.sizeMode !== 'risk'; $('priceField').hidden = o.type === 'market';
-  const ph = { price: 'price', pts: inst ? inst.pipLabel : 'pts', usd: '$' }[o.stopMode]; $('sl').placeholder = ph; $('tp').placeholder = ph;
-  const lab = o.type === 'market' ? ['SELL', 'BUY'] : o.type === 'limit' ? ['SELL LIMIT', 'BUY LIMIT'] : ['SELL STOP', 'BUY STOP'];
-  document.querySelector('#sell .lbl').textContent = lab[0]; document.querySelector('#buy .lbl').textContent = lab[1];
-  document.querySelector('#mSell .lbl').textContent = lab[0]; document.querySelector('#mBuy .lbl').textContent = lab[1];
-  document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('on', Number(b.dataset.v) === Number($('size').value)));
-  saveSettings(); updateTicketInfo();
+  ordState();
+  const lab = orderLabels(o.type);
+  const ms = document.querySelector('#mSell .lbl'); if (ms) ms.textContent = lab[0];
+  const mb = document.querySelector('#mBuy .lbl'); if (mb) mb.textContent = lab[1];
+  saveSettings();
+  emitTicket(true);
 }
-function updateTicketInfo() {
-  if (!inst || !S) { $('rr').innerHTML = 'Start a session to trade.'; return; }
-  const o = ordState(), ref = o.type === 'market' ? (lastPrice() || 0) : (num('limitPrice') || lastPrice() || 0);
+function ticketQuote() {
+  const o = currentOrd();
+  if (!inst || !S) return { riskHint: '', rr: 'Start a session to trade.' };
+  const ref = o.type === 'market' ? (lastPrice() || 0) : (fieldNum(ticketFields.limit) || lastPrice() || 0);
   const t = ticket('long', ref), r = t.r || {};
+  let riskHint = '';
   if (o.sizeMode === 'risk') {
     const riskUsd = o.riskMode === 'pct' ? account.balance * o.riskVal / 100 : o.riskVal;
-    $('riskHint').innerHTML = t.error ? `<span class="muted">${esc(t.error)}</span>` : `Risking <b>${money(riskUsd)}</b> → size <b>${t.size}</b> ${esc(inst.unit.split(' ')[0])}`;
+    riskHint = t.error ? t.error : `Risking ${money(riskUsd)} → size ${t.size} ${inst.unit.split(' ')[0]}`;
   }
-  if (r.riskUsd == null && r.rewardUsd == null) { $('rr').innerHTML = 'Set SL / TP to see risk and R:R'; return; }
-  $('rr').innerHTML = `Risk <b class="neg">${r.riskUsd != null ? money(r.riskUsd) : '-'}</b> · Reward <b class="pos">${r.rewardUsd != null ? money(r.rewardUsd) : '-'}</b>` +
-    (r.rr ? ` · R:R <b>${r.rr.toFixed(2)}</b>` : '') + (r.slDist ? `<br>SL distance <b>${(r.slDist / inst.pip).toFixed(inst.pip < 0.01 ? 1 : 2).replace(/\.?0+$/, '')}</b> ${inst.pipLabel}` : '');
+  let rr = 'Set SL / TP to see risk and R:R';
+  if (r.riskUsd != null || r.rewardUsd != null) {
+    const dist = r.slDist ? ` · SL distance ${(r.slDist / inst.pip).toFixed(inst.pip < 0.01 ? 1 : 2).replace(/\.?0+$/, '')} ${inst.pipLabel}` : '';
+    rr = `Risk ${r.riskUsd != null ? money(r.riskUsd) : '-'} · Reward ${r.rewardUsd != null ? money(r.rewardUsd) : '-'}` + (r.rr ? ` · R:R ${r.rr.toFixed(2)}` : '') + dist;
+  }
+  return { riskHint, rr };
+}
+function writeStopsFromPosition() {
+  const p = account.pos; if (!p || !inst) return;
+  const mode = modeFor(settings.ord);
+  const one = price => {
+    if (price == null || !isFinite(price)) return '';
+    if (mode === 'price') return Number(price).toFixed(dec());
+    if (mode === 'pts') return String(Math.round(Math.abs(price - p.entry) / (inst.pip || 1) * 1e4) / 1e4);
+    return String(Math.round(Math.abs(account.pnl(p.side, p.entry, price, p.size)) * 100) / 100);
+  };
+  ticketFields.sl = one(p.sl); ticketFields.tp = one(p.tp);
+  settings.ord.sl = ticketFields.sl; settings.ord.tp = ticketFields.tp;
+  emitTicket(true);
 }
 
 // ---------------- rendering ----------------
@@ -2003,7 +2067,9 @@ function sessionPnl() { return S ? account.equity(lastPrice() ?? 0) - S.startBal
 
 let ticketWin = null;
 function isMobileTicket() { return document.body.classList.contains('mobile'); }
+function pokeTicket() { if (window.__rtLoadTicket) window.__rtLoadTicket(); }
 function openTicket() {
+  pokeTicket();
   if (isMobileTicket()) { toggleSheet(true); return; }
   if (ticketWin && !ticketWin.closed) { ticketWin.focus(); return; }
   settings.side = true; saveSettings(); applyTicketChrome();
@@ -2065,35 +2131,105 @@ function popOutTicket() {
   settings.side = true; saveSettings(); applyTicketChrome();
   const poll = setInterval(() => { if (!ticketWin || ticketWin.closed) { clearInterval(poll); ticketWin = null; applyTicketChrome(); } }, 400);
 }
+function ticketState() {
+  if (ticketSnap) return ticketSnap;
+  const o = settings.ord || {};
+  const have = !!S, p = have ? lastPrice() : null;
+  const u = p != null ? account.unrealized(p) : 0;
+  const eq = p != null ? account.equity(p) : account.balance;
+  const sp = sessionPnl();
+  const tone = v => v > 0 ? 'up' : v < 0 ? 'down' : 'flat';
+  let bid = '-', ask = '-', spread = '-';
+  if (have && p != null && inst) {
+    bid = px(account.bid(p)); ask = px(account.ask(p));
+    const spr = inst.spread && account.spreadOn ? (inst.spread / inst.pip) : 0;
+    spread = spr ? (spr < 10 ? spr.toFixed(1) : String(Math.round(spr))) + (inst.pipLabel === 'pips' ? 'p' : '') : '0';
+  }
+  const lab = orderLabels(o.type || 'market');
+  const quote = ticketQuote();
+  const sizeNum = fieldNum(ticketFields.size);
+  const presets = (inst && inst.presets || []).map(v => ({ value: String(v), on: Number(v) === Number(sizeNum) }));
+  ticketSnap = {
+    equity: money(eq), balance: money(account.balance), pnl: money(u, true), pnlTone: tone(u),
+    sess: money(sp, true), sessTone: tone(sp),
+    bid, ask, spread, sellLabel: lab[0], buyLabel: lab[1],
+    type: o.type || 'market', limit: ticketFields.limit,
+    sizeMode: o.sizeMode || 'size', size: ticketFields.size,
+    sizeUnit: inst ? '(' + inst.unit + ')' : '', unitLbl: inst ? inst.name : '',
+    presets, riskVal: ticketFields.riskVal, riskMode: o.riskMode || 'pct', riskHint: quote.riskHint,
+    stopMode: o.stopMode || 'price', ptsLabel: inst && inst.pipLabel === 'pips' ? 'Pips' : 'Pts',
+    usdDisabled: o.sizeMode === 'risk', sl: ticketFields.sl, tp: ticketFields.tp,
+    stopPlaceholder: ({ price: 'price', pts: inst ? inst.pipLabel : 'pts', usd: '$' })[o.stopMode] || 'price',
+    rr: quote.rr, chal: chalView(),
+    popped: !!(ticketWin && !ticketWin.closed), side: !!settings.side, flatEnabled: !!account.pos,
+  };
+  return ticketSnap;
+}
+function ticketAction(name, payload) {
+  const o = settings.ord, p = payload || {};
+  if (name === 'type') {
+    o.type = p.type || 'market';
+    if (S && lastPrice() != null) ticketFields.limit = lastPrice().toFixed(dec());
+    syncTicketUI();
+  } else if (name === 'sizeMode') {
+    o.sizeMode = p.mode === 'risk' ? 'risk' : 'size';
+    syncTicketUI();
+  } else if (name === 'riskMode') {
+    o.riskMode = p.mode === 'usd' ? 'usd' : 'pct';
+    ticketFields.riskVal = String(o.riskMode === 'pct' ? 1 : Math.round(account.balance * 0.01));
+    syncTicketUI();
+  } else if (name === 'stopMode') {
+    if (p.mode === 'usd' && o.sizeMode === 'risk') return;
+    o.stopMode = p.mode || 'price';
+    ticketFields.sl = ''; ticketFields.tp = '';
+    syncTicketUI();
+  } else if (name === 'preset') {
+    ticketFields.size = String(p.value ?? '');
+    syncTicketUI();
+  } else if (name === 'size' || name === 'risk' || name === 'sl' || name === 'tp' || name === 'limit') {
+    const key = name === 'risk' ? 'riskVal' : name;
+    ticketFields[key] = p.value == null ? '' : String(p.value);
+    syncTicketUI();
+  } else if (name === 'limitNow') {
+    if (S && lastPrice() != null) ticketFields.limit = lastPrice().toFixed(dec());
+    emitTicket(true);
+  } else if (name === 'order') {
+    ticketOrder(p.side === 'short' ? 'short' : 'long');
+  } else if (name === 'flat') {
+    flatten('flatten');
+  } else if (name === 'stops') {
+    updateStops();
+  } else if (name === 'chalEnd') {
+    settings.chal = null; saveSettings(); applyCosts(); evalChallenge();
+  }
+}
 function ticketBridge() {
-  const txt = id => { const el = $(id); return el ? el.textContent : '—'; };
   return {
     state() {
-      const o = settings.ord || {};
+      const s = ticketState(), o = currentOrd();
       return {
-        equity: txt('sEquity'), balance: txt('sBalance'), pnl: txt('sPnl'), sess: txt('sSess'),
-        bid: txt('bidPx'), ask: txt('askPx'), spread: txt('sprd'),
-        type: o.type || 'market', size: o.size, limit: ($('limitPrice') && $('limitPrice').value) || '',
-        sl: ($('sl') && $('sl').value) || o.sl || '', tp: ($('tp') && $('tp').value) || o.tp || ''
+        equity: s.equity, balance: s.balance, pnl: s.pnl, sess: s.sess,
+        bid: s.bid, ask: s.ask, spread: s.spread,
+        type: o.type || 'market', size: o.size, limit: ticketFields.limit,
+        sl: ticketFields.sl, tp: ticketFields.tp,
       };
     },
     set(p) {
       const o = settings.ord;
-      if (p.type) { o.type = p.type; document.querySelectorAll('#ordType button').forEach(b => b.classList.toggle('on', b.dataset.ot === p.type)); const pf = $('priceField'); if (pf) pf.hidden = p.type === 'market'; }
-      if (p.size != null && p.size !== '') { o.size = Number(p.size); if ($('size')) $('size').value = p.size; }
-      if (p.limit != null && $('limitPrice')) $('limitPrice').value = p.limit;
-      if (p.sl != null) { o.sl = p.sl; if ($('sl')) $('sl').value = p.sl; }
-      if (p.tp != null) { o.tp = p.tp; if ($('tp')) $('tp').value = p.tp; }
-      saveSettings(); refresh();
+      if (p.type) o.type = p.type;
+      if (p.size != null && p.size !== '') ticketFields.size = String(p.size);
+      if (p.limit != null) ticketFields.limit = String(p.limit);
+      if (p.sl != null) ticketFields.sl = String(p.sl);
+      if (p.tp != null) ticketFields.tp = String(p.tp);
+      syncTicketUI(); refresh();
     },
     order(side, price) {
-      const o = settings.ord;
-      if (o.type !== 'market' && price) { const pf = $('limitPrice'); if (pf) pf.value = price; }
+      if (settings.ord.type !== 'market' && price) ticketFields.limit = String(price);
       ticketOrder(side);
     },
     flatten() { flatten('flatten'); },
-    setStops(sl, tp) { if ($('sl')) $('sl').value = sl; if ($('tp')) $('tp').value = tp; if (typeof updateStops === 'function') updateStops(); },
-    onPopClose() { ticketWin = null; applyTicketChrome(); }
+    setStops(sl, tp) { ticketFields.sl = sl == null ? '' : String(sl); ticketFields.tp = tp == null ? '' : String(tp); updateStops(); },
+    onPopClose() { ticketWin = null; applyTicketChrome(); emitTicket(true); }
   };
 }
 
@@ -2114,7 +2250,6 @@ function refresh() {
   const have = !!S, p = have ? lastPrice() : null, u = p != null ? account.unrealized(p) : 0, eq = p != null ? account.equity(p) : account.balance;
   const set = (id, v, c) => { const el = $(id); el.textContent = v; if (c !== undefined) el.className = c; };
   set('tbBalance', money(account.balance)); set('tbEquity', money(eq)); set('tbPnl', money(u, true), cls(u));
-  set('sEquity', money(eq)); set('sBalance', money(account.balance)); set('sPnl', money(u, true), cls(u)); const sp = sessionPnl(); set('sSess', money(sp, true), cls(sp));
   $('clock').textContent = have ? fmtTime(nowT(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--';
   $('clockDate').textContent = have ? fmtTime(nowT(), { weekday: 'short', month: 'short', day: '2-digit', year: 'numeric' }) : '';
   const bb = $('bbClock');
@@ -2124,9 +2259,7 @@ function refresh() {
   $('instSym').textContent = inst ? (inst.short || inst.sym) : 'Select market'; $('instSub').textContent = inst ? MARKETS[inst.market] : '';
   if (window.TVLAY && inst) TVLAY.onMainSymbol(inst.sym);
   if (have && p != null) {
-    const mid = p, bid = account.bid(mid), ask = account.ask(mid);
-    $('bidPx').textContent = px(bid); $('askPx').textContent = px(ask); $('mBid').textContent = px(bid); $('mAsk').textContent = px(ask);
-    const spr = inst.spread && account.spreadOn ? (inst.spread / inst.pip) : 0; $('sprd').textContent = spr ? (spr < 10 ? spr.toFixed(1) : Math.round(spr)) + (inst.pipLabel === 'pips' ? 'p' : '') : '0';
+    $('mBid').textContent = px(account.bid(p)); $('mAsk').textContent = px(account.ask(p));
   }
   document.querySelectorAll('#tfs button').forEach(b => b.classList.toggle('on', tfEq(b.dataset.tf, settings.tf)));
   $('gate').hidden = have;
@@ -2135,8 +2268,8 @@ function refresh() {
   applyTicketChrome();
   $('soundBtn').innerHTML = icon(settings.sound ? 'volume-2' : 'volume-x'); $('soundBtn').classList.toggle('on', settings.sound);
   const pp = account.pos; $('mFlat').hidden = !pp; $('mFlat').textContent = pp ? `Close ${money(u, true)}` : '';
-  $('mSheetLbl').textContent = (settings.ord.sizeMode === 'risk' ? settings.ord.riskVal + (settings.ord.riskMode === 'pct' ? '%' : '$') + ' risk' : 'Size ' + (num('size') ?? '')) ;
-  updateLegend(); updateLive(); updateNaked(); updateTicketInfo(); evalChallenge();
+  $('mSheetLbl').textContent = (settings.ord.sizeMode === 'risk' ? settings.ord.riskVal + (settings.ord.riskMode === 'pct' ? '%' : '$') + ' risk' : 'Size ' + (fieldNum(ticketFields.size) ?? ''));
+  updateLegend(); updateLive(); updateNaked(); evalChallenge();
 }
 
 let indVals = {}, indData = {};
@@ -2697,7 +2830,10 @@ function applyMobile() {
   const m = mq.matches; document.body.classList.toggle('mobile', m); document.body.classList.toggle('land', m && innerWidth > innerHeight);
   if (!m) document.body.classList.remove('sheet-open');
 }
-function toggleSheet(on) { document.body.classList.toggle('sheet-open', on === undefined ? !document.body.classList.contains('sheet-open') : on); }
+function toggleSheet(on) {
+  document.body.classList.toggle('sheet-open', on === undefined ? !document.body.classList.contains('sheet-open') : on);
+  if (document.body.classList.contains('sheet-open')) pokeTicket();
+}
 
 // ---------------- cloud sync: collect / apply / status ----------------
 function collectSnapshot() {
@@ -2909,18 +3045,9 @@ async function init() {
   $('dockTabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (!settings.dock) { settings.dock = true; refresh(); } setTab(b.dataset.tab); } };
   bindFeedback();
   $('csvBtn').onclick = exportCsv;
-  // ticket
-  $('ordType').onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.ord.type = b.dataset.ot; if (S && lastPrice() != null) $('limitPrice').value = lastPrice().toFixed(dec()); syncTicketUI(); };
-  $('sizeMode').onclick = e => { const b = e.target.closest('button'); if (b) { settings.ord.sizeMode = b.dataset.sm; syncTicketUI(); } };
-  $('riskMode').onclick = e => { const b = e.target.closest('button'); if (b) { settings.ord.riskMode = b.dataset.rm; $('riskVal').value = b.dataset.rm === 'pct' ? 1 : Math.round(account.balance * 0.01); syncTicketUI(); } };
-  $('stopMode').onclick = e => { const b = e.target.closest('button'); if (b && !b.disabled) { settings.ord.stopMode = b.dataset.st; $('sl').value = ''; $('tp').value = ''; syncTicketUI(); } };
-  $('presets').onclick = e => { const b = e.target.closest('button'); if (b) { $('size').value = b.dataset.v; syncTicketUI(); } };
-  ['size', 'riskVal', 'sl', 'tp', 'limitPrice'].forEach(id => $(id).addEventListener('input', () => { syncTicketUI(); }));
-  $('lpNow').onclick = () => { if (S) $('limitPrice').value = lastPrice().toFixed(dec()); updateTicketInfo(); };
-  $('buy').onclick = () => ticketOrder('long'); $('sell').onclick = () => ticketOrder('short');
+  // ticket form is React. The phone bar and the drag handle stay here.
   $('mBuy').onclick = () => ticketOrder('long'); $('mSell').onclick = () => ticketOrder('short'); $('mSheet').onclick = () => toggleSheet(); $('sheetClose').onclick = () => { if (isMobileTicket()) toggleSheet(false); else closeTicket(); };
   $('mFlat').onclick = () => flatten('flatten');
-  $('flat').onclick = () => flatten('flatten'); $('setstops').onclick = updateStops;
   window.addEventListener('beforeunload', saveSession); window.addEventListener('pagehide', () => { saveSession(); cloud.flush(); });
   initSync();
   await restoreSession();
@@ -2939,7 +3066,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, startModalData, setPick, start, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), ticketState, ticketAction, onTicket, E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, startModalData, setPick, start, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
   window.dispatchEvent(new Event('rt:ready'));
   bindHotkeys();
   if (S) closeStartModal();
@@ -3235,6 +3362,9 @@ function copyImage() {
 }
 function saveLayoutNow() { saveSettings(); saveDraw && saveDraw(); toast('info', 'Layout', 'Layout saved'); }
 function closeOverlays() {
+  const menuOpen = $('ctxmenu') && !$('ctxmenu').hidden;
+  const popOpen = $('pop') && !$('pop').hidden;
+  const dlg = document.querySelector('dialog[open]');
   $('ctxmenu') && ($('ctxmenu').hidden = true);
   closePop(); closeTfMenu();
   if (window.TVUI) TVUI.closeMenus();
@@ -3245,6 +3375,10 @@ function closeOverlays() {
   // Trade replaces analytics. One Escape closes the trade and the screen puts analytics back.
   if ($('tradeModal') && $('tradeModal').open) { const b = $('trClose'); if (b) b.click(); }
   else if ($('anaModal') && $('anaModal').open) { const b = $('anaClose'); if (b) b.click(); }
+  if (!menuOpen && !popOpen && !dlg && !document.querySelector('dialog[open]')) {
+    if (isMobileTicket()) { if (document.body.classList.contains('sheet-open')) toggleSheet(false); }
+    else if (document.body.classList.contains('ticket-on')) closeTicket();
+  }
   setTool('cursor');
 }
 function hitDrawingAt(cx, cy) {

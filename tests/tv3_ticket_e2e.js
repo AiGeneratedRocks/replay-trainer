@@ -32,7 +32,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   ok(layout.sidePos === 'fixed', 'ticket is position:fixed, not in the workspace flex: ' + JSON.stringify(layout));
 
   await pg.evaluate(() => window.__rt.openTicket());
-  await pg.waitForTimeout(300);
+  await pg.waitForSelector('#sell', { state: 'visible' });
   ok(await pg.evaluate(() => document.body.classList.contains('ticket-on') && getComputedStyle(document.getElementById('side')).display !== 'none'), 'Trade opens a floating ticket');
   ok(await pg.isVisible('#sell') && await pg.isVisible('#buy') && await pg.isVisible('#flat'), 'ticket still has Sell, Buy, Flatten');
   const overChart = await pg.evaluate(() => {
@@ -84,7 +84,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pp.waitForTimeout(600);
   if (await pp.$('#mSheet')) {
     await pp.tap('#mSheet');
-    await pp.waitForTimeout(400);
+    await pp.waitForSelector('#buy', { state: 'visible' });
     ok(await pp.evaluate(() => document.body.classList.contains('sheet-open')), 'phone: ticket opens as a bottom sheet');
     await pp.screenshot({ path: `${SHOTS}/tv3-ticket-phone.png` });
     if (await pp.$('#sheetClose')) await pp.tap('#sheetClose');

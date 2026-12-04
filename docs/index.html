@@ -7,6 +7,7 @@
 @layer legacy {
   #rt-legacy { color-scheme: normal; }
 }
+body.mobile #ticket-root input { font-size: 16px; }
 </style><meta charset="utf-8"><title>Replay Trainer</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0d121c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
@@ -246,48 +247,7 @@
         <button class="icon-btn" id="ticketPop" title="Pop out to a new window">↗</button>
         <button class="icon-btn" id="sheetClose" title="Close"><i data-icon="x" data-size="16"></i><i class="sheet-chev" data-icon="chevron-down" data-size="16"></i></button>
       </div>
-      <div class="card" id="acct">
-        <div class="acct-main"><span>Equity</span><b id="sEquity">-</b></div>
-        <div class="acct-grid">
-          <div><span>Balance</span><b id="sBalance">-</b></div>
-          <div><span>Open P&amp;L</span><b id="sPnl">-</b></div>
-          <div><span>Session P&amp;L</span><b id="sSess">-</b></div>
-        </div>
-      </div>
-
-      <div class="card" id="chalCard" hidden></div>
-
-      <div class="card ticket">
-        <div class="ticket-head"><b>Order ticket</b><span id="unitLbl" class="muted"></span></div>
-        <div class="seg" id="ordType"><button data-ot="market" class="on">Market</button><button data-ot="limit">Limit</button><button data-ot="stop">Stop</button></div>
-
-        <div class="bsrow">
-          <button id="sell" class="bs sell"><span class="lbl">SELL</span><span class="px" id="bidPx">-</span></button>
-          <div class="spr" id="sprd">-</div>
-          <button id="buy" class="bs buy"><span class="lbl">BUY</span><span class="px" id="askPx">-</span></button>
-        </div>
-
-        <div class="field" id="priceField" hidden><label>Order price</label><div class="inp"><input id="limitPrice" type="number" step="any"><button class="mini" id="lpNow" title="Use current price">now</button></div></div>
-
-        <div class="field">
-          <div class="field-top"><label>Size <em id="sizeUnit"></em></label><div class="seg tiny" id="sizeMode"><button data-sm="size" class="on">Size</button><button data-sm="risk">Risk</button></div></div>
-          <div id="sizeBox"><div class="inp"><input id="size" type="number" step="any" min="0" value="1"></div><div class="chips" id="presets"></div></div>
-          <div id="riskBox" hidden>
-            <div class="inp"><input id="riskVal" type="number" step="any" min="0" value="1"><div class="seg tiny" id="riskMode"><button data-rm="pct" class="on">%</button><button data-rm="usd">$</button></div></div>
-            <div class="hint" id="riskHint"></div>
-          </div>
-        </div>
-
-        <div class="field">
-          <div class="field-top"><label>Stops</label><div class="seg tiny" id="stopMode"><button data-st="price" class="on">Price</button><button data-st="pts" id="ptsBtn">Pts</button><button data-st="usd">$</button></div></div>
-          <div class="two-inp">
-            <div class="inp sl"><span class="tag">SL</span><input id="sl" type="number" step="any" placeholder="-"></div>
-            <div class="inp tp"><span class="tag">TP</span><input id="tp" type="number" step="any" placeholder="-"></div>
-          </div>
-          <div class="rr" id="rr">Set SL / TP to see risk and R:R</div>
-        </div>
-        <div class="two-btn"><button id="flat" class="btn">Flatten (F)</button><button id="setstops" class="btn">Update SL/TP</button></div>
-      </div>
+      <div id="ticket-root"></div>
     </aside>
   </div>
 

@@ -14,16 +14,12 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && navigator.serviceWorker.controller, null, { timeout: 45000 });
   await pg.waitForFunction(() => window.RTUI && window.RTUI.ready, null, { timeout: 20000 });
-  const cached = await pg.evaluate(async () => {
-    const keys = await caches.keys();
-    let js = 0;
-    for (const k of keys) {
-      const c = await caches.open(k);
-      for (const req of await c.keys()) if (/\/ui\/.+\.js$/.test(req.url) && !req.url.endsWith('/ui/main.js')) js++;
-    }
-    return js;
+  const miss = await pg.evaluate(async () => {
+    const list = await (await fetch('ui/precache.js')).text(), files = JSON.parse(list.slice(list.indexOf('{'), list.lastIndexOf('}') + 1)).files;
+    const out = []; for (const f of files) if (!(await caches.match(new URL(f, location.href).href))) out.push(f);
+    return { n: files.length, out };
   });
-  ok(cached > 0, 'online visit cached the lazy UI chunk (' + cached + ')');
+  ok(miss.n > 3 && miss.out.length === 0, `service worker precached all ${miss.n} UI files` + (miss.out.length ? ' (missing ' + miss.out.join(', ') + ')' : ''));
   await ctx.setOffline(true);
   await pg.reload({ waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && window.RTUI && window.RTUI.ready && document.querySelector('#chart canvas'), null, { timeout: 45000 });
@@ -32,6 +28,9 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
     return { hidden: !g || g.hidden, canvas: !!document.querySelector('#chart canvas'), ready: !!(window.RTUI && window.RTUI.ready) };
   });
   ok(gate.canvas && gate.ready && !gate.hidden, 'offline reload shows the ready screen and the real RTUI');
+  await pg.evaluate(() => window.RTUI.open('feedback'));
+  await pg.waitForSelector('dialog[open] #fbMsg', { timeout: 10000 });
+  ok(true, 'a React dialog (feedback) opens while offline');
   const chunkErr = errs.filter(e => /import|chunk|module/i.test(e));
   ok(chunkErr.length === 0, chunkErr.length ? 'chunk failed offline: ' + chunkErr.join('; ') : 'offline reload loaded the UI chunk');
   await b.close();

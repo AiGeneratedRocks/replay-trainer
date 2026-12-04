@@ -51,3 +51,10 @@ are split into lazy chunks. Deps: react, react-dom, @astryxdesign/core, @astryxd
 
 ## Not in scope
 Accounts, billing, Supabase or Stripe. Paid services. Rewriting the chart, engine, drawings, or hotkeys.
+
+## Status (Dec 4, 2026)
+Moved to React + Astryx (web/src/screens): Feedback, Summary + recap, Analytics, Trade journal, Start dialog, Chart settings, Indicator + drawing settings (shared SchemaForm). Legacy #setModal removed.
+Still legacy on purpose: the order ticket (#side). A React ticket is parked on branch `react-ticket-wip`: it makes Buy clickable ~600 ms later at startup (React host chunk must load before the ticket shows). Retry only with a much lighter ticket mount.
+Service worker: the build writes docs/ui/precache.js (`self.RT_UI={hash,files}`); sw.js imports it, precaches every UI file and names its cache `rt-v28-<hash>`, so lazy screens work offline.
+Sync fix: a fresh device keeps settings.ts = 0, so cloud settings win on first sync (sync_e2e covers it).
+Phone: legend names are not tappable (body.mobile), so long-press/drag on the chart top is never stolen; settings open from the object tree.

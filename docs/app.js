@@ -2460,35 +2460,18 @@ function exportRecap() {
   cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `replay-recap-${(inst.short || inst.sym).replace(/[^A-Za-z0-9]/g, '')}-${dayOf(S.start)}.png`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }, 'image/png');
 }
 // ---------------- beta feedback ----------------
-const fb = { cat: 'Bug', rating: null };
+// The form is the React screen. This only builds the context and opens it.
 function fbContext() {
   return { symbol: inst ? inst.sym : null, sessionId: S ? S.id : null, timeframe: tfName(settings.tf), ui: { layout: settings.layoutMode || '1', dock: !!settings.dock, mobile: document.body.classList.contains('mobile') },
     device: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, mobile: document.body.classList.contains('mobile'), ua: navigator.userAgent.slice(0, 160) } };
 }
-function fbForm() { return { category: fb.cat, message: $('fbMsg').value, rating: fb.rating }; }
-function renderFeedback() {
-  $('fbCat').innerHTML = Feedback.CATEGORIES.map(c => `<button type="button" data-v="${c}" class="${c === fb.cat ? 'on' : ''}">${c}</button>`).join('');
-  $('fbRate').innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" class="${fb.rating && n <= fb.rating ? 'on' : ''}" title="${n} of 5">★</button>`).join('');
-  $('fbPreview').textContent = JSON.stringify(Feedback.report(fbForm(), fbContext()), null, 1);
-  const k = Feedback.kindOf((window.RT_FEEDBACK || {}).FEEDBACK_WEBHOOK_URL);
-  $('fbDest').textContent = k === 'discord' ? 'Sends to Discord' : k === 'telegram' ? 'Sends to Telegram' : k === 'json' ? 'Sends to the feedback webhook' : 'No webhook set: saves a JSON file';
-  $('fbSend').textContent = k === 'download' ? 'Download report' : 'Send';
+function openFeedback() {
+  if (!window.Feedback || !window.RTUI) return;
+  window.RTUI.open('feedback');
 }
-function openFeedback() { if (!window.Feedback) return; fb.rating = null; $('fbMsg').value = ''; renderFeedback(); $('fbModal').hidden = false; setTimeout(() => $('fbMsg').focus(), 50); }
 function bindFeedback() {
   if (!$('fbBtn') || !window.Feedback) return;
-  $('fbBtn').onclick = openFeedback; $('fbClose').onclick = $('fbCancel').onclick = () => { $('fbModal').hidden = true; };
-  $('fbCat').onclick = e => { const b = e.target.closest('button'); if (!b) return; fb.cat = b.dataset.v; renderFeedback(); };
-  $('fbRate').onclick = e => { const b = e.target.closest('button'); if (!b) return; const n = +b.dataset.r; fb.rating = fb.rating === n ? null : n; renderFeedback(); };
-  $('fbMsg').oninput = () => { $('fbPreview').textContent = JSON.stringify(Feedback.report(fbForm(), fbContext()), null, 1); };
-  $('fbSend').onclick = async () => {
-    if (!$('fbMsg').value.trim() && fb.cat !== 'Feature Request' && !fb.rating) return toast('warn', 'Feedback', 'Add a short message first.');
-    $('fbSend').disabled = true;
-    const how = await Feedback.send(Feedback.report(fbForm(), fbContext()), window.RT_FEEDBACK || {});
-    $('fbSend').disabled = false; $('fbModal').hidden = true;
-    toast('info', 'Thanks!', how === 'sent' ? 'Feedback sent.' : 'Saved as a JSON file (no webhook set, or it failed).');
-  };
-  $('fbMsg').addEventListener('keydown', e => e.stopPropagation());   // typing must not trigger chart hotkeys
+  $('fbBtn').onclick = openFeedback;
 }
 function openStartModal() {
   const m = $('startModal');
@@ -2865,7 +2848,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
   window.dispatchEvent(new Event('rt:ready'));
   bindHotkeys();
   if (S && !S.ended) setPlaying(true);

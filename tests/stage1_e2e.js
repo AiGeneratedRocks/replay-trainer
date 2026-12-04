@@ -90,20 +90,42 @@ async function open(b, vp, qs) {
   await pg.evaluate(() => { document.getElementById('sumModal').hidden = true; });
 
   // beta feedback: no webhook -> JSON download; a Discord URL -> POST (intercepted here, nothing leaves the box)
-  await pg.click('#fbBtn'); await pg.click('#fbCat [data-v="Data Issue"]'); await pg.fill('#fbMsg', 'Candle gap at the open'); await pg.click('#fbRate [data-r="4"]');
-  const prev = JSON.parse(await pg.textContent('#fbPreview'));
+  await pg.click('#fbBtn');
+  await pg.waitForSelector('#fbMsg', { timeout: 15000 });
+  await pg.click('#fbCat [data-v="Data Issue"]'); await pg.fill('#fbMsg', 'Candle gap at the open'); await pg.click('#fbRate [data-r="4"]');
+  const prev = JSON.parse((await pg.textContent('#fbPreview')).trim());
   ok(prev.category === 'Data Issue' && prev.rating === 4 && prev.symbol === 'BTCUSDT' && /^s-/.test(prev.session) && prev.device.w === 1440 && Array.isArray(prev.errors), 'feedback attaches version, symbol, hidden session id, timeframe, viewport, errors');
   ok(!JSON.stringify(prev).includes(String(await pg.evaluate(() => window.__rt.S.start))), 'feedback never includes the session start time');
+  ok(/1,?500/.test(await pg.locator('#fbMsg').evaluate(el => el.parentElement.textContent)), 'message shows a 1500 character counter');
+  const pos = await pg.evaluate(() => window.__rt.account.pos);
+  await pg.focus('#fbMsg');
+  await pg.keyboard.press('b');
+  await pg.keyboard.press('Shift+B');
+  ok(await pg.evaluate(p => JSON.stringify(window.__rt.account.pos) === JSON.stringify(p), pos), 'typing in the feedback message does not place a trade');
+  await pg.fill('#fbMsg', 'Candle gap at the open');
   await pg.screenshot({ path: `${SHOTS}/stage1-feedback-modal.png` });
   const [fdl] = await Promise.all([pg.waitForEvent('download'), pg.click('#fbSend')]);
   ok(/^replay-feedback-.*\.json$/.test(fdl.suggestedFilename()), 'no webhook configured: report downloads as JSON');
+  ok(/Saved as a JSON file/.test(await pg.textContent('#toasts')), 'no webhook: toast says the report was saved');
   let posted = null;
   await pg.route('https://discord.com/api/webhooks/**', r => { posted = JSON.parse(r.request().postData()); r.fulfill({ status: 204, body: '' }); });
   await pg.evaluate(() => { window.RT_FEEDBACK = { FEEDBACK_WEBHOOK_URL: 'https://discord.com/api/webhooks/0/test-not-real' }; });
-  await pg.click('#fbBtn'); await pg.fill('#fbMsg', 'Ticket covers the price scale'); await pg.click('#fbCat [data-v="UX Friction"]'); await pg.click('#fbSend');
-  await pg.waitForTimeout(500);
+  await pg.click('#fbBtn');
+  await pg.waitForSelector('#fbMsg');
+  const pos2 = await pg.evaluate(() => window.__rt.account.pos);
+  await pg.focus('#fbMsg');
+  await pg.keyboard.type('b');
+  ok(await pg.evaluate(p => JSON.stringify(window.__rt.account.pos) === JSON.stringify(p), pos2) && (await pg.inputValue('#fbMsg')) === 'b', 'a letter in the message types, and does not open a trade');
+  await pg.fill('#fbMsg', 'Ticket covers the price scale'); await pg.click('#fbCat [data-v="UX Friction"]'); await pg.click('#fbSend');
+  await pg.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 10000 });
   ok(posted && posted.embeds && posted.embeds[0].title === 'UX Friction', 'Discord-format POST sent to the configured webhook (intercepted)');
+  ok(/Thanks, sent/.test(await pg.textContent('#toasts')), 'webhook: toast says thanks, sent');
   await pg.unroute('https://discord.com/api/webhooks/**');
+  await pg.click('#fbBtn');
+  await pg.waitForSelector('#fbMsg');
+  await pg.keyboard.press('Escape');
+  await pg.waitForFunction(() => !document.querySelector('dialog[open]'));
+  ok(!(await pg.locator('dialog[open]').count()), 'Escape closes feedback');
 
   await pg.evaluate(() => { window.__rt.TVSET.openChart('replay'); });
   await pg.waitForTimeout(300);
@@ -134,6 +156,20 @@ async function open(b, vp, qs) {
   await ph.pg.evaluate(() => { document.getElementById('startModal').hidden = true; });
   ok(await ph.pg.isVisible('#fbBtn'), 'phone: feedback button visible');
   await ph.pg.screenshot({ path: `${SHOTS}/stage1-phone-feedback-btn.png` });
+  await ph.pg.click('#fbBtn');
+  await ph.pg.waitForSelector('#fbMsg', { timeout: 15000 });
+  const fit = await ph.pg.evaluate(() => {
+    const dlg = document.querySelector('dialog');
+    const msg = document.getElementById('fbMsg');
+    if (!dlg || !msg) return null;
+    msg.focus();
+    const d = dlg.getBoundingClientRect();
+    const m = msg.getBoundingClientRect();
+    return { top: d.top, left: d.left, bottom: d.bottom, right: d.right, msgTop: m.top, msgBottom: m.bottom, msgH: m.height };
+  });
+  ok(fit && fit.top >= -1 && fit.left >= -1 && fit.bottom <= 916 && fit.right <= 413 && fit.msgH > 40 && fit.msgTop >= 0 && fit.msgBottom <= 915, 'phone: feedback dialog fits and the message stays on screen ' + JSON.stringify(fit));
+  await ph.pg.keyboard.press('Escape');
+  await ph.pg.waitForFunction(() => !document.querySelector('dialog[open]'));
   ok(ph.errs.length === 0, 'phone: 0 JS errors' + (ph.errs.length ? ' ' + ph.errs.join(' | ') : ''));
   if (process.env.BUCKET) {   // a static bucket (R2-style) holding an older archive, read through ?data=
     const bk = await open(b, { width: 1440, height: 900 }, '?data=' + encodeURIComponent(process.env.BUCKET));

@@ -149,6 +149,9 @@
     const t = e.target;
     if (!t || !t.closest) return false;
     if (t.closest('#tfBox, #hotkeyDlg, #qkSearch')) return false;
+    // React screens portal a native <dialog>. Keys there stay in the form
+    // (Astryx textarea, or a widget that is not a plain input).
+    if (t.closest('dialog')) return true;
     return !!t.closest('input, textarea, select, [contenteditable="true"]');
   }
 

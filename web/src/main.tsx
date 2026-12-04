@@ -1,16 +1,16 @@
 import '@astryxdesign/core/astryx.css'
-import '@astryxdesign/theme-neutral/theme.css'
+import '@astryxdesign/theme-neutral/fonts.css'
 import { Theme } from '@astryxdesign/core/theme'
 import { createRoot } from 'react-dom/client'
-import { defaultThemeSlug, themes } from '../../astryx-themes.js'
 import { UIHost } from './UIHost'
 import { installRtui, type RtOpenCall } from './bridge'
+import { replayTheme } from './theme'
 
 export function install(queue: RtOpenCall[]): void {
   const host = document.getElementById('rt-react')
   if (host) {
     createRoot(host).render(
-      <Theme theme={themes[defaultThemeSlug]} mode="dark">
+      <Theme theme={replayTheme} mode="dark">
         <UIHost />
       </Theme>,
     )

@@ -54,7 +54,10 @@ Accounts, billing, Supabase or Stripe. Paid services. Rewriting the chart, engin
 
 ## Status (Dec 4, 2026)
 Moved to React + Astryx (web/src/screens): Feedback, Summary + recap, Analytics, Trade journal, Start dialog, Chart settings, Indicator + drawing settings (shared SchemaForm). Legacy #setModal removed.
-Still legacy on purpose: the order ticket (#side). A React ticket is parked on branch `react-ticket-wip`: it makes Buy clickable ~600 ms later at startup (React host chunk must load before the ticket shows). Retry only with a much lighter ticket mount.
+Order ticket: migrated (React + Astryx). Desktop-first: Caleb (Dec 4) said the web/desktop version is the target; the phone keeps working (all phone e2e pass) but its startup speed is not optimized for now.
+How the ticket stays fast: the build prerenders web/src/screens/Ticket.tsx (renderToString) into #ticket-root with data-ticket-pending; a ~7 KB critical ticket CSS (web/src/ticketCss.ts) is inlined in <head>; web/src/ticketPre.ts (1.2 KB gz, no React) goes live at rt:ready (delegated data-act/data-arg clicks -> __rt.ticketAction, paints from __rt.ticketState/onTicket) and removes data-ticket-pending; later web/src/ticketMount.tsx swaps in the live React tree in one flushSync commit (focus/caret kept). tests/perf_check.js counts #buy only when visible + __rt + no [data-ticket-pending]; tests/ticket_early_e2e.js proves the controls work at that moment.
+Measured (4x CPU, 9 runs, median, back to back vs legacy): desktop #buy -69 / -3 ms. Phone was +98 ms (not a target).
+Earlier tries kept on branches: react-ticket-wip (slow React mount), react-ticket-preact (Preact, rejected: not React/Astryx).
 Service worker: the build writes docs/ui/precache.js (`self.RT_UI={hash,files}`); sw.js imports it, precaches every UI file and names its cache `rt-v28-<hash>`, so lazy screens work offline.
 Sync fix: a fresh device keeps settings.ts = 0, so cloud settings win on first sync (sync_e2e covers it).
 Phone: legend names are not tappable (body.mobile), so long-press/drag on the chart top is never stolen; settings open from the object tree.

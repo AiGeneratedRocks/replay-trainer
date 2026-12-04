@@ -22,7 +22,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   // quick trade bar: tap BUY
   await pg.tap('#mBuy'); const pos = await pg.evaluate(() => JSON.parse(JSON.stringify(__rt.account.pos))); ok(pos && pos.side === 'long', `BUY from bottom bar, entry ${pos && pos.entry}`);
   // bottom sheet: open ticket, set SL/TP in points, update stops
-  await pg.tap('#mSheet'); await pg.waitForTimeout(400); ok(await pg.evaluate(() => document.body.classList.contains('sheet-open')), 'ticket bottom sheet opens');
+  await pg.tap('#mSheet'); await pg.waitForSelector('#sl', { state: 'visible' }); ok(await pg.evaluate(() => document.body.classList.contains('sheet-open')), 'ticket bottom sheet opens');
   await pg.screenshot({ path: `${SHOTS}/${P}m2-sheet.png` });
   await pg.tap('#stopMode [data-st="pts"]'); await pg.fill('#sl', '6'); await pg.fill('#tp', '12'); await pg.tap('#setstops');
   const p2 = await pg.evaluate(() => __rt.account.pos); ok(Math.abs(p2.entry - p2.sl - 6) < 1e-6 && Math.abs(p2.tp - p2.entry - 12) < 1e-6, `SL/TP set from sheet (${p2.sl} / ${p2.tp})`);

@@ -268,6 +268,74 @@ interface StartModalData {
   startNote: string
 }
 
+type TicketTone = 'up' | 'down' | 'flat'
+
+interface TicketPreset {
+  value: string
+  on: boolean
+}
+
+interface TicketDaily {
+  label: string
+  text: string
+  pct: number
+  hot: boolean
+}
+
+interface TicketChallenge {
+  name: string
+  status: string
+  pnlText: string
+  pnlUp: boolean
+  pnlDown: boolean
+  targetPct: number
+  daily: TicketDaily | null
+  ddLabel: string
+  floorText: string
+  ddPct: number
+  ddHot: boolean
+  consistency: string
+  days: string
+  block: string
+  reason: string
+  canClose: boolean
+}
+
+interface TicketState {
+  equity: string
+  balance: string
+  pnl: string
+  pnlTone: TicketTone
+  sess: string
+  sessTone: TicketTone
+  bid: string
+  ask: string
+  spread: string
+  sellLabel: string
+  buyLabel: string
+  type: string
+  limit: string
+  sizeMode: string
+  size: string
+  sizeUnit: string
+  unitLbl: string
+  presets: TicketPreset[]
+  riskVal: string
+  riskMode: string
+  riskHint: string
+  stopMode: string
+  ptsLabel: string
+  usdDisabled: boolean
+  sl: string
+  tp: string
+  stopPlaceholder: string
+  rr: string
+  chal: TicketChallenge | null
+  popped: boolean
+  side: boolean
+  flatEnabled: boolean
+}
+
 /** Legacy app API from docs/app.js (`window.__rt = { ... }`). */
 interface RtApi {
   readonly chart: unknown
@@ -289,6 +357,9 @@ interface RtApi {
   summaryData: (auto?: boolean) => SummaryData | null
   exportCsv: () => void
   exportRecap: () => void
+  ticketState: () => TicketState
+  ticketAction: (name: string, payload?: Record<string, unknown>) => void
+  onTicket: (cb: () => void) => () => void
   fbContext: () => FeedbackContext
   toast: (kind: string, title: string, msg?: string) => void
   [key: string]: unknown
@@ -364,6 +435,11 @@ interface Window {
   __rt?: RtApi
   __rtHasSession?: () => boolean
   RTUI?: RtUiApi | RtUiStub
+  __rtLoadTicket?: () => void
+  __rtTicketStop?: () => void
+  __rtTicketHydrated?: boolean
+  __rtHoldTicket?: boolean
+  __rtReleaseTicket?: () => void
   Feedback?: FeedbackApi
   RT_FEEDBACK?: RtFeedback
   TVSET?: TvSetApi

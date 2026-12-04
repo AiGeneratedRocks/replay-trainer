@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import react from '@vitejs/plugin-react'
+import { build as esbuild } from 'esbuild'
 import { defineConfig, type Plugin } from 'vite'
+import { ticketCriticalCss } from './web/src/ticketCss.ts'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 const docsDir = path.resolve(rootDir, 'docs')
@@ -49,6 +51,7 @@ function legacyCss(): Plugin {
 @layer legacy {
   #rt-legacy { color-scheme: normal; }
 }
+body.mobile #ticket-root input { font-size: 16px; }
 </style>`
   return {
     name: 'rt-legacy-css',
@@ -71,12 +74,74 @@ function legacyCss(): Plugin {
   }
 }
 
+/**
+ * Prerender the real Ticket into #ticket-root and emit only the Astryx rules it uses.
+ * A tiny classic script (ticketPre.js) fills that DOM when __rt is ready; React hydrates later.
+ */
+function ticketShell(): Plugin {
+  let html = ''
+  let css = ''
+  let pre = ''
+  let ready: Promise<void> | null = null
+  const ensure = () => {
+    if (ready) return ready
+    ready = (async () => {
+      const outfile = path.join(rootDir, 'node_modules/.cache/ticket-prerender.mjs')
+      await esbuild({
+        entryPoints: [path.join(rootDir, 'web/src/prerenderEntry.tsx')],
+        bundle: true,
+        platform: 'node',
+        format: 'esm',
+        outfile,
+        jsx: 'automatic',
+        define: { 'process.env.NODE_ENV': '"production"' },
+        external: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+        logLevel: 'warning',
+      })
+      const mod = await import(pathToFileURL(outfile).href + '?t=' + Date.now())
+      html = mod.renderTicketHtml()
+      css = ticketCriticalCss()
+      const preJs = await esbuild({
+        entryPoints: [path.join(rootDir, 'web/src/ticketPre.ts')],
+        bundle: true,
+        format: 'iife',
+        platform: 'browser',
+        target: 'es2022',
+        minify: true,
+        write: false,
+        legalComments: 'none',
+      })
+      pre = preJs.outputFiles[0].text
+    })()
+    return ready
+  }
+  return {
+    name: 'rt-ticket-shell',
+    apply: 'build',
+    async buildStart() { await ensure() },
+    async generateBundle() {
+      await ensure()
+      this.emitFile({ type: 'asset', fileName: 'ui/ticketPre.js', source: pre })
+    },
+    transformIndexHtml: {
+      order: 'post',
+      async handler(source) {
+        await ensure()
+        const withCss = source.replace('</style>', `${css}\n</style>`)
+        return withCss
+          .replace('</head>', `<script defer src="./ui/ticketPre.js"></script>\n</head>`)
+          .replace('<div id="ticket-root"></div>', `<div id="ticket-root" data-ticket-pending="">${html}</div>`)
+      },
+    },
+  }
+}
+
 export default defineConfig(({ command }) => ({
   root: path.resolve(rootDir, 'web'),
   base: './',
   publicDir: command === 'serve' ? docsDir : false,
   appType: 'mpa',
-  plugins: [react(), cleanUi(), legacyCss(), swPrecache()],
+  plugins: [react(), cleanUi(), legacyCss(), ticketShell(), swPrecache()],
   server: {
     watch: { ignored: ['**/docs/data/**'] },
   },

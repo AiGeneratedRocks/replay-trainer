@@ -43,6 +43,8 @@ function whenIdle(): Promise<void> {
   })
 }
 
+window.__rtLoadTicket = () => { void load() }
+
 window.RTUI = {
   open(name: string, ...args: unknown[]) {
     queue.push({ name, args })

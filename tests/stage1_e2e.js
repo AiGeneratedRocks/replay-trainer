@@ -63,13 +63,14 @@ async function open(b, vp, qs) {
   ok(s.fund && s.fund.rate === 0.033 && s.fund.every === 86400, 'Breakout 0.033%/day swap applied');
 
   // trade: long 0.5 BTC, run 3 minutes of ticks, close
+  await pg.waitForFunction(() => !!document.getElementById('chalCard'), null, { timeout: 20000 });
   const t = await pg.evaluate(() => {
     const R = window.__rt; R.S.playing = false; for (let k = 0; k < 5; k++) R.step();
     R.marketOrder('long'); if (!R.account.pos) R.account.order('long', 0.5, R.account.ask(R.S.last || R.S.bars[0].o), R.S.bars[R.S.idx].t + R.S.tick);
     for (let k = 0; k < 180; k++) R.step();
     R.flatten('test'); R.evalChallenge();
     const tr = R.account.trades[R.account.trades.length - 1];
-    return { tr, card: document.getElementById('chalCard').textContent };
+    return { tr, card: (document.getElementById('chalCard') || {}).textContent || '' };
   });
   ok(t.tr && t.tr.comm > 0 && t.tr.grossMid != null, 'closed trade carries commission and gross-before-costs');
   ok(Math.abs(t.tr.grossMid - (t.tr.spread || 0) - t.tr.comm - (t.tr.funding || 0) - t.tr.pnl) < 1e-6, 'gross - spread - commission - funding = net');

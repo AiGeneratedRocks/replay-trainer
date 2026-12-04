@@ -59,6 +59,18 @@ async function run(browser, name, viewport, mobile) {
   ok(early.hydrated === false, name + ' Limit click happened before React hydrated');
   ok(early.type === 'limit' && !early.hidden && early.savedType === 'limit', name + ' Limit is live when Buy is clickable (' + JSON.stringify(early) + ')');
   ok(early.size === 2.5 && early.savedSize === 2.5 && early.value === '2.5', name + ' typed size stuck (' + JSON.stringify(early) + ')');
+  const clipOf = () => pg.evaluate(() => {
+    function inside(btn, px) {
+      const b = btn.getBoundingClientRect(), p = px.getBoundingClientRect();
+      return { top: Math.round(p.top - b.top), bottom: Math.round(b.bottom - p.bottom), size: getComputedStyle(px).fontSize };
+    }
+    return {
+      sell: inside(document.getElementById('sell'), document.getElementById('bidPx')),
+      buy: inside(document.getElementById('buy'), document.getElementById('askPx')),
+      family: getComputedStyle(document.getElementById('sEquity')).fontFamily,
+    };
+  });
+  const earlyClip = await clipOf();
   await pg.waitForFunction(() => window.__rtReleaseTicket || window.__rtTicketHydrated === true, null, { timeout: 20000 });
   await pg.evaluate(() => { if (window.__rtReleaseTicket) window.__rtReleaseTicket(); });
   await pg.waitForFunction(() => window.__rtTicketHydrated === true, null, { timeout: 20000 });
@@ -88,6 +100,13 @@ async function run(browser, name, viewport, mobile) {
   });
   const before = boxOf(early.box), after = boxOf(mid.box);
   ok(before.x === after.x && before.y === after.y && before.w === after.w && before.h === after.h, name + ' ticket box stayed put (' + JSON.stringify(before) + ' -> ' + JSON.stringify(after) + ')');
+  const laterClip = await clipOf();
+  for (const side of ['sell', 'buy']) {
+    ok(earlyClip[side].top >= 2 && earlyClip[side].bottom >= 2, name + ' ' + side + ' price fully inside the button (' + JSON.stringify(earlyClip[side]) + ')');
+    ok(earlyClip[side].size === '16px', name + ' ' + side + ' price is 16px (' + earlyClip[side].size + ')');
+    ok(laterClip[side].top === earlyClip[side].top && laterClip[side].bottom === earlyClip[side].bottom && laterClip[side].size === earlyClip[side].size, name + ' ' + side + ' price box survived the stylesheet (' + JSON.stringify(earlyClip[side]) + ' -> ' + JSON.stringify(laterClip[side]) + ')');
+  }
+  ok(earlyClip.family === laterClip.family, name + ' ticket font stayed (' + earlyClip.family + ' -> ' + laterClip.family + ')');
   ok(later.type === 'stop' && !later.hidden && later.savedType === 'stop' && later.size === 3 && later.savedSize === 3, name + ' controls still work after hydration (' + JSON.stringify(later) + ')');
   ok(mid.caret === 1 && mid.value === '2.5', name + ' caret survived hydration (' + mid.caret + ', ' + mid.value + ')');
   ok(!errs.length, name + ' no page errors' + (errs.length ? ': ' + errs.join('; ') : ''));

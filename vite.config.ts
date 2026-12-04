@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { build as esbuild } from 'esbuild'
 import { defineConfig, type Plugin } from 'vite'
-import { ticketCss } from './web/src/ticketCss.ts'
+import { ticketCriticalCss } from './web/src/ticketCss.ts'
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 const docsDir = path.resolve(rootDir, 'docs')
@@ -53,7 +52,6 @@ function legacyCss(): Plugin {
   #rt-legacy { color-scheme: normal; }
 }
 body.mobile #ticket-root input { font-size: 16px; }
-#ticket-root[data-ticket-pending] { content-visibility: hidden; }
 </style>`
   return {
     name: 'rt-legacy-css',
@@ -102,9 +100,7 @@ function ticketShell(): Plugin {
       })
       const mod = await import(pathToFileURL(outfile).href + '?t=' + Date.now())
       html = mod.renderTicketHtml()
-      const parts = mod.themeParts()
-      const astryxCss = readFileSync(path.join(rootDir, 'node_modules/@astryxdesign/core/dist/astryx.css'), 'utf8')
-      css = ticketCss(html, astryxCss, parts.prose, parts.component)
+      css = ticketCriticalCss()
       const preJs = await esbuild({
         entryPoints: [path.join(rootDir, 'web/src/ticketPre.ts')],
         bundle: true,
@@ -125,16 +121,15 @@ function ticketShell(): Plugin {
     async buildStart() { await ensure() },
     async generateBundle() {
       await ensure()
-      this.emitFile({ type: 'asset', fileName: 'ui/ticket.css', source: css })
       this.emitFile({ type: 'asset', fileName: 'ui/ticketPre.js', source: pre })
     },
     transformIndexHtml: {
       order: 'post',
       async handler(source) {
         await ensure()
-        const head = `<link rel="stylesheet" href="./ui/ticket.css">\n<script defer src="./ui/ticketPre.js"></script>`
-        return source
-          .replace('</head>', `${head}\n</head>`)
+        const withCss = source.replace('</style>', `${css}\n</style>`)
+        return withCss
+          .replace('</head>', `<script defer src="./ui/ticketPre.js"></script>\n</head>`)
           .replace('<div id="ticket-root"></div>', `<div id="ticket-root" data-ticket-pending="">${html}</div>`)
       },
     },

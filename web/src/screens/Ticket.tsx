@@ -8,13 +8,16 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { Text } from '@astryxdesign/core/Text'
 import { TextInput } from '@astryxdesign/core/TextInput'
 
+// Matches ticketState() on a fresh profile (no session): $10,000 and the
+// "start a session" line. The prerender and ticketPre skip the first paint
+// when the live state still equals this, so opening Buy does not relayout.
 const EMPTY: TicketState = {
-  equity: '-', balance: '-', pnl: '-', pnlTone: 'flat', sess: '-', sessTone: 'flat',
+  equity: '$10,000.00', balance: '$10,000.00', pnl: '$0.00', pnlTone: 'flat', sess: '$0.00', sessTone: 'flat',
   bid: '-', ask: '-', spread: '-', sellLabel: 'SELL', buyLabel: 'BUY',
   type: 'market', limit: '', sizeMode: 'size', size: '1', sizeUnit: '', unitLbl: '',
   presets: [], riskVal: '1', riskMode: 'pct', riskHint: '', stopMode: 'price',
   ptsLabel: 'Pts', usdDisabled: false, sl: '', tp: '', stopPlaceholder: 'price',
-  rr: 'Set SL / TP to see risk and R:R', chal: null,
+  rr: 'Start a session to trade.', chal: null,
   popped: false, side: false, flatEnabled: false,
 }
 
@@ -135,12 +138,12 @@ export function Ticket() {
               data-aria="sellLabel"
               variant="destructive"
               width="100%"
-              style={{ flex: '1 1 0', background: 'var(--color-error)', color: 'var(--color-on-error)' }}
+              style={{ flex: '1 1 0', height: 'auto', background: 'var(--color-error)', color: 'var(--color-on-error)' }}
               onClick={() => act('order', { side: 'short' })}
             >
               <VStack gap={0}>
-                <Text data-text="sellLabel" weight="bold">{view.sellLabel}</Text>
-                <Text id="bidPx" data-text="bid" weight="bold" hasTabularNumbers>{view.bid}</Text>
+                <Text data-text="sellLabel" size="sm" weight="bold" color="inherit">{view.sellLabel}</Text>
+                <Text id="bidPx" data-text="bid" size="lg" weight="bold" color="inherit" hasTabularNumbers>{view.bid}</Text>
               </VStack>
             </Button>
             <Text id="sprd" data-text="spread" type="supporting" color="secondary" hasTabularNumbers>{view.spread}</Text>
@@ -153,12 +156,12 @@ export function Ticket() {
               data-aria="buyLabel"
               variant="primary"
               width="100%"
-              style={{ flex: '1 1 0', background: 'var(--color-success)', color: 'var(--color-on-success)' }}
+              style={{ flex: '1 1 0', height: 'auto', background: 'var(--color-success)', color: 'var(--color-on-success)' }}
               onClick={() => act('order', { side: 'long' })}
             >
               <VStack gap={0}>
-                <Text data-text="buyLabel" weight="bold">{view.buyLabel}</Text>
-                <Text id="askPx" data-text="ask" weight="bold" hasTabularNumbers>{view.ask}</Text>
+                <Text data-text="buyLabel" size="sm" weight="bold" color="inherit">{view.buyLabel}</Text>
+                <Text id="askPx" data-text="ask" size="lg" weight="bold" color="inherit" hasTabularNumbers>{view.ask}</Text>
               </VStack>
             </Button>
           </HStack>
@@ -180,6 +183,7 @@ export function Ticket() {
                 <Button key={preset.value} label={preset.value} size="sm" data-act="preset" data-arg="value" data-argval={preset.value} data-v={preset.value} variant={preset.on ? 'primary' : 'secondary'} onClick={() => act('preset', { value: preset.value })} />
               ))}
               <Button id="presetTpl" hidden label="1" size="sm" data-act="preset" data-arg="value" data-argval="" data-v="" />
+              <Button id="presetTplOn" hidden label="1" size="sm" variant="primary" data-act="preset" data-arg="value" data-argval="" data-v="" />
             </HStack>
           </VStack>
           <VStack id="riskBox" data-hide="sizeMode!=risk" gap={1} hidden={view.sizeMode !== 'risk'}>

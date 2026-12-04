@@ -1,7 +1,26 @@
 /** Fills and drives the prerendered ticket until React hydrates. No React. */
 
 type Bag = Record<string, unknown>
-type Preset = { value?: string }
+type Preset = { value?: string; on?: boolean }
+
+const PRERENDER_SIG = [
+  '$10,000.00', '$10,000.00', '$0.00', 'flat', '$0.00', 'flat', '-', '-', '-', 'SELL', 'BUY',
+  'market', '', 'size', '1', '', '', '',
+  '1', 'pct', '', 'price', 'Pts', '0', '', '', 'price',
+  'Start a session to trade.', '0', '0',
+].join('\u0001')
+
+function sig(s: Bag): string {
+  const list = Array.isArray(s.presets) ? s.presets as Preset[] : []
+  return [
+    s.equity, s.balance, s.pnl, s.pnlTone, s.sess, s.sessTone,
+    s.bid, s.ask, s.spread, s.sellLabel, s.buyLabel,
+    s.type, s.limit, s.sizeMode, s.size, s.sizeUnit, s.unitLbl,
+    list.map((p) => textOf(p.value) + (p.on ? '*' : '')).join(','),
+    s.riskVal, s.riskMode, s.riskHint, s.stopMode, s.ptsLabel, s.usdDisabled ? '1' : '0',
+    s.sl, s.tp, s.stopPlaceholder, s.rr, s.chal ? '1' : '0', s.flatEnabled ? '1' : '0',
+  ].map(textOf).join('\u0001')
+}
 
 function textOf(v: unknown): string {
   return v == null ? '' : String(v)
@@ -38,68 +57,91 @@ function boot() {
 
   function presets(s: Bag) {
     const box = document.getElementById('presets')
-    const tpl = document.getElementById('presetTpl')
+    const off = document.getElementById('presetTpl')
+    const on = document.getElementById('presetTplOn')
     const list = Array.isArray(s.presets) ? s.presets as Preset[] : []
-    if (!box || !tpl) return
-    const want = list.map((p) => textOf(p.value)).join('\n')
+    if (!box || !off) return
+    const want = list.map((p) => textOf(p.value) + (p.on ? '*' : '')).join('\n')
     if (box.getAttribute('data-got') === want) return
     box.setAttribute('data-got', want)
-    box.querySelectorAll('[data-act="preset"]').forEach((node) => { if (node.id !== 'presetTpl') node.remove() })
+    box.querySelectorAll('[data-act="preset"]').forEach((node) => {
+      if (node.id !== 'presetTpl' && node.id !== 'presetTplOn') node.remove()
+    })
     for (let i = 0; i < list.length; i++) {
       const value = textOf(list[i].value)
-      const btn = tpl.cloneNode(true) as HTMLElement
+      const src = list[i].on && on ? on : off
+      const btn = src.cloneNode(true) as HTMLElement
       btn.removeAttribute('id')
       btn.hidden = false
       btn.setAttribute('data-argval', value)
       btn.setAttribute('data-v', value)
       const lab = btn.querySelector('span span')
       if (lab) lab.textContent = value
-      box.insertBefore(btn, tpl)
+      box.insertBefore(btn, off)
     }
   }
 
   function paint() {
     const s = read()
     if (!s || stopped) return
-    root.querySelectorAll<HTMLElement>('[data-text]').forEach((el) => {
-      if (el.children.length) return
-      const next = textOf(s[el.getAttribute('data-text') || ''])
-      if (el.textContent !== next) el.textContent = next
+    const next = sig(s)
+    if (root.getAttribute('data-sig') === next) return
+    if (!root.hasAttribute('data-sig') && next === PRERENDER_SIG) {
+      root.setAttribute('data-sig', next)
+      return
+    }
+    root.querySelectorAll<HTMLElement>('[data-text],[data-val],[data-ph],[data-hide],[data-seg],[data-dis],[data-aria],[data-tone]').forEach((el) => {
+      if (el.hasAttribute('data-text') && !el.children.length) {
+        const text = textOf(s[el.getAttribute('data-text') || ''])
+        if (el.textContent !== text) el.textContent = text
+      }
+      if (el.hasAttribute('data-val')) {
+        const input = el as HTMLInputElement
+        if (document.activeElement !== input) {
+          const text = textOf(s[el.getAttribute('data-val') || ''])
+          if (input.value !== text) input.value = text
+        }
+      }
+      if (el.hasAttribute('data-ph')) {
+        const text = textOf(s[el.getAttribute('data-ph') || ''])
+        if (el.getAttribute('placeholder') !== text) el.setAttribute('placeholder', text)
+      }
+      if (el.hasAttribute('data-hide')) {
+        const hide = hiddenWhen(el.getAttribute('data-hide') || '', s)
+        if (el.hidden !== hide) el.hidden = hide
+      }
+      if (el.hasAttribute('data-seg')) {
+        const cur = textOf(s[el.getAttribute('data-seg') || ''])
+        el.querySelectorAll<HTMLElement>('[role="radio"]').forEach((btn) => {
+          const on = (btn.getAttribute('data-value') || '') === cur
+          if (btn.getAttribute('aria-checked') !== (on ? 'true' : 'false')) btn.setAttribute('aria-checked', on ? 'true' : 'false')
+          if (btn.tabIndex !== (on ? 0 : -1)) btn.tabIndex = on ? 0 : -1
+          if (on) { if (btn.getAttribute('data-selected') !== 'selected') btn.setAttribute('data-selected', 'selected') }
+          else if (btn.hasAttribute('data-selected')) btn.removeAttribute('data-selected')
+        })
+      }
+      if (el.hasAttribute('data-dis')) {
+        if (s[el.getAttribute('data-dis') || '']) {
+          if (el.getAttribute('aria-disabled') !== 'true') el.setAttribute('aria-disabled', 'true')
+        } else if (el.hasAttribute('aria-disabled')) el.removeAttribute('aria-disabled')
+      }
+      if (el.hasAttribute('data-aria')) {
+        const text = textOf(s[el.getAttribute('data-aria') || ''])
+        if (el.getAttribute('aria-label') !== text) el.setAttribute('aria-label', text)
+      }
+      if (el.hasAttribute('data-tone')) {
+        const tone = textOf(s[el.getAttribute('data-tone') || ''])
+        const color = tone === 'up' ? 'up' : tone === 'down' ? 'down' : 'primary'
+        if (el.getAttribute('data-color') !== color) el.setAttribute('data-color', color)
+      }
     })
-    root.querySelectorAll<HTMLInputElement>('[data-val]').forEach((el) => {
-      if (document.activeElement === el) return
-      const next = textOf(s[el.getAttribute('data-val') || ''])
-      if (el.value !== next) el.value = next
-    })
-    root.querySelectorAll<HTMLElement>('[data-ph]').forEach((el) => {
-      const next = textOf(s[el.getAttribute('data-ph') || ''])
-      if (el.getAttribute('placeholder') !== next) el.setAttribute('placeholder', next)
-    })
-    root.querySelectorAll<HTMLElement>('[data-hide]').forEach((el) => {
-      el.hidden = hiddenWhen(el.getAttribute('data-hide') || '', s)
-    })
-    root.querySelectorAll<HTMLElement>('[data-seg]').forEach((el) => {
-      const cur = textOf(s[el.getAttribute('data-seg') || ''])
-      el.querySelectorAll<HTMLElement>('[role="radio"]').forEach((btn) => {
-        const on = (btn.getAttribute('data-value') || '') === cur
-        btn.setAttribute('aria-checked', on ? 'true' : 'false')
-        btn.tabIndex = on ? 0 : -1
-        if (on) btn.setAttribute('data-selected', 'selected')
-        else btn.removeAttribute('data-selected')
-      })
-    })
-    root.querySelectorAll<HTMLElement>('[data-dis]').forEach((el) => {
-      if (s[el.getAttribute('data-dis') || '']) el.setAttribute('aria-disabled', 'true')
-      else el.removeAttribute('aria-disabled')
-    })
-    root.querySelectorAll<HTMLElement>('[data-aria]').forEach((el) => {
-      el.setAttribute('aria-label', textOf(s[el.getAttribute('data-aria') || '']))
-    })
-    root.querySelectorAll<HTMLElement>('[data-tone]').forEach((el) => {
-      const tone = textOf(s[el.getAttribute('data-tone') || ''])
-      el.setAttribute('data-color', tone === 'up' ? 'up' : tone === 'down' ? 'down' : 'primary')
-    })
+    const pts = root.querySelector('#ptsBtn span')
+    if (pts) {
+      const text = textOf(s.ptsLabel)
+      if (pts.textContent !== text) pts.textContent = text
+    }
     presets(s)
+    root.setAttribute('data-sig', next)
   }
 
   function onClick(e: Event) {
@@ -136,10 +178,7 @@ function boot() {
     root.addEventListener('input', onInput)
     const un = window.__rt?.onTicket?.(() => paint())
     if (typeof un === 'function') off = un
-    // Leave the ticket unlaid-out (content-visibility) until the next task so
-    // the app's own ready mark is not charged for the ticket's first layout.
-    // Listeners are already on, so a click in that gap is not dropped.
-    setTimeout(reveal, 0)
+    reveal()
   }
 
   window.__rtTicketStop = stop

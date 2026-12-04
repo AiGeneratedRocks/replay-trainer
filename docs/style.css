@@ -540,6 +540,7 @@ body.mobile #wmMark{font-size:36px}
 
 #legend .ind-leg{margin-left:8px;cursor:pointer;color:#b2b5be;font-size:12px;pointer-events:auto}
 #legend .cmp-leg{pointer-events:auto;cursor:pointer}
+body.mobile #legend .ind-leg,body.mobile #legend .cmp-leg{pointer-events:none}   /* phone: the legend wraps over the chart; keep long-press/drag for the chart (settings via the object tree) */
 #legend .ind-leg:hover{color:#e8eef8;text-decoration:underline}
 
 /* Settings pane is one column, like Supercharts. */

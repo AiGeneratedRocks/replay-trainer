@@ -68,7 +68,9 @@ if (settings.tfFavV !== 2) {
   settings.tfFav = [...new Set([60, 180, 300, 900, 3600].concat(settings.tfFav))];
   settings.tfFavV = 2;
 }
-if (!savedSettings.ind || savedSettings.ind.pack !== 'naked1') { settings.ind = JSON.parse(JSON.stringify(NAKED_IND)); settings.ts = Date.now(); }
+// A brand-new device keeps ts 0 for its defaults, so the cloud copy (the user's real settings) wins the first sync.
+const freshDevice = !Object.keys(savedSettings).length;
+if (!savedSettings.ind || savedSettings.ind.pack !== 'naked1') { settings.ind = JSON.parse(JSON.stringify(NAKED_IND)); settings.ts = freshDevice ? 0 : Date.now(); }
 if (!settings.look.logTouched) settings.look.log = true;
 settings.ticketPos = settings.ticketPos || null;
 LS.set('settings', settings);
@@ -2105,7 +2107,7 @@ function migrateLookBg() {
   if (!L.gridVColor || ['#111826', '#e0e3eb', '#f0f3fa'].includes(L.gridVColor)) L.gridVColor = '#2a2e39';
   if (!L.gridHColor || ['#111826', '#e0e3eb', '#f0f3fa'].includes(L.gridHColor)) L.gridHColor = '#2a2e39';
   if (!L.crossColor || ['#4c5a7a', '#9598a1'].includes(L.crossColor)) L.crossColor = '#758696';
-  if (before !== [L.bg, L.bg2, L.up, L.dn, L.gridVColor, L.gridHColor, L.crossColor].join()) { settings.ts = Date.now(); saveSettings(); }
+  if (before !== [L.bg, L.bg2, L.up, L.dn, L.gridVColor, L.gridHColor, L.crossColor].join()) { if (!freshDevice) settings.ts = Date.now(); saveSettings(); }
 }
 migrateLookBg();
 function refresh() {

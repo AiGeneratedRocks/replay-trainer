@@ -436,6 +436,10 @@ interface Window {
   __rtHasSession?: () => boolean
   RTUI?: RtUiApi | RtUiStub
   __rtLoadTicket?: () => void
+  __rtTicketStop?: () => void
+  __rtTicketHydrated?: boolean
+  __rtHoldTicket?: boolean
+  __rtReleaseTicket?: () => void
   Feedback?: FeedbackApi
   RT_FEEDBACK?: RtFeedback
   TVSET?: TvSetApi

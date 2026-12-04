@@ -40,6 +40,7 @@ async function run(b, name, vp, mobile) {
   await pg.evaluate(() => { __rt.marketOrder('long'); __rt.skip(30); __rt.flatten('flatten'); __rt.skip(5); __rt.marketOrder('short'); __rt.skip(20); __rt.flatten('flatten'); });
   await pg.evaluate(() => document.getElementById('tradeBtn').click());
   await pg.waitForSelector('#buy', { state: 'visible', timeout: 15000 });
+  await pg.waitForFunction(() => window.__rtTicketHydrated === true, null, { timeout: 20000 });
   await shot('03-ticket'); await pg.evaluate(() => document.getElementById('tradeBtn').click());
   await pg.evaluate(() => document.getElementById('setBtn').click());
   await pg.waitForSelector('#chartSettings[open]', { timeout: 15000 });

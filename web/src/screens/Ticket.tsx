@@ -24,6 +24,7 @@ function subscribe(onStoreChange: () => void): () => void {
 }
 
 function snapshot(): TicketState {
+  if (typeof window === 'undefined') return EMPTY
   return window.__rt?.ticketState?.() ?? EMPTY
 }
 
@@ -54,20 +55,20 @@ export function Ticket() {
         <VStack gap={1}>
           <HStack hAlign="between" vAlign="center">
             <Text type="label" color="secondary">Equity</Text>
-            <Text id="sEquity" size="lg" weight="bold" hasTabularNumbers>{view.equity}</Text>
+            <Text id="sEquity" data-text="equity" size="lg" weight="bold" hasTabularNumbers>{view.equity}</Text>
           </HStack>
           <HStack gap={2} hAlign="between">
             <VStack gap={0}>
               <Text type="supporting" color="secondary">Balance</Text>
-              <Text id="sBalance" weight="semibold" hasTabularNumbers>{view.balance}</Text>
+              <Text id="sBalance" data-text="balance" weight="semibold" hasTabularNumbers>{view.balance}</Text>
             </VStack>
             <VStack gap={0}>
               <Text type="supporting" color="secondary">Open P&L</Text>
-              <Text id="sPnl" weight="semibold" hasTabularNumbers color={toneColor(view.pnlTone)}>{view.pnl}</Text>
+              <Text id="sPnl" data-text="pnl" data-tone="pnlTone" weight="semibold" hasTabularNumbers color={toneColor(view.pnlTone)}>{view.pnl}</Text>
             </VStack>
             <VStack gap={0}>
               <Text type="supporting" color="secondary">Session P&L</Text>
-              <Text id="sSess" weight="semibold" hasTabularNumbers color={toneColor(view.sessTone)}>{view.sess}</Text>
+              <Text id="sSess" data-text="sess" data-tone="sessTone" weight="semibold" hasTabularNumbers color={toneColor(view.sessTone)}>{view.sess}</Text>
             </VStack>
           </HStack>
         </VStack>
@@ -109,95 +110,104 @@ export function Ticket() {
             </HStack>
             {chal.block ? <Text type="supporting" color="secondary">{chal.block}</Text> : null}
             {chal.reason ? <Text type="supporting" color="secondary">{chal.reason}</Text> : null}
-            {chal.canClose ? <Button id="chalEnd" label="Close challenge" variant="secondary" width="100%" onClick={() => act('chalEnd')} /> : null}
+            {chal.canClose ? <Button id="chalEnd" label="Close challenge" variant="secondary" width="100%" data-act="chalEnd" onClick={() => act('chalEnd')} /> : null}
           </VStack>
         </Card>
       ) : (
-        <VStack id="chalCard" hidden />
+        <VStack id="chalCard" data-hide="!chal" hidden />
       )}
 
       <Card padding={2}>
         <VStack gap={1}>
-          <Text id="unitLbl" type="supporting" color="secondary" hidden={!view.unitLbl}>{view.unitLbl || ' '}</Text>
-          <SegmentedControl id="ordType" label="Order type" size="sm" layout="fill" value={view.type} onChange={(value) => act('type', { type: value })}>
-            <SegmentedControlItem label="Market" value="market" data-ot="market" />
-            <SegmentedControlItem label="Limit" value="limit" data-ot="limit" />
-            <SegmentedControlItem label="Stop" value="stop" data-ot="stop" />
+          <Text id="unitLbl" data-text="unitLbl" data-hide="!unitLbl" type="supporting" color="secondary" hidden={!view.unitLbl}>{view.unitLbl || ' '}</Text>
+          <SegmentedControl id="ordType" data-seg="type" label="Order type" size="sm" layout="fill" value={view.type} onChange={(value) => act('type', { type: value })}>
+            <SegmentedControlItem label="Market" value="market" data-act="type" data-arg="type" data-ot="market" />
+            <SegmentedControlItem label="Limit" value="limit" data-act="type" data-arg="type" data-ot="limit" />
+            <SegmentedControlItem label="Stop" value="stop" data-act="type" data-arg="type" data-ot="stop" />
           </SegmentedControl>
           <HStack gap={1} vAlign="center" width="100%">
             <Button
               id="sell"
               label={view.sellLabel}
+              data-act="order"
+              data-arg="side"
+              data-argval="short"
+              data-aria="sellLabel"
               variant="destructive"
               width="100%"
               style={{ flex: '1 1 0', background: 'var(--color-error)', color: 'var(--color-on-error)' }}
               onClick={() => act('order', { side: 'short' })}
             >
               <VStack gap={0}>
-                <Text weight="bold">{view.sellLabel}</Text>
-                <Text id="bidPx" weight="bold" hasTabularNumbers>{view.bid}</Text>
+                <Text data-text="sellLabel" weight="bold">{view.sellLabel}</Text>
+                <Text id="bidPx" data-text="bid" weight="bold" hasTabularNumbers>{view.bid}</Text>
               </VStack>
             </Button>
-            <Text id="sprd" type="supporting" color="secondary" hasTabularNumbers>{view.spread}</Text>
+            <Text id="sprd" data-text="spread" type="supporting" color="secondary" hasTabularNumbers>{view.spread}</Text>
             <Button
               id="buy"
               label={view.buyLabel}
+              data-act="order"
+              data-arg="side"
+              data-argval="long"
+              data-aria="buyLabel"
               variant="primary"
               width="100%"
               style={{ flex: '1 1 0', background: 'var(--color-success)', color: 'var(--color-on-success)' }}
               onClick={() => act('order', { side: 'long' })}
             >
               <VStack gap={0}>
-                <Text weight="bold">{view.buyLabel}</Text>
-                <Text id="askPx" weight="bold" hasTabularNumbers>{view.ask}</Text>
+                <Text data-text="buyLabel" weight="bold">{view.buyLabel}</Text>
+                <Text id="askPx" data-text="ask" weight="bold" hasTabularNumbers>{view.ask}</Text>
               </VStack>
             </Button>
           </HStack>
-          <HStack id="priceField" gap={1} vAlign="end" hidden={view.type === 'market'}>
-            <TextInput id="limitPrice" label="Order price" size="sm" width="100%" inputMode="decimal" value={view.limit} onChange={(value) => act('limit', { value })} />
-            <Button id="lpNow" label="now" size="sm" variant="secondary" tooltip="Use current price" onClick={() => act('limitNow')} />
+          <HStack id="priceField" data-hide="type=market" gap={1} vAlign="end" hidden={view.type === 'market'}>
+            <TextInput id="limitPrice" data-act="limit" data-arg="value" data-val="limit" label="Order price" size="sm" width="100%" inputMode="decimal" value={view.limit} onChange={(value) => act('limit', { value })} />
+            <Button id="lpNow" label="now" size="sm" variant="secondary" tooltip="Use current price" data-act="limitNow" onClick={() => act('limitNow')} />
           </HStack>
           <HStack hAlign="between" vAlign="center">
-            <Text type="label" color="secondary">Size <Text id="sizeUnit" type="inherit" color="inherit">{view.sizeUnit}</Text></Text>
-            <SegmentedControl id="sizeMode" label="Size mode" size="sm" value={view.sizeMode} onChange={(value) => act('sizeMode', { mode: value })}>
-              <SegmentedControlItem label="Size" value="size" data-sm="size" />
-              <SegmentedControlItem label="Risk" value="risk" data-sm="risk" />
+            <Text type="label" color="secondary">Size <Text id="sizeUnit" data-text="sizeUnit" type="inherit" color="inherit">{view.sizeUnit}</Text></Text>
+            <SegmentedControl id="sizeMode" data-seg="sizeMode" label="Size mode" size="sm" value={view.sizeMode} onChange={(value) => act('sizeMode', { mode: value })}>
+              <SegmentedControlItem label="Size" value="size" data-act="sizeMode" data-arg="mode" data-sm="size" />
+              <SegmentedControlItem label="Risk" value="risk" data-act="sizeMode" data-arg="mode" data-sm="risk" />
             </SegmentedControl>
           </HStack>
-          <VStack id="sizeBox" gap={1} hidden={view.sizeMode === 'risk'}>
-            <TextInput id="size" label="Size" isLabelHidden size="sm" inputMode="decimal" value={view.size} onChange={(value) => act('size', { value })} />
+          <VStack id="sizeBox" data-hide="sizeMode=risk" gap={1} hidden={view.sizeMode === 'risk'}>
+            <TextInput id="size" data-act="size" data-arg="value" data-val="size" label="Size" isLabelHidden size="sm" inputMode="decimal" value={view.size} onChange={(value) => act('size', { value })} />
             <HStack id="presets" gap={1} wrap="wrap">
               {view.presets.map((preset) => (
-                <Button key={preset.value} label={preset.value} size="sm" data-v={preset.value} variant={preset.on ? 'primary' : 'secondary'} onClick={() => act('preset', { value: preset.value })} />
+                <Button key={preset.value} label={preset.value} size="sm" data-act="preset" data-arg="value" data-argval={preset.value} data-v={preset.value} variant={preset.on ? 'primary' : 'secondary'} onClick={() => act('preset', { value: preset.value })} />
               ))}
+              <Button id="presetTpl" hidden label="1" size="sm" data-act="preset" data-arg="value" data-argval="" data-v="" />
             </HStack>
           </VStack>
-          <VStack id="riskBox" gap={1} hidden={view.sizeMode !== 'risk'}>
+          <VStack id="riskBox" data-hide="sizeMode!=risk" gap={1} hidden={view.sizeMode !== 'risk'}>
             <HStack gap={1} vAlign="end">
-              <TextInput id="riskVal" label="Risk" isLabelHidden size="sm" width="100%" inputMode="decimal" value={view.riskVal} onChange={(value) => act('risk', { value })} />
-              <SegmentedControl id="riskMode" label="Risk unit" size="sm" value={view.riskMode} onChange={(value) => act('riskMode', { mode: value })}>
-                <SegmentedControlItem label="%" value="pct" data-rm="pct" />
-                <SegmentedControlItem label="$" value="usd" data-rm="usd" />
+              <TextInput id="riskVal" data-act="risk" data-arg="value" data-val="riskVal" label="Risk" isLabelHidden size="sm" width="100%" inputMode="decimal" value={view.riskVal} onChange={(value) => act('risk', { value })} />
+              <SegmentedControl id="riskMode" data-seg="riskMode" label="Risk unit" size="sm" value={view.riskMode} onChange={(value) => act('riskMode', { mode: value })}>
+                <SegmentedControlItem label="%" value="pct" data-act="riskMode" data-arg="mode" data-rm="pct" />
+                <SegmentedControlItem label="$" value="usd" data-act="riskMode" data-arg="mode" data-rm="usd" />
               </SegmentedControl>
             </HStack>
-            <Text id="riskHint" type="supporting" color="secondary">{view.riskHint}</Text>
+            <Text id="riskHint" data-text="riskHint" type="supporting" color="secondary">{view.riskHint}</Text>
           </VStack>
           <HStack hAlign="between" vAlign="center">
             <Text type="label" color="secondary">Stops</Text>
-            <SegmentedControl id="stopMode" label="Stop mode" size="sm" value={view.stopMode} onChange={(value) => act('stopMode', { mode: value })}>
-              <SegmentedControlItem label="Price" value="price" data-st="price" />
-              <SegmentedControlItem id="ptsBtn" label={view.ptsLabel} value="pts" data-st="pts" />
-              <SegmentedControlItem label="$" value="usd" data-st="usd" isDisabled={view.usdDisabled} />
+            <SegmentedControl id="stopMode" data-seg="stopMode" label="Stop mode" size="sm" value={view.stopMode} onChange={(value) => act('stopMode', { mode: value })}>
+              <SegmentedControlItem label="Price" value="price" data-act="stopMode" data-arg="mode" data-st="price" />
+              <SegmentedControlItem id="ptsBtn" label={view.ptsLabel} value="pts" data-act="stopMode" data-arg="mode" data-st="pts" />
+              <SegmentedControlItem label="$" value="usd" data-act="stopMode" data-arg="mode" data-st="usd" data-dis="usdDisabled" isDisabled={view.usdDisabled} />
             </SegmentedControl>
           </HStack>
           <HStack gap={2}>
-            <TextInput id="sl" label="SL" size="sm" width="100%" inputMode="decimal" placeholder={view.stopPlaceholder} value={view.sl} onChange={(value) => act('sl', { value })} />
-            <TextInput id="tp" label="TP" size="sm" width="100%" inputMode="decimal" placeholder={view.stopPlaceholder} value={view.tp} onChange={(value) => act('tp', { value })} />
+            <TextInput id="sl" data-act="sl" data-arg="value" data-val="sl" data-ph="stopPlaceholder" label="SL" size="sm" width="100%" inputMode="decimal" placeholder={view.stopPlaceholder} value={view.sl} onChange={(value) => act('sl', { value })} />
+            <TextInput id="tp" data-act="tp" data-arg="value" data-val="tp" data-ph="stopPlaceholder" label="TP" size="sm" width="100%" inputMode="decimal" placeholder={view.stopPlaceholder} value={view.tp} onChange={(value) => act('tp', { value })} />
           </HStack>
-          <Text id="rr" type="supporting" color="secondary">{view.rr}</Text>
+          <Text id="rr" data-text="rr" type="supporting" color="secondary">{view.rr}</Text>
           <HStack gap={2}>
-            <Button id="flat" label="Flatten (F)" variant="secondary" width="100%" onClick={() => act('flat')} />
-            <Button id="setstops" label="Update SL/TP" variant="secondary" width="100%" onClick={() => act('stops')} />
+            <Button id="flat" label="Flatten (F)" variant="secondary" width="100%" data-act="flat" onClick={() => act('flat')} />
+            <Button id="setstops" label="Update SL/TP" variant="secondary" width="100%" data-act="stops" onClick={() => act('stops')} />
           </HStack>
         </VStack>
       </Card>

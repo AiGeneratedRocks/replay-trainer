@@ -187,10 +187,15 @@
     }
     /* Replay / costs — trainer-only tab so costs stay available */
     const COST_LBL = window.COST_LBL || { crypto: ['Crypto', '% / side'], forex: ['Forex', '$ / lot'], futures: ['Futures', '$ / contract'], cfd: ['CFD', '$ / unit'] };
-    const costRows = Object.keys(COST_LBL).map(k => prow(COST_LBL[k][0] + ` <em class="muted">${COST_LBL[k][1]}</em>`, `<input class="n" type="number" step="any" min="0" data-c="${k}" value="${c[k] != null ? c[k] : 0}">`)).join('');
+    const modes = c.modes || {}, fd = c.funding || {};
+    const costRows = Object.keys(COST_LBL).map(k => { const m = modes[k] || (k === 'crypto' ? 'pct' : 'unit');
+      return prow(COST_LBL[k][0], `<span class="cmode"><input class="n" type="number" step="any" min="0" data-c="${k}" value="${c[k] != null ? c[k] : 0}"><select data-cm="${k}"><option value="pct" ${m === 'pct' ? 'selected' : ''}>% of notional / side</option><option value="unit" ${m === 'unit' ? 'selected' : ''}>$ per contract / lot / side</option></select></span>`); }).join('');
     return `<h4>Trading costs</h4>
       ${prow('Charge commissions', ck('cOn', !!(c && c.on)))}
       ${costRows}
+      ${prow('Crypto overnight funding', ck('fOn', !!fd.on))}
+      ${prow('Funding rate', `<span class="cmode"><input class="n" type="number" step="any" id="fRate" value="${fd.rate ?? 0.01}"><span class="muted">% every</span><input class="n" type="number" step="1" min="1" id="fEvery" value="${fd.every ?? 8}" style="width:56px"><span class="muted">h</span><select id="fMode"><option value="perp" ${fd.mode !== 'fee' ? 'selected' : ''}>Perp (longs pay, shorts get)</option><option value="fee" ${fd.mode === 'fee' ? 'selected' : ''}>Swap fee (both sides pay)</option></select></span>`)}
+      <p class="muted small">A prop challenge with its own fees (Breakout 0.04%/side, Tradeify 247 and Breakout 0.033%/day swap) uses those while it runs. The session summary and journal show gross P&amp;L, spread, commission, funding and net.</p>
       ${prow('Spread × typical', `<div class="seg tiny" id="sprSeg">${[0,1,1.5,2,3].map(v => `<button type="button" data-v="${v}" class="${(c.spread || 0) == v ? 'on' : ''}">${v === 0 ? 'Off' : v + '×'}</button>`).join('')}</div>`)}
       <h4>Layout</h4>
       ${prow('Charts', `<div class="seg tiny" id="lkLay"><button type="button" data-v="single" class="${L.layout !== 'dual' ? 'on' : ''}">1 chart</button><button type="button" data-v="dual" class="${L.layout === 'dual' ? 'on' : ''}">2 charts</button></div>`)}
@@ -283,6 +288,10 @@
     if (tab === 'replay' && c) {
       const el = $('cOn'); if (el) el.onchange = e => { c.on = e.target.checked; save(); apply(); };
       document.querySelectorAll('#setPane [data-c]').forEach(x => x.onchange = () => { const v = Number(x.value); if (v >= 0) { c[x.dataset.c] = v; save(); apply(); } });
+      document.querySelectorAll('#setPane [data-cm]').forEach(x => x.onchange = () => { c.modes = Object.assign({}, c.modes, { [x.dataset.cm]: x.value }); save(); apply(); });
+      c.funding = Object.assign({ on: false, rate: 0.01, every: 8, mode: 'perp' }, c.funding || {});
+      const fon = $('fOn'); if (fon) fon.onchange = e => { c.funding.on = e.target.checked; save(); apply(); };
+      [['fRate', 'rate'], ['fEvery', 'every'], ['fMode', 'mode']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { c.funding[k] = k === 'mode' ? el.value : Number(el.value); save(); apply(); }; });
       const spr = $('sprSeg'); if (spr) spr.onclick = e => { const b = e.target.closest('button'); if (!b) return; spr.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); c.spread = Number(b.dataset.v); save(); apply(); };
       const lay = $('lkLay'); if (lay) lay.onclick = e => { const b = e.target.closest('button'); if (!b) return; lay.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); L.layout = b.dataset.v; save(); apply(); };
       const tf2 = $('lkTf2'); if (tf2) tf2.onchange = e => { L.tf2 = +e.target.value; save(); apply(); };

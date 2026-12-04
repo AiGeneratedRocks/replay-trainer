@@ -832,3 +832,29 @@ body{background:#131722;color:#d1d4dc;font:13px/1.4 -apple-system,BlinkMacSystem
 .pos{color:#089981}.neg{color:#f23645}
 #tip{position:fixed;z-index:500;pointer-events:none;background:#131722;color:#fff;font:12px/1.2 "Trebuchet MS",sans-serif;padding:4px 8px;border-radius:4px;white-space:nowrap;box-shadow:0 4px 14px #0006}
 #tip[hidden]{display:none !important}
+/* stage 1: history depth + prop presets */
+.mrow.range{display:block;margin-top:14px}
+.rangef{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:6px}
+.rangef label,.chal .chalf label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--mut)}
+.rangef select,.chal .chalf select{padding:5px 8px;background:var(--bg0);color:var(--tx);border:1px solid var(--bd);border-radius:6px;min-width:96px}
+.depth{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.depth span{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg0);border:1px solid var(--bd);color:var(--mut)}
+.depth span b{color:var(--tx);font-weight:600;margin-right:4px}
+.chal .chalc{display:contents}
+.chal .chalc[hidden]{display:none}
+.chal #chalInfo{flex:1 1 100%}
+.chal #chalInfo a{color:var(--acc)}
+.costrow{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:10px 0}
+.costrow .kpi b{font-size:13px}
+body.mobile .costrow{grid-template-columns:repeat(2,1fr)}
+.cmode{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}.cmode select{padding:3px 6px;background:var(--bg0);color:var(--tx);border:1px solid var(--bd);border-radius:5px;font-size:11.5px}
+/* beta feedback + recap */
+#fbBtn{position:fixed;left:10px;bottom:10px;z-index:60;padding:4px 10px;border-radius:999px;background:var(--bg2);border:1px solid var(--bd);color:var(--mut);font-size:11px;font-weight:600;opacity:.75}
+#fbBtn:hover{opacity:1;color:var(--tx);border-color:var(--acc)}
+body.mobile #fbBtn{bottom:178px;left:8px;font-size:10.5px;padding:3px 8px;opacity:.6}
+body.mobile #fbBtn .fb-l{display:none}
+#fbModal textarea{width:100%;min-height:110px;margin-top:12px;padding:8px 10px;background:var(--bg0);color:var(--tx);border:1px solid var(--bd);border-radius:8px;font:inherit;resize:vertical}
+#fbCat{flex-wrap:wrap}
+.fbrate{display:flex;align-items:center;gap:10px;margin-top:10px}
+#fbRate button{font-size:22px;line-height:1;color:#3a4766;background:none;border:0;padding:0 2px}#fbRate button.on{color:#f0b44c}
+.fbsee pre{max-height:180px;overflow:auto;font-size:10.5px;background:var(--bg0);border:1px solid var(--bd);border-radius:6px;padding:8px;white-space:pre-wrap}

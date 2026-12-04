@@ -224,7 +224,8 @@
    10
   ],
   "short": "ES",
-  "pipLabel": "pts"
+  "pipLabel": "pts",
+  "proxy": "USA500IDXUSD"
  },
  {
   "sym": "NQ=F",
@@ -248,7 +249,8 @@
    10
   ],
   "short": "NQ",
-  "pipLabel": "pts"
+  "pipLabel": "pts",
+  "proxy": "USATECHIDXUSD"
  },
  {
   "sym": "CL=F",
@@ -272,7 +274,8 @@
    10
   ],
   "short": "CL",
-  "pipLabel": "pts"
+  "pipLabel": "pts",
+  "proxy": "LIGHTCMDUSD"
  },
  {
   "sym": "GC=F",
@@ -296,7 +299,8 @@
    10
   ],
   "short": "GC",
-  "pipLabel": "pts"
+  "pipLabel": "pts",
+  "proxy": "XAUUSD"
  },
  {
   "sym": "USA500IDXUSD",

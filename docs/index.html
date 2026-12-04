@@ -331,10 +331,20 @@
       <span class="muted" id="pickInfo"></span>
     </div>
   </div>
+  <div class="mrow range" id="rangeRow">
+    <div class="mlabel">History depth</div>
+    <div class="rangef"><label>From<select id="rangeFrom"></select></label><label>To<select id="rangeTo"></select></label>
+    <label class="ck" title="ES, NQ, CL and GC only have ~30 days of real 1m futures data. This fills older days with the matching CFD (US500, US Tech 100, WTI, gold). Prices are close but not identical (basis, roll)."><input type="checkbox" id="proxyFill"> Fill older futures days from the CFD (approximate)</label>
+    <span class="muted small" id="rangeInfo"></span></div>
+    <div class="depth" id="depthList"></div>
+  </div>
   <div class="chal" id="chalBox">
     <label class="ck big"><input type="checkbox" id="chalOn"> <i data-icon="shield-check" data-size="15"></i> Prop firm challenge</label>
-    <div class="chalf"><label>Profit target %<input id="chalTarget" type="number" step="0.5" value="8"></label><label>Daily loss limit %<input id="chalDaily" type="number" step="0.5" value="5"></label><label>Max drawdown %<input id="chalDD" type="number" step="0.5" value="10"></label>
-    <span class="muted small">Uses the starting balance as the account size and resets your account. Each session counts as one trading day. Hit the target without breaking a limit to pass.</span></div>
+    <div class="chalf">
+      <label>Firm<select id="chalPreset"></select></label><label>Account<select id="chalSize"></select></label>
+      <span id="chalCustom" class="chalc"><label>Profit target %<input id="chalTarget" type="number" step="0.5" value="8"></label><label>Daily loss limit %<input id="chalDaily" type="number" step="0.5" value="5"></label><label>Max drawdown %<input id="chalDD" type="number" step="0.5" value="10"></label>
+      <label>Drawdown<select id="chalDDType"><option value="static">Static</option><option value="eod">Trailing (end of day)</option><option value="intraday">Trailing (intraday)</option></select></label><label>Consistency %<input id="chalCons" type="number" step="5" min="0" placeholder="off"></label></span>
+      <span class="muted small" id="chalInfo">Resets your account. Hit the target without breaking a limit to pass.</span></div>
   </div>
   <div class="mrow">
     <div class="field"><label>Starting balance ($)</label><div class="inp"><input id="startBal" type="number" min="100" step="100" value="10000"></div><div class="hint" id="balHint"></div></div>
@@ -351,10 +361,19 @@
   <p class="muted" id="lvWhere" style="font-size:12px"></p>
   <div class="mfoot"><button class="btn" id="lvCancel">Cancel</button><button class="btn primary" id="lvGo">Start live session</button></div>
 </div></div>
+<button type="button" id="fbBtn" title="Report a bug or send feedback"><span class="fb-l">Report bug / </span>Feedback</button>
+<div class="modal" id="fbModal" hidden><div class="mbox">
+  <div class="mhead"><div><h2>Report bug / feedback</h2><p class="muted">Goes to the beta channel with app version, symbol, timeframe, screen size and the last console errors. The session date is never sent.</p></div><button class="icon-btn" id="fbClose"><i data-icon="x"></i></button></div>
+  <div class="seg" id="fbCat"></div>
+  <textarea id="fbMsg" maxlength="1500" placeholder="What happened? What did you expect?"></textarea>
+  <div class="fbrate"><span class="muted">Rating (optional)</span><div id="fbRate"></div></div>
+  <details class="fbsee"><summary class="muted small">What gets attached</summary><pre id="fbPreview"></pre></details>
+  <div class="mfoot"><span class="muted small" id="fbDest"></span><div class="grow"></div><button class="btn" id="fbCancel">Cancel</button><button class="btn primary" id="fbSend">Send</button></div>
+</div></div>
 <div class="modal" id="sumModal" hidden><div class="mbox wide">
   <div class="mhead"><div><h2 id="sumTitle">Session summary</h2><p class="muted" id="sumSub"></p></div><button class="icon-btn" id="sumClose"><i data-icon="x"></i></button></div>
   <div id="sumBody"></div>
-  <div class="mfoot"><button class="btn" id="sumCsv"><i data-icon="download" data-size="14"></i> Export CSV</button><div class="grow"></div><button class="btn" id="sumKeep">Keep playing</button><button class="btn primary" id="sumNew"><i data-icon="shuffle" data-size="14"></i> New session</button></div>
+  <div class="mfoot"><button class="btn" id="sumCsv"><i data-icon="download" data-size="14"></i> Export CSV</button><button class="btn" id="sumRecap" hidden><i data-icon="image" data-size="14"></i> Export Recap Card (9:16)</button><div class="grow"></div><button class="btn" id="sumKeep">Keep playing</button><button class="btn primary" id="sumNew"><i data-icon="shuffle" data-size="14"></i> New session</button></div>
 </div></div>
 
 <div class="modal" id="anaModal" hidden><div class="mbox xwide">
@@ -374,7 +393,11 @@
 
 <script src="lightweight-charts.js"></script>
 <script src="icons.js"></script>
+<script src="data-config.js"></script>
+<script src="feedback.js"></script>
+<script src="recap.js"></script>
 <script src="engine.js"></script>
+<script src="prop.js"></script>
 <script src="live.js"></script>
 <script src="indicators.js"></script>
 <script src="intervals.js"></script>

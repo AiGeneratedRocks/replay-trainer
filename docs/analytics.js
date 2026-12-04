@@ -18,7 +18,8 @@
     return { n, wins: wins.length, losses: losses.length, winRate: n ? wins.length / n : 0, net, avgWin: wins.length ? gw / wins.length : 0, avgLoss: losses.length ? -gl / losses.length : 0,
       expectancy: n ? net / n : 0, expR: rs.length ? rs.reduce((a, t) => a + t.r, 0) / rs.length : null, pf: gl > 0 ? gw / gl : (gw > 0 ? Infinity : 0),
       avgHold: hold, maxWinStreak: mws, maxLossStreak: mls, curStreak: n ? (tr[n - 1].pnl > 0 ? ws : -ls) : 0, maxDD: dd, curve,
-      comm: tr.reduce((a, t) => a + (t.comm || 0), 0) };
+      comm: tr.reduce((a, t) => a + (t.comm || 0), 0), spread: tr.reduce((a, t) => a + (t.spread || 0), 0), funding: tr.reduce((a, t) => a + (t.funding || 0), 0),
+      gross: tr.reduce((a, t) => a + (t.grossMid != null ? t.grossMid : t.pnl + (t.comm || 0) + (t.funding || 0) + (t.spread || 0)), 0) };
   }
   function group(tr, keyFn) {
     const m = new Map();

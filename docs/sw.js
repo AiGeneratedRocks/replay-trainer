@@ -1,11 +1,12 @@
 // Offline cache: app shell is network-first (always fresh when online), market data is cache-first (it never changes).
-const V = 'rt-v21', SHELL = ['./', 'index.html', 'ticket-popup.html', 'style.css', 'app.js', 'engine.js', 'live.js', 'indicators.js', 'intervals.js', 'layouts.js', 'hotkeys.js', 'tvsettings.js', 'templates.js', 'tvui.js', 'analytics.js', 'sync.js', 'config.js', 'icons.js', 'lightweight-charts.js', 'fonts/inter-latin-wght-normal.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'data/index.json'];
+const V = 'rt-v23', SHELL = ['./', 'index.html', 'ticket-popup.html', 'style.css', 'app.js', 'engine.js', 'live.js', 'indicators.js', 'intervals.js', 'layouts.js', 'hotkeys.js', 'tvsettings.js', 'templates.js', 'tvui.js', 'analytics.js', 'prop.js', 'data-config.js', 'feedback.js', 'recap.js', 'sync.js', 'config.js', 'icons.js', 'lightweight-charts.js', 'fonts/inter-latin-wght-normal.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'data/index.json'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
-  if (r.method !== 'GET' || u.origin !== location.origin) return;
-  const isData = u.pathname.includes('/data/') && u.pathname.endsWith('.gz');
+  const bucketDay = u.origin !== location.origin && /\/\d{4}-\d{2}-\d{2}\.json\.gz$/.test(u.pathname);   // DATA_BASE_URL bucket (R2) day files
+  if (r.method !== 'GET' || (u.origin !== location.origin && !bucketDay)) return;
+  const isData = bucketDay || (u.pathname.includes('/data/') && u.pathname.endsWith('.gz'));
   if (isData) {
     e.respondWith(caches.match(r).then(hit => hit || fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(V).then(ca => ca.put(r, c)); } return res; })));
   } else {

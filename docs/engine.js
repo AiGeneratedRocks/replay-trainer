@@ -194,6 +194,7 @@
       this.spreadOn = true;
       this.spreadMult = 1;               // realistic-spread setting: 0 = none, 1 = typical, 2+ = wide
       this.commission = null;            // {type:'unit', value:$ per unit per side} | {type:'pct', value:% of notional per side}
+      this.funding = null;               // {rate:% of notional per period, every:sec, anchor:sec of UTC day, mode:'perp'|'fee'} - overnight funding / swap
       this.inst = null;                  // {sym, mult, quoteJPY}
       this.sessionId = null;
     }
@@ -215,11 +216,31 @@
       if (c.type === 'pct') { let notional = qty * price * this.inst.mult; if (this.inst.quoteJPY) notional /= price; return notional * c.value / 100; }
       return qty * c.value;
     }
+    // notional in account currency for qty at price
+    notional(qty, price) { let n = qty * price * this.inst.mult; if (this.inst.quoteJPY) n /= price; return n; }
+    // funding charges due for boundaries crossed in (from, to]: returns count of periods
+    static fundingPeriods(f, from, to) {
+      if (!f || !(f.every > 0) || !(to > from)) return 0;
+      const a = f.anchor || 0, k = t => Math.floor((t - a) / f.every);
+      return Math.max(0, k(to) - k(from));
+    }
+    // cost (positive = you pay) of n funding periods on the open position at price
+    fundingCost(n, price) {
+      const f = this.funding, p = this.pos; if (!f || !p || !n || !(f.rate)) return 0;
+      const amt = this.notional(p.size, price) * f.rate / 100 * n;
+      return f.mode === 'perp' ? (p.side === 'long' ? amt : -amt) : Math.abs(amt);
+    }
+    _accrueFunding(price, time) {
+      const p = this.pos; if (!p || !this.funding) return;
+      const from = p.fundT ?? p.entryTime; if (!(time > from)) return;
+      const n = Account.fundingPeriods(this.funding, from, time);
+      p.fundT = time; if (n) p.funding = (p.funding || 0) + this.fundingCost(n, price);
+    }
     bid(price) { return price - this.half(); }
     ask(price) { return price + this.half(); }
     // price at which the open position would be closed right now (long sells at bid, short buys at ask)
     exitPrice(price) { return this.pos && this.pos.side === 'short' ? this.ask(price) : this.bid(price); }
-    unrealized(price) { return this.pos ? this.pnl(this.pos.side, this.pos.entry, this.exitPrice(price), this.pos.size) : 0; }
+    unrealized(price) { return this.pos ? this.pnl(this.pos.side, this.pos.entry, this.exitPrice(price), this.pos.size) - (this.pos.funding || 0) : 0; }
     equity(price) { return this.balance + this.unrealized(price); }
 
     _riskOf(side, entry, sl, size) {
@@ -245,6 +266,7 @@
         if (this.pos) { // add to same side
           const p = this.pos, ns = p.size + remaining;
           p.entry = (p.entry * p.size + price * remaining) / ns;
+          p.sprd = ((p.sprd || 0) * p.size + this.half() * remaining) / ns;
           const addRisk = this._riskOf(side, price, opts.sl, remaining);
           p.risk = (p.risk != null && addRisk != null) ? p.risk + addRisk : (p.risk ?? addRisk);
           p.size = ns;
@@ -253,7 +275,7 @@
           ev.push({ type: 'add', side, size: remaining, price });
         } else {
           this.pos = { side, size: remaining, entry: price, sl: opts.sl ?? null, tp: opts.tp ?? null, entryTime: time,
-                       risk: this._riskOf(side, price, opts.sl, remaining), sym: this.inst.sym, sessionId: this.sessionId };
+                       risk: this._riskOf(side, price, opts.sl, remaining), sym: this.inst.sym, sessionId: this.sessionId, sprd: this.half() };
           ev.push({ type: 'open', side, size: remaining, price });
         }
       }
@@ -272,11 +294,20 @@
     _close(qty, price, time, reason) {
       const p = this.pos;
       qty = Math.min(qty, p.size);
-      const gross = this.pnl(p.side, p.entry, price, qty), comm = this.commFor(qty, p.entry) + this.commFor(qty, price), pnl = gross - comm;
+      if (this.funding) this._accrueFunding(price, time);
+      const share = qty / p.size, fund = (p.funding || 0) * share;
+      const gross = this.pnl(p.side, p.entry, price, qty), comm = this.commFor(qty, p.entry) + this.commFor(qty, price), pnl = gross - comm - fund;
+      // spread paid on the round trip (entry half + exit half), in account currency
+      const dir = p.side === 'long' ? 1 : -1, sprCost = (p.sprd || 0) + this.half();
+      const spread = sprCost ? Math.abs(this.pnl(p.side, p.entry, price + dir * sprCost, qty) - gross) : 0;
       const riskPart = p.risk != null ? p.risk * qty / p.size : null;
       const t = { id: this.nextId++, sessionId: p.sessionId, sym: p.sym, side: p.side, size: qty, entry: p.entry, exit: price,
                   entryTime: p.entryTime, exitTime: time, pnl, r: riskPart ? pnl / riskPart : null, reason };
-      if (comm) { t.comm = comm; t.gross = gross; }
+      t.gross = gross; t.grossMid = gross + spread;   // fill-to-fill, and before spread
+      if (comm) t.comm = comm;
+      if (spread) t.spread = spread;
+      if (fund) t.funding = fund;
+      if (p.funding) p.funding -= fund;
       this.trades.push(t); this.balance += pnl;
       if (riskPart != null) p.risk -= riskPart;
       p.size -= qty;
@@ -312,6 +343,7 @@
     // `first` = first tick of a bar (gaps fill at the tick price).
     onTick(price, time, first) {
       const ev = [];
+      if (this.funding && this.pos) this._accrueFunding(price, time);
       const a = this.ask(price), b = this.bid(price);
       for (const o of this.pending.slice()) {
         if (o.sym !== (this.inst && this.inst.sym)) continue;
@@ -354,7 +386,19 @@
         best: n ? Math.max(...trades.map(t => t.pnl)) : 0, worst: n ? Math.min(...trades.map(t => t.pnl)) : 0,
         maxDD: Account.maxDrawdown(equitySeries).abs, maxDDPct: Account.maxDrawdown(equitySeries).pct,
         avgWin: wins.length ? gw / wins.length : 0, avgLoss: losses.length ? -gl / losses.length : 0,
+        costs: Account.costs(trades),
       };
+    }
+    // gross (mid, before spread and fees) -> net breakdown. Older trades without the fields count as zero cost.
+    static costs(trades) {
+      const o = { gross: 0, spread: 0, comm: 0, funding: 0, net: 0 };
+      for (const t of trades || []) {
+        const sp = t.spread || 0, cm = t.comm || 0, fd = t.funding || 0;
+        o.spread += sp; o.comm += cm; o.funding += fd; o.net += t.pnl;
+        o.gross += t.grossMid != null ? t.grossMid : t.pnl + cm + fd + sp;
+      }
+      o.fees = o.spread + o.comm + o.funding;
+      return o;
     }
     static toCSV(trades) {
       const head = ['id', 'session', 'symbol', 'side', 'size', 'entry_time_utc', 'entry', 'exit_time_utc', 'exit', 'pnl_usd', 'r_multiple', 'reason'];

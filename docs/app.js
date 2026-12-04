@@ -58,7 +58,9 @@ const settings = Object.assign({ ts: 0, tz: 'America/Chicago', speed: 1, strict:
   ord: { type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' } }, savedSettings);
 settings.ord = Object.assign({ type: 'market', sizeMode: 'size', size: 1, riskMode: 'pct', riskVal: 1, stopMode: 'price', sl: '', tp: '' }, settings.ord);
 settings.ind = Object.assign(JSON.parse(JSON.stringify(NAKED_IND)), settings.ind || {});
-settings.costs = Object.assign({ on: false, crypto: 0.1, forex: 3.5, futures: 2.25, cfd: 0, spread: 1 }, settings.costs || {});
+settings.costs = Object.assign({ on: false, crypto: 0.1, forex: 3.5, futures: 2.25, cfd: 0, spread: 1, modes: {}, funding: { on: false, rate: 0.01, every: 8, mode: 'perp' } }, settings.costs || {});
+settings.costs.modes = Object.assign({ crypto: 'pct', forex: 'unit', futures: 'unit', cfd: 'unit' }, settings.costs.modes || {});
+settings.costs.funding = Object.assign({ on: false, rate: 0.01, every: 8, mode: 'perp' }, settings.costs.funding || {});
 settings.look = Object.assign({}, (window.TVSET && TVSET.LOOK) || { up: '#2ebd85', dn: '#f6465d', grid: true, layout: 'single', tf2: 900, log: true }, settings.look || {});
 settings.tfFav = settings.tfFav || [];
 if (settings.tfFavV !== 2) {
@@ -104,18 +106,38 @@ function drawFor(sym) { return normDraw(drawStore().by[sym]); }
 // ---------------- helpers ----------------
 // Static data layer: docs/data/index.json + docs/data/<SYM>/<YYYY-MM-DD>.json.gz (UTC days, rows [t,o,h,l,c,v])
 const dayCache = new Map();
+// data root: docs/data/ by default, or RT_DATA.DATA_BASE_URL (an R2 / static bucket), or ?data=<url> for one visit
+let DATA_BASE = (() => {
+  let b = ''; try { b = new URLSearchParams(location.search).get('data') || ''; } catch (e) {}
+  b = b || (window.RT_DATA && window.RT_DATA.DATA_BASE_URL) || 'data/';
+  return b.endsWith('/') ? b : b + '/';
+})();
+const dataUrl = path => DATA_BASE + path;
 async function gunzipJSON(buf) {
   const u8 = new Uint8Array(buf);
   if (u8[0] === 0x1f && u8[1] === 0x8b) return JSON.parse(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
   return JSON.parse(new TextDecoder().decode(buf));   // server already un-gzipped it
 }
+// optional proxy: futures with short history (Yahoo ~30 days) can fill older days from a CFD on the same index/commodity
+// (ES <- US500 CFD, NQ <- US Tech 100, CL <- WTI, GC <- gold spot). Off by default; labelled when used.
+function applyProxy() {
+  for (const i of insts) {
+    if (!i.proxy) continue;
+    if (!i._own) i._own = i.days.slice();
+    const px = insts.find(x => x.sym === i.proxy), own = new Set(i._own);
+    i._proxyDays = px && settings.proxyFill ? new Set(px.days.filter(d => !own.has(d))) : new Set();
+    i._proxyFile = px ? px.file : null;
+    i.days = i._proxyDays.size ? [...own, ...i._proxyDays].sort() : i._own.slice();
+  }
+}
+const isProxyDay = (i, day) => !!(i && i._proxyDays && i._proxyDays.has(day));
 async function loadDay(i, day) {
   if (!i.days.includes(day)) return [];
   const key = i.sym + '|' + day;
   if (!dayCache.has(key)) {
     dayCache.set(key, (async () => {
       let lastErr;
-      for (let k = 0; k < 3; k++) { try { const r = await fetch(`data/${i.file}/${day}.json.gz`); if (!r.ok) throw new Error('HTTP ' + r.status); return E.unpack(await gunzipJSON(await r.arrayBuffer())); } catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 400 * (k + 1))); } }
+      for (let k = 0; k < 3; k++) { try { const r = await fetch(dataUrl(`${isProxyDay(i, day) ? i._proxyFile : i.file}/${day}.json.gz`)); if (!r.ok) throw new Error('HTTP ' + r.status); return E.unpack(await gunzipJSON(await r.arrayBuffer())); } catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 400 * (k + 1))); } }
       dayCache.delete(key); throw lastErr;
     })());
     if (dayCache.size > 120) dayCache.delete(dayCache.keys().next().value);
@@ -135,7 +157,7 @@ async function loadKindDay(i, day, kind) {
       let lastErr;
       for (let k = 0; k < 3; k++) {
         try {
-          const r = await fetch(`data/${i.file}/${kind}/${day}.json.gz`);
+          const r = await fetch(dataUrl(`${i.file}/${kind}/${day}.json.gz`));
           if (!r.ok) throw new Error('HTTP ' + r.status);
           return E.unpack(await gunzipJSON(await r.arrayBuffer()));
         } catch (e) { lastErr = e; await new Promise(r => setTimeout(r, 400 * (k + 1))); }
@@ -688,9 +710,20 @@ const LOOK_DEF = { up: '#089981', dn: '#f23645', grid: true, layout: 'single', t
 const costCat = i => !i ? 'cfd' : i.market === 'crypto' ? 'crypto' : i.market === 'forex' ? 'forex' : i.source === 'yahoo' ? 'futures' : 'cfd';
 const COST_LBL = { crypto: ['Crypto', '% of notional / side'], forex: ['Forex & metals', '$ per lot / side'], futures: ['Futures (ES, NQ, CL, GC)', '$ per contract / side'], cfd: ['Index & commodity CFDs', '$ per unit / side'] };
 window.COST_LBL = COST_LBL;
+// commission: per side, either % of notional ('pct') or a fixed $ per contract / lot / unit ('unit').
+// funding: crypto overnight funding (perp-style every N hours). An active prop challenge uses its firm's own fee and swap.
 function applyCosts() {
   const c = settings.costs; account.spreadMult = c.spread;
-  const cat = costCat(inst); account.commission = c.on && c[cat] > 0 ? { type: cat === 'crypto' ? 'pct' : 'unit', value: c[cat] } : null;
+  const cat = costCat(inst), mode = (c.modes && c.modes[cat]) || (cat === 'crypto' ? 'pct' : 'unit');
+  account.commission = c.on && c[cat] > 0 ? { type: mode, value: c[cat] } : null;
+  const f = c.funding || {};
+  account.funding = cat === 'crypto' && f.on && f.rate ? { rate: Number(f.rate), every: Math.max(1, Number(f.every) || 8) * 3600, anchor: 0, mode: f.mode || 'perp' } : null;
+  const ch = settings.chal;
+  if (ch && ch.status === 'active' && ch.preset && window.Prop) {
+    const pr = Prop.PRESETS[ch.preset];
+    if (ch.commission && (!pr || !pr.market || pr.market === inst?.market)) account.commission = ch.commission;
+    if (ch.funding && (!pr || !pr.market || pr.market === inst?.market)) account.funding = ch.funding;
+  }
 }
 function scaleMode() { const L = settings.look; if (L.scale === 'pct') return 2; if (L.scale === 'index') return 3; if (L.scale === 'regular') return 0; return (L.scale === 'log' || L.log) ? 1 : 0; }
 function applyLook() {
@@ -768,42 +801,59 @@ function openSettingsLegacy() {
 }
 
 // ---------------- prop firm challenge ----------------
-// settings.chal = { size, target %, daily %, maxdd %, status: active|passed|failed, reason, days, sessionId, dayStart, peak }
+// settings.chal = a Prop.create() object (preset rules + running state). Days roll on the market clock at the firm's reset hour.
+function chalMigrate(c) {
+  if (!c || c.preset || !window.Prop) return c;   // old {size, target %, daily %, maxdd %} challenges become Custom
+  const n = Prop.create('custom', { size: c.size, targetPct: c.target, dailyPct: c.daily, maxLossPct: c.maxdd, ddType: 'static' });
+  Object.assign(n, { status: c.status || 'active', reason: c.reason || '', startedAt: c.startedAt || Date.now(), tradeN: account.trades.length });
+  settings.chal = n; saveSettings(); return n;
+}
+function chalTick(price) {
+  let c = settings.chal; if (!c || c.status !== 'active' || !S || !window.Prop) return null;
+  c = chalMigrate(c);
+  if (c.tradeN == null) c.tradeN = account.trades.length;
+  for (const t of account.trades.slice(c.tradeN)) Prop.onTrade(c, t.exitTime, t.pnl);
+  c.tradeN = account.trades.length;
+  return Prop.update(c, { t: nowT(), balance: account.balance, equity: price != null ? account.equity(price) : account.balance, flat: !account.pos });
+}
+function chalApply(r, price) {
+  if (!r) return;
+  const c = settings.chal;
+  if (r.kind === 'fail' || r.kind === 'soft') {
+    if (account.pos) { const ev = account.flatten(rnd(account.exitPrice(price)), nowT(), 'challenge'); if (c && ev.length) { Prop.onTrade(c, ev[0].trade.exitTime, ev[0].trade.pnl); c.tradeN = account.trades.length; } }
+    account.pending = []; saveAccount(); if (S && S.playing) setPlaying(false); updateMarkers(); renderDock();
+    toast('loss', r.kind === 'fail' ? 'Challenge failed' : 'Daily limit hit', r.reason);
+  } else if (r.kind === 'pass') toast('win', 'Challenge passed!', r.reason);
+  if (c && r.kind !== 'soft') c.endedAt = Date.now();
+  saveSettings(); applyCosts();
+}
 function chalBreached(price) {
-  const c = settings.chal; if (!c || c.status !== 'active' || !account.pos || c.sessionId !== (S && S.id)) return false;
-  const eq = account.equity(price); return c.dayStart - eq >= c.size * c.daily / 100 || eq <= c.size * (1 - c.maxdd / 100);
+  const c = settings.chal; if (!c || c.status !== 'active' || !account.pos) return false;
+  const r = chalTick(price); if (!r) return false;
+  chalApply(r, price); return r.kind === 'fail' || r.kind === 'soft';
 }
 function evalChallenge() {
-  const c = settings.chal, card = $('chalCard'); if (!card) return;
+  const card = $('chalCard'); if (!card) return;
+  let c = settings.chal;
   if (!c || !c.size) { card.hidden = true; return; }
-  card.hidden = false;
+  c = chalMigrate(c); card.hidden = false;
   const price = S ? lastPrice() : null, eq = price != null ? account.equity(price) : account.balance;
-  if (c.status === 'active' && S) {
-    if (c.sessionId !== S.id) { c.sessionId = S.id; c.dayStart = account.balance; c.days = (c.days || 0) + 1; saveSettings(); }
-    const dayLoss = c.dayStart - eq, dailyLim = c.size * c.daily / 100, floor = c.size * (1 - c.maxdd / 100), goal = c.size * (1 + c.target / 100);
-    let fail = null;
-    if (dayLoss >= dailyLim) fail = `Daily loss limit hit (-${money(dayLoss)} today, limit ${money(dailyLim)})`;
-    else if (eq <= floor) fail = `Max drawdown hit (equity ${money(eq)}, floor ${money(floor)})`;
-    if (fail) {
-      c.status = 'failed'; c.reason = fail; c.endedAt = Date.now();
-      if (account.pos) account.flatten(rnd(account.exitPrice(price)), nowT(), 'challenge');
-      account.pending = []; saveAccount(); saveSettings(); if (S.playing) setPlaying(false); updateMarkers(); renderDock();
-      toast('loss', 'Challenge failed', fail);
-    } else if (account.balance >= goal && !account.pos) {
-      c.status = 'passed'; c.reason = `Target ${money(goal)} reached in ${c.days} trading day${c.days === 1 ? '' : 's'}`; c.endedAt = Date.now(); saveSettings();
-      toast('win', 'Challenge passed!', c.reason);
-    }
-  }
-  const pnl = eq - c.size, goalAmt = c.size * c.target / 100, dailyLim = c.size * c.daily / 100, ddLim = c.size * c.maxdd / 100;
-  const dayUsed = Math.max(0, (c.dayStart ?? c.size) - eq), ddUsed = Math.max(0, c.size - eq);
+  if (c.status === 'active' && S && window.Prop) chalApply(chalTick(price), price);
+  const pnl = account.balance - c.size, fl = Prop.floor(c), lim = Prop.dailyLimit(c), cs = Prop.consistency(c);
+  const dayUsed = Math.max(0, (c.dayStart ?? c.size) - eq), room = eq - fl;
   const bar = (v, max, col) => `<div class="ch-bar"><i style="width:${Math.max(0, Math.min(100, v / max * 100))}%;background:${col}"></i></div>`;
-  const html = `<div class="ch-h"><span>${money(c.size).replace('.00', '')} challenge</span><span class="badge ${c.status}">${c.status.toUpperCase()}</span></div>
-    <div class="ch-row"><span>Profit target ${c.target}%</span><b class="${cls(pnl)}">${money(pnl, true)} / ${money(goalAmt)}</b></div>${bar(pnl, goalAmt, C.up)}
-    <div class="ch-row"><span>Daily loss ${c.daily}%</span><b>${money(dayUsed)} / ${money(dailyLim)}</b></div>${bar(dayUsed, dailyLim, dayUsed > dailyLim * 0.7 ? C.dn : C.warn)}
-    <div class="ch-row"><span>Max drawdown ${c.maxdd}%</span><b>${money(ddUsed)} / ${money(ddLim)}</b></div>${bar(ddUsed, ddLim, ddUsed > ddLim * 0.7 ? C.dn : C.warn)}
-    <div class="ch-row"><span>Trading days</span><b>${c.days || 0}</b></div>${c.reason ? `<p class="muted small" style="margin:8px 0 0">${esc(c.reason)}</p>` : ''}
+  const ddLbl = { static: 'static', eod: 'end-of-day trailing', intraday: 'intraday trailing' }[c.ddType] || c.ddType;
+  const block = c.status === 'active' ? Prop.blockers(c, account.balance) : [];
+  const html = `<div class="ch-h"><span>${esc(c.name || 'Challenge')} · ${money(c.size).replace('.00', '')}</span><span class="badge ${c.status}">${c.status.toUpperCase()}</span></div>
+    <div class="ch-row"><span>Profit target</span><b class="${cls(pnl)}">${money(pnl, true)} / ${money(c.target)}</b></div>${bar(pnl, c.target, C.up)}
+    ${lim != null ? `<div class="ch-row"><span>Daily loss${c.dailySoft ? ' (soft)' : ''}</span><b>${money(dayUsed)} / ${money(lim)}</b></div>${bar(dayUsed, lim, dayUsed > lim * 0.7 ? C.dn : C.warn)}` : '<div class="ch-row"><span>Daily loss</span><b class="muted">none</b></div>'}
+    <div class="ch-row"><span>Max drawdown <em class="muted">${ddLbl}</em></span><b>floor ${money(fl)}</b></div>${bar(c.maxLoss - room, c.maxLoss, room < c.maxLoss * 0.3 ? C.dn : C.warn)}
+    ${c.consistency ? `<div class="ch-row"><span>Consistency ${c.consistency}%${c.consBasis === 'target' ? ' of target' : ''}</span><b>${cs.ok || pnl < c.target ? 'best day ' + money(cs.best) : 'over'}</b></div>` : ''}
+    <div class="ch-row"><span>Trading days</span><b>${Prop.tradedDays(c)}${c.minDays ? ' / ' + c.minDays : ''}</b></div>
+    ${block.length && pnl >= c.target ? `<p class="muted small" style="margin:6px 0 0">Not passed yet: ${esc(block.join(' · '))}</p>` : ''}
+    ${c.reason ? `<p class="muted small" style="margin:8px 0 0">${esc(c.reason)}</p>` : ''}
     ${c.status !== 'active' ? '<button class="btn" id="chalEnd" style="margin-top:8px;width:100%">Close challenge</button>' : ''}`;
-  if (card._h !== html) { card.innerHTML = html; card._h = html; const b = $('chalEnd'); if (b) b.onclick = () => { settings.chal = null; saveSettings(); evalChallenge(); }; }
+  if (card._h !== html) { card.innerHTML = html; card._h = html; const b = $('chalEnd'); if (b) b.onclick = () => { settings.chal = null; saveSettings(); applyCosts(); evalChallenge(); }; }
 }
 
 // time <-> logical index (for drawings that extend beyond the data)
@@ -1616,12 +1666,16 @@ function startRule(i, dayStr) {
   if (o === 'jp') return { start: E.zonedToUnix(y, m, d, 9, 0, 'Asia/Tokyo'), len: 6 * 3600, tz: 'Asia/Tokyo', label: 'Tokyo open' };
   return { start: E.zonedToUnix(y, m, d, Math.floor(Math.random() * 24), 0, 'UTC'), len: 6 * 3600, tz: 'UTC', label: 'Random hour' };
 }
-async function pickSession(market, sym, depth) {
-  const pool = insts.filter(i => i.days.length > 3 && (market === 'any' || i.market === market) && (!sym || i.sym === sym));
-  if (!pool.length) throw new Error('No cached data for that choice. Run: python3 fetch.py');
+// history depth: pick.range = { from: 'YYYY', to: 'YYYY' } (either may be empty). Only whole years are shown, never the day.
+function inRange(day, rg) { if (!rg) return true; const y = day.slice(0, 4); return (!rg.from || y >= rg.from) && (!rg.to || y <= rg.to); }
+function rangeDays(i, rg) { return rg && (rg.from || rg.to) ? i.days.filter(d => inRange(d, rg)) : i.days; }
+function yearsOf(i) { return i.days.length ? (new Date(i.days[i.days.length - 1]) - new Date(i.days[0])) / (365.25 * 86400e3) : 0; }
+async function pickSession(market, sym, depth, rg) {
+  const pool = insts.map(i => ({ i, days: rangeDays(i, rg) })).filter(x => x.days.length > 3 && (market === 'any' || x.i.market === market) && (!sym || x.i.sym === sym));
+  if (!pool.length) throw new Error(rg && (rg.from || rg.to) ? 'No data in that year range for that choice. Widen the range.' : 'No cached data for that choice. Run: python3 fetch.py');
   const played = getPlayed();
   for (let attempt = 0; attempt < 80; attempt++) {
-    const i = pool[Math.floor(Math.random() * pool.length)], day = i.days[Math.floor(Math.random() * i.days.length)], r = startRule(i, day);
+    const pk = pool[Math.floor(Math.random() * pool.length)], i = pk.i, day = pk.days[Math.floor(Math.random() * pk.days.length)], r = startRule(i, day);
     const wd = E.localWeekday(r.start, r.tz); if (wd === 0 || wd === 6) continue;
     if (!i.days.includes(dayOf(r.start)) || !i.days.includes(dayOf(r.start + r.len))) continue;
     const key = i.sym + '|' + (i.open.type === 'random' ? r.start : day); if (played.includes(key)) continue;
@@ -1630,7 +1684,7 @@ async function pickSession(market, sym, depth) {
     if (hist.length < 300 || bars.length < CHUNK / 60 * 0.8) continue;
     return { inst: i, rule: r, key, hist, bars };
   }
-  if (played.length && !depth) { LS.set('played', []); return pickSession(market, sym, 1); }
+  if (played.length && !depth) { LS.set('played', []); return pickSession(market, sym, 1, rg); }
   throw new Error('Could not find a usable session.');
 }
 // a specific date: time = 'rule' (instrument's usual open) | 'london' | 'ny' | 'tokyo' | 'HH:MM' in the chart time zone
@@ -1653,12 +1707,13 @@ async function startSession(market, sym, balance, opt) {
   const btn = $('startGo'); btn.disabled = true; btn.lastChild.textContent = ' Picking a session…';
   try {
     if (S) endSessionFlatten(); else if (account.pos) { account.flatten(account.pos.entry, account.pos.entryTime, 'session end'); }
-    const p = opt.live ? await pickLive(sym, opt.live) : opt.day ? await pickExact(sym, opt.day, opt.time) : await pickSession(market, sym);
+    const p = opt.live ? await pickLive(sym, opt.live) : opt.day ? await pickExact(sym, opt.day, opt.time) : await pickSession(market, sym, 0, opt.range);
     if (opt.chal) balance = opt.chal.size;
     if (balance != null && (opt.chal || Math.abs(balance - account.balance) > 0.005)) { const ctx = [account.inst, account.sessionId]; Object.assign(account, new E.Account({ startBalance: balance, epoch: Date.now(), ts: Date.now() }), { inst: ctx[0], sessionId: ctx[1] }); }
     account.pending = []; saveAccount();
-    if (opt.chal) settings.chal = Object.assign({ status: 'active', reason: '', startedAt: Date.now(), days: 0, sessionId: null, dayStart: opt.chal.size, peak: opt.chal.size }, opt.chal);
+    if (opt.chal) { settings.chal = opt.chal; settings.chal.tradeN = account.trades.length; }
     markPlayed(p.key); inst = p.inst;
+    if (isProxyDay(inst, dayOf(p.rule.start))) { p.rule.label += ' · CFD proxy'; toast('info', 'Proxy history', `This day uses ${(insts.find(x => x.sym === inst.proxy) || {}).name || inst.proxy} prices (no ${inst.short || inst.sym} 1m on file). Contract size stays ${inst.short || inst.sym}.`); }
     S = { sym: inst.sym, id: inst.sym + '-' + p.rule.start, key: p.key, start: p.rule.start, planEnd: p.rule.start + p.rule.len, label: p.rule.label, hist: p.hist, bars: p.bars,
       loadedTo: p.rule.start + CHUNK, idx: 0, tick: 0, forming: null, path: null, last: p.hist.length ? p.hist[p.hist.length - 1].c : null, ended: false,
       startBalance: account.balance, eq: [[p.rule.start, account.balance]], playing: false, acc: 0 };
@@ -2286,7 +2341,7 @@ async function openTrade(t) {
   $('trSub').innerHTML = `${full(t.entryTime)} → ${full(t.exitTime)} · held ${dur(t.exitTime - t.entryTime)}`;
   const render = () => {
     $('trBody').innerHTML = `<div class="trgrid">
-      <div class="trinfo">${[['Entry', f(t.entry)], ['Exit', f(t.exit)], ['P&L', `<b class="${cls(t.pnl)}">${money(t.pnl, true)}</b>`], ['R', t.r == null ? '-' : t.r.toFixed(2) + 'R'], ['Reason', t.reason], ['Commission', t.comm ? money(t.comm) : '-']].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+      <div class="trinfo">${[['Entry', f(t.entry)], ['Exit', f(t.exit)], ['P&L', `<b class="${cls(t.pnl)}">${money(t.pnl, true)}</b>`], ['R', t.r == null ? '-' : t.r.toFixed(2) + 'R'], ['Reason', t.reason], ['Gross', t.grossMid != null ? money(t.grossMid, true) : '-'], ['Spread', t.spread ? money(-t.spread, true) : '-'], ['Commission', t.comm ? money(-t.comm, true) : '-'], ['Funding', t.funding ? money(-t.funding, true) : '-']].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
       <div class="shots"><figure><figcaption>At entry</figcaption><div class="shot" id="shotE"><span class="muted">no screenshot</span></div></figure><figure><figcaption>At exit</figcaption><div class="shot" id="shotX"><span class="muted">no screenshot</span></div></figure></div>
       <div class="tsec"><label>Setup</label><div class="tchips" id="tSetup">${chipSet(setups, tag.setup, false, 'v')}<input id="tSetupNew" placeholder="+ new setup"></div></div>
       <div class="tsec"><label>Emotion</label><div class="tchips" id="tEmo">${chipSet(EMOTIONS, tag.emotion, false, 'v')}</div></div>
@@ -2321,6 +2376,7 @@ function openAnalytics() {
   $('anaBody').innerHTML = `<div class="afilters"><i data-icon="filter" data-size="14"></i>${sel('sym', 'All instruments', syms, symName)}${sel('setup', 'All setups', setups)}${sel('side', 'Long & short', ['long', 'short'])}${sel('result', 'Wins & losses', ['win', 'loss'])}${sel('mistake', 'Any mistake', mis)}<span class="muted">${list.length} of ${all.length} trades</span></div>
     <div class="kpis wide">${kpi('Trades', s.n)}${kpi('Win rate', pct(s.winRate))}${kpi('Net P&L', money(s.net, true), cls(s.net))}${kpi('Expectancy', money(s.expectancy, true) + (s.expR != null ? ` · ${rr(s.expR)}` : ''), cls(s.expectancy))}
       ${kpi('Profit factor', isFinite(s.pf) ? s.pf.toFixed(2) : '∞')}${kpi('Avg win / loss', `${money(s.avgWin)} / ${money(Math.abs(s.avgLoss))}`)}${kpi('Avg hold', dur(s.avgHold))}${kpi('Streaks', `${s.maxWinStreak}W · ${s.maxLossStreak}L`)}${kpi('Max drawdown', money(s.maxDD), s.maxDD ? 'neg' : '')}${kpi('Commission', money(s.comm))}</div>
+    ${costRow({ gross: s.gross, spread: s.spread, comm: s.comm, funding: s.funding, net: s.net })}
     <div class="acurve"><h4>Equity curve <span class="muted">(cumulative P&L by trade)</span></h4>${equitySVG(curve.length ? [[-1, 0]].concat(curve) : [], 0, 860, 170)}</div>
     <div class="agrid">${table('By setup', s.by.setup)}${table('By instrument', s.by.sym, symName)}${table('By emotion', s.by.emotion)}${table('By mistake', s.by.mistake)}</div>
     <div class="atab"><h4>By hour of entry <span class="muted">(${esc(settings.tz)})</span></h4>${hourBars()}</div>
@@ -2341,6 +2397,12 @@ function equitySVG(pts, base, w, h) {
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none"><defs><linearGradient id="eqg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
     <line x1="0" x2="${w}" y1="${Y(base)}" y2="${Y(base)}" stroke="#3a4766" stroke-dasharray="4 4"/><path d="${d} L${X(x1)} ${h} L${X(x0)} ${h} Z" fill="url(#eqg)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
+// gross (before spread and fees) -> net, shown in the session summary, journal and analytics
+function costRow(c) {
+  if (!c) return '';
+  const k = (l, v, cl) => `<div class="kpi"><span>${l}</span><b class="${cl || ''}">${v}</b></div>`, neg = v => v ? money(-v, true) : money(0);
+  return `<div class="costrow" id="costRow">${k('Gross P&L', money(c.gross, true), cls(c.gross))}${k('Spread', neg(c.spread), c.spread ? 'neg' : '')}${k('Commission', neg(c.comm), c.comm ? 'neg' : '')}${k('Funding / swap', neg(c.funding), c.funding > 0 ? 'neg' : c.funding < 0 ? 'pos' : '')}${k('Net P&L', money(c.net, true), cls(c.net))}</div>`;
+}
 function showSummary(auto) {
   if (!S) return;
   const ts = account.trades.filter(t => t.sessionId === S.id), eq = S.eq.concat([[nowT(), Math.round(account.equity(lastPrice()) * 100) / 100]]);
@@ -2350,8 +2412,53 @@ function showSummary(auto) {
   $('sumBody').innerHTML = `<div class="sum-eq"><h4><span>Equity curve</span><span class="big-pnl ${cls(pnl)}" id="sumPnl">${money(pnl, true)}</span></h4>${equitySVG(eq, S.startBalance, 700, 170)}</div>
     <div class="sum-grid">${k('Trades', s.trades)}${k('Win rate', (s.winRate * 100).toFixed(0) + '%')}${k('Avg R', s.avgR == null ? '-' : s.avgR.toFixed(2))}${k('Total R', s.totalR == null ? '-' : s.totalR.toFixed(2))}
     ${k('Profit factor', isFinite(s.profitFactor) ? s.profitFactor.toFixed(2) : '∞')}${k('Max drawdown', money(s.maxDD) + (s.maxDDPct ? ` (${(s.maxDDPct * 100).toFixed(1)}%)` : ''), s.maxDD ? 'neg' : '')}${k('Best trade', money(s.best, true), 'pos')}${k('Worst trade', money(s.worst, true), 'neg')}</div>
+    ${costRow(s.costs)}
     ${account.pos ? '<p class="muted">You still have an open position (marked to market in equity).</p>' : ''}`;
+  if ($('sumRecap')) $('sumRecap').hidden = !S.ended;   // the card shows the date, so only after the reveal
   $('sumModal').hidden = false;
+}
+// ---------------- recap card (9:16 PNG) ----------------
+function recapData() {
+  const ts = account.trades.filter(t => t.sessionId === S.id), eq = S.eq.concat([[nowT(), Math.round(account.equity(lastPrice()) * 100) / 100]]), s = E.Account.summary(ts, eq);
+  return { sym: inst.short || inst.sym, name: inst.name, date: fmtTime(S.start, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' }), label: S.label,
+    net: sessionPnl(), totalR: s.totalR, eq, base: S.startBalance, winRate: s.winRate, pf: s.trades ? s.profitFactor : null, maxDD: s.maxDD, maxDDPct: s.maxDDPct, trades: s.trades,
+    gross: s.costs.gross, fees: s.costs.fees };
+}
+function exportRecap() {
+  if (!S || !S.ended || !window.Recap) return toast('warn', 'Recap card', 'Available once the session has ended and the date is revealed.');
+  const cv = Recap.draw(document.createElement('canvas'), recapData());
+  cv.toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `replay-recap-${(inst.short || inst.sym).replace(/[^A-Za-z0-9]/g, '')}-${dayOf(S.start)}.png`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }, 'image/png');
+}
+// ---------------- beta feedback ----------------
+const fb = { cat: 'Bug', rating: null };
+function fbContext() {
+  return { symbol: inst ? inst.sym : null, sessionId: S ? S.id : null, timeframe: tfName(settings.tf), ui: { layout: settings.layoutMode || '1', dock: !!settings.dock, mobile: document.body.classList.contains('mobile') },
+    device: { w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, mobile: document.body.classList.contains('mobile'), ua: navigator.userAgent.slice(0, 160) } };
+}
+function fbForm() { return { category: fb.cat, message: $('fbMsg').value, rating: fb.rating }; }
+function renderFeedback() {
+  $('fbCat').innerHTML = Feedback.CATEGORIES.map(c => `<button type="button" data-v="${c}" class="${c === fb.cat ? 'on' : ''}">${c}</button>`).join('');
+  $('fbRate').innerHTML = [1, 2, 3, 4, 5].map(n => `<button type="button" data-r="${n}" class="${fb.rating && n <= fb.rating ? 'on' : ''}" title="${n} of 5">★</button>`).join('');
+  $('fbPreview').textContent = JSON.stringify(Feedback.report(fbForm(), fbContext()), null, 1);
+  const k = Feedback.kindOf((window.RT_FEEDBACK || {}).FEEDBACK_WEBHOOK_URL);
+  $('fbDest').textContent = k === 'discord' ? 'Sends to Discord' : k === 'telegram' ? 'Sends to Telegram' : k === 'json' ? 'Sends to the feedback webhook' : 'No webhook set: saves a JSON file';
+  $('fbSend').textContent = k === 'download' ? 'Download report' : 'Send';
+}
+function openFeedback() { if (!window.Feedback) return; fb.rating = null; $('fbMsg').value = ''; renderFeedback(); $('fbModal').hidden = false; setTimeout(() => $('fbMsg').focus(), 50); }
+function bindFeedback() {
+  if (!$('fbBtn') || !window.Feedback) return;
+  $('fbBtn').onclick = openFeedback; $('fbClose').onclick = $('fbCancel').onclick = () => { $('fbModal').hidden = true; };
+  $('fbCat').onclick = e => { const b = e.target.closest('button'); if (!b) return; fb.cat = b.dataset.v; renderFeedback(); };
+  $('fbRate').onclick = e => { const b = e.target.closest('button'); if (!b) return; const n = +b.dataset.r; fb.rating = fb.rating === n ? null : n; renderFeedback(); };
+  $('fbMsg').oninput = () => { $('fbPreview').textContent = JSON.stringify(Feedback.report(fbForm(), fbContext()), null, 1); };
+  $('fbSend').onclick = async () => {
+    if (!$('fbMsg').value.trim() && fb.cat !== 'Feature Request' && !fb.rating) return toast('warn', 'Feedback', 'Add a short message first.');
+    $('fbSend').disabled = true;
+    const how = await Feedback.send(Feedback.report(fbForm(), fbContext()), window.RT_FEEDBACK || {});
+    $('fbSend').disabled = false; $('fbModal').hidden = true;
+    toast('info', 'Thanks!', how === 'sent' ? 'Feedback sent.' : 'Saved as a JSON file (no webhook set, or it failed).');
+  };
+  $('fbMsg').addEventListener('keydown', e => e.stopPropagation());   // typing must not trigger chart hotkeys
 }
 function openStartModal() {
   const m = $('startModal');
@@ -2360,7 +2467,46 @@ function openStartModal() {
   $('balHint').textContent = 'Change it to reset your account and trade history.';
   $('startClose').hidden = !S; $('resumeBtn').hidden = !S;
   $('startNote').textContent = 'Starts: futures/index 8:30 CT · forex London/NY open · crypto random hour';
-  pick.mode = pick.mode || 'random'; renderPick(); renderDatePick(); m.hidden = false;
+  pick.mode = pick.mode || 'random'; renderPick(); renderDatePick(); renderRange(); renderChalForm(); m.hidden = false;
+}
+function renderRange() {
+  if (!$('rangeFrom')) return;
+  const list = insts.filter(i => i.days.length && (pick.market === 'any' || i.market === pick.market) && (!pick.sym || i.sym === pick.sym));
+  const ys = [...new Set(list.flatMap(i => [i.days[0].slice(0, 4), i.days[i.days.length - 1].slice(0, 4)]))].sort();
+  const all = ys.length ? Array.from({ length: +ys[ys.length - 1] - +ys[0] + 1 }, (_, k) => String(+ys[0] + k)) : [];
+  pick.range = pick.range || { from: '', to: '' };
+  if (pick.range.from && !all.includes(pick.range.from)) pick.range.from = '';
+  if (pick.range.to && !all.includes(pick.range.to)) pick.range.to = '';
+  $('rangeFrom').innerHTML = `<option value="">Earliest</option>` + all.map(y => `<option ${pick.range.from === y ? 'selected' : ''}>${y}</option>`).join('');
+  $('rangeTo').innerHTML = `<option value="">Latest</option>` + all.map(y => `<option ${pick.range.to === y ? 'selected' : ''}>${y}</option>`).join('');
+  const n = list.reduce((a, i) => a + rangeDays(i, pick.range).length, 0);
+  $('rangeInfo').textContent = `${n.toLocaleString()} instrument-days in range. The exact date stays hidden until the session ends.`;
+  const byM = {}; for (const i of insts) if (i.days.length) (byM[i.market] = byM[i.market] || []).push(i);
+  const lbl = { crypto: 'Crypto', forex: 'Forex', futures: 'Futures / Index' };
+  $('depthList').innerHTML = (pick.sym ? list : Object.keys(byM).filter(mk => pick.market === 'any' || mk === pick.market).flatMap(mk => byM[mk]))
+    .map(i => `<span title="${esc(i.name || i.sym)}: ${i.days[0].slice(0, 4)}-${i.days[i.days.length - 1].slice(0, 4)}"><b>${esc(i.short || i.sym)}</b>${yearsOf(i).toFixed(1)}y</span>`).join('') +
+    `<span class="muted">${Object.keys(byM).map(mk => `${lbl[mk] || mk} ${Math.max(...byM[mk].map(yearsOf)).toFixed(1)}y`).join(' · ')}</span>`;
+}
+function renderChalForm() {
+  if (!$('chalPreset') || !window.Prop) return;
+  const P = Prop.PRESETS, cur = pick.chalPreset || 'tradeify50k';
+  $('chalPreset').innerHTML = Object.keys(P).map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(P[k].name)}${P[k].market ? ' · ' + P[k].market : ''}</option>`).join('');
+  const sizes = Prop.sizesOf(cur), sz = sizes.includes(pick.chalSize) ? pick.chalSize : (P[cur].size && sizes.includes(P[cur].size) ? P[cur].size : sizes[0]);
+  $('chalSize').innerHTML = sizes.map(v => `<option value="${v}" ${v === sz ? 'selected' : ''}>$${(v / 1000).toLocaleString()}K</option>`).join('');
+  pick.chalPreset = cur; pick.chalSize = sz;
+  $('chalCustom').hidden = cur !== 'custom';
+  let info = '';
+  try {
+    const c = Prop.create(cur, cur === 'custom' ? chalCustomOpts(sz) : { size: sz }), lim = Prop.dailyLimit(c);
+    info = `Target ${money(c.target)} · max drawdown ${money(c.maxLoss)} ${({ static: 'static', eod: 'trailing end of day', intraday: 'trailing intraday' })[c.ddType]} · daily ${lim != null ? money(lim) : c.dailyPct ? c.dailyPct + '% of day start' : 'none'}${c.consistency ? ` · consistency ${c.consistency}%` : ''}${c.minDays ? ` · ${c.minDays} days min` : ''}${c.commission ? ` · fee ${c.commission.value}%/side` : ''}${c.funding ? ` · swap ${c.funding.rate}%/day` : ''}. ${P[cur].note}`;
+    if (P[cur].src) info += ` <a href="${P[cur].src}" target="_blank" rel="noopener">Rules</a>`;
+    if (P[cur].market && pick.market !== 'any' && pick.market !== P[cur].market) info = `<b>${esc(P[cur].short)} is a ${P[cur].market} firm; pick ${P[cur].market} above to match.</b> ` + info;
+  } catch (e) { info = esc(e.message); }
+  $('chalInfo').innerHTML = info + ' Starting it resets your account.';
+}
+function chalCustomOpts(size) {
+  const cons = Number($('chalCons').value);
+  return { size, targetPct: Number($('chalTarget').value) || 8, dailyPct: Number($('chalDaily').value) || null, maxLossPct: Number($('chalDD').value) || 10, ddType: $('chalDDType').value, consistency: cons > 0 ? cons : null };
 }
 function renderPick() {
   document.querySelectorAll('#marketCards .mcard').forEach(c => c.classList.toggle('on', c.dataset.m === pick.market));
@@ -2368,6 +2514,7 @@ function renderPick() {
   $('instChips').innerHTML = `<button data-s="" class="${pick.sym ? '' : 'on'}">Any</button>` + list.map(i => `<button data-s="${i.sym}" class="${pick.sym === i.sym ? 'on' : ''}">${esc(i.short || i.sym)}</button>`).join('');
   $('instChips').style.display = pick.market === 'any' ? 'none' : ''; $('instLabel').style.display = $('instChips').style.display;
   if ($('datePick')) renderDatePick();
+  renderRange(); renderChalForm();
 }
 function startFromModal() {
   const bal = Number($('startBal').value); let balance = null, opt = {};
@@ -2376,9 +2523,10 @@ function startFromModal() {
     opt.day = $('pickDay').value; opt.time = $('pickTime').value === 'custom' ? $('pickClock').value : $('pickTime').value;
     if (!opt.day) return toast('warn', 'Pick a date');
   }
+  if (pick.range && (pick.range.from || pick.range.to)) opt.range = Object.assign({}, pick.range);
   if ($('chalOn').checked) {
-    const c = { size: bal > 0 ? bal : 100000, target: Number($('chalTarget').value) || 8, daily: Number($('chalDaily').value) || 5, maxdd: Number($('chalDD').value) || 10 };
-    if (account.trades.length && !confirm(`Start a ${money(c.size)} prop challenge? This resets your account and trade history.`)) return;
+    let c; try { const id = $('chalPreset').value, size = Number($('chalSize').value); c = Prop.create(id, id === 'custom' ? chalCustomOpts(size) : { size }); } catch (e) { return toast('error', 'Challenge', e.message); }
+    if (account.trades.length && !confirm(`Start a ${money(c.size)} ${c.name} challenge? This resets your account and trade history.`)) return;
     opt.chal = c;
   } else if (bal > 0 && Math.abs(bal - account.balance) > 0.005) { if (account.trades.length && !confirm('Changing the starting balance resets your account and trade history. Continue?')) return; balance = bal; }
   startSession(pick.market, pick.sym, balance, opt);
@@ -2548,7 +2696,9 @@ async function init() {
   if (mq.matches && !LS.get('settingsTouched', false)) settings.dock = false;
   initChart();
   $('tz').innerHTML = TZS.map(z => `<option value="${z}">${z.split('/').pop().replace('_', ' ')}</option>`).join(''); $('tz').value = settings.tz;
-  insts = await (await fetch('data/index.json')).json();
+  try { insts = await (await fetch(dataUrl('index.json'))).json(); }
+  catch (e) { if (DATA_BASE === 'data/') throw e; toast('warn', 'Data bucket unreachable', 'Using the bundled data instead.'); DATA_BASE = 'data/'; insts = await (await fetch(dataUrl('index.json'))).json(); }
+  applyProxy();
   $('tz').onchange = e => { settings.tz = e.target.value; LS.set('tzPinned', true); saveSettings(); if (S) setChartData(); refresh(); renderDock(); };
   renderTfs();
   $('tfs').onclick = e => { const b = e.target.closest('button'); if (!b) return; setTf(parseFavTok(b.dataset.tf)); };
@@ -2637,6 +2787,8 @@ async function init() {
   bindTicketDrag();
   $('dockToggle').onclick = () => { settings.dock = !settings.dock; LS.set('settingsTouched', true); saveSettings(); refresh(); };
   $('dockTabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (!settings.dock) { settings.dock = true; refresh(); } setTab(b.dataset.tab); } };
+  if ($('sumRecap')) $('sumRecap').onclick = exportRecap;
+  bindFeedback();
   $('csvBtn').onclick = $('sumCsv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([E.Account.toCSV(account.trades)], { type: 'text/csv' })); a.download = 'replay-trades.csv'; a.click(); };
   $('sumClose').onclick = $('sumKeep').onclick = () => { $('sumModal').hidden = true; };
   $('sumNew').onclick = () => { $('sumModal').hidden = true; openStartModal(); };
@@ -2646,6 +2798,13 @@ async function init() {
   $('startGo').onclick = startFromModal;
   $('modeSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; pick.mode = b.dataset.v; if (pick.mode === 'date' && pick.market === 'any') pick.market = 'futures'; renderPick(); renderDatePick(); };
   $('pickTime').onchange = renderDatePick; $('chalOn').onchange = renderDatePick;
+  $('proxyFill').checked = !!settings.proxyFill;
+  $('proxyFill').onchange = e => { settings.proxyFill = e.target.checked; saveSettings(); applyProxy(); renderPick(); };
+  $('rangeFrom').onchange = e => { pick.range = Object.assign(pick.range || {}, { from: e.target.value }); if (pick.range.to && pick.range.from > pick.range.to) pick.range.to = pick.range.from; renderRange(); };
+  $('rangeTo').onchange = e => { pick.range = Object.assign(pick.range || {}, { to: e.target.value }); if (pick.range.from && pick.range.to < pick.range.from) pick.range.from = pick.range.to; renderRange(); };
+  $('chalPreset').onchange = e => { pick.chalPreset = e.target.value; pick.chalSize = null; renderChalForm(); };
+  $('chalSize').onchange = e => { pick.chalSize = Number(e.target.value); renderChalForm(); };
+  ['chalTarget', 'chalDaily', 'chalDD', 'chalDDType', 'chalCons'].forEach(id => $(id).addEventListener('input', renderChalForm));
   // ticket
   $('ordType').onclick = e => { const b = e.target.closest('button'); if (!b) return; settings.ord.type = b.dataset.ot; if (S && lastPrice() != null) $('limitPrice').value = lastPrice().toFixed(dec()); syncTicketUI(); };
   $('sizeMode').onclick = e => { const b = e.target.closest('button'); if (b) { settings.ord.sizeMode = b.dataset.sm; syncTicketUI(); } };
@@ -2676,7 +2835,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, get DATA_BASE() { return DATA_BASE; } };
   bindHotkeys();
   if (S && !S.ended) setPlaying(true);
 }
@@ -2815,9 +2974,9 @@ function evYahooSym(i) {
 }
 async function loadEvents() {
   evCache = { key: inst ? inst.sym : '', list: [] };
-  if (!inst) { renderEvents(); return; }
+  if (!inst || !inst.events) { renderEvents(); return; }   // index.json flags instruments that have an events file
   try {
-    const r = await fetch('data/events/' + inst.file + '.json');
+    const r = await fetch(dataUrl('events/' + inst.file + '.json'));
     if (r.ok) evCache.list = await r.json() || [];
   } catch (e) {}
   renderEvents();

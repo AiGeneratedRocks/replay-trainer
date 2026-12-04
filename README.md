@@ -75,3 +75,12 @@ resume on the other at the same bar).
   balance starts a new "epoch" that replaces the old history everywhere. The chip in the top bar shows Synced / Syncing / Offline.
 * Tests: `node --test tests/` (merge rules) and `tests/sync_e2e.js` (two browser contexts, desktop + phone, against any
   Turso URL; `tests/mock_turso.py PORT TOKEN` is a local stand-in).
+
+## Multi-year data, fees, prop presets (Stage 1)
+
+See `PLAN-stage1.md`. Short version:
+- `python3 fetch.py --estimate --years 5` prints the size; `tools/backfill.sh` fills a 5-year archive outside git; `tools/r2_sync.sh` publishes it; set `DATA_BASE_URL` in `docs/data-config.js`.
+- `python3 import_futures.py ES=F es_1m.csv --tz America/Chicago --out ../rt-archive` imports a futures backfill.
+- Start modal: history depth (year range), CFD proxy for short futures history, prop firm presets (Tradeify, Tradeify 247, HyroTrader, Breakout, Custom).
+- Settings → Replay: commission as % or $/contract per side, crypto funding. Summary and journal show gross vs net.
+- Beta feedback button (Discord/Telegram webhook or JSON download) and a 9:16 recap card after each session.

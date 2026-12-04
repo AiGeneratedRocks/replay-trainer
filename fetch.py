@@ -14,7 +14,7 @@ Resumable: existing day files are skipped.   Usage:
 """
 import argparse, concurrent.futures as cf, datetime as dt, gzip, io, json, lzma, os, struct, sys, time, urllib.request, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "docs", "data")
+DATA = os.environ.get("RT_DATA_DIR") or os.path.join(HERE, "docs", "data")   # --out / RT_DATA_DIR: write a big archive outside git
 safe = lambda sym: "".join(c if c.isalnum() else "_" for c in sym)
 UA = {"User-Agent": "Mozilla/5.0"}
 
@@ -129,6 +129,19 @@ def yahoo_range(inst, p1, p2):
         rows.append([t, round(o, 4), round(h, 4), round(l, 4), round(c, 4), v or 0])
     return rows
 
+def binance_month(inst, ym):
+    """One monthly 1m archive (data.binance.vision) -> {day: rows}. ~30x fewer requests than daily files for a backfill."""
+    b = http(f"https://data.binance.vision/data/spot/monthly/klines/{inst['sym']}/1m/{inst['sym']}-1m-{ym}.zip", timeout=90)
+    if b is None: return None
+    z = zipfile.ZipFile(io.BytesIO(b)); out = {}
+    for line in z.read(z.namelist()[0]).decode().splitlines():
+        p = line.split(",")
+        if not p[0].isdigit(): continue
+        t = int(p[0])
+        while t > 1e11: t //= 1000
+        out.setdefault(dt.datetime.fromtimestamp(t, dt.timezone.utc).date().isoformat(), []).append([t, float(p[1]), float(p[2]), float(p[3]), float(p[4]), float(p[5])])
+    return out
+
 def days_back(n):
     today = dt.datetime.now(dt.timezone.utc).date()
     return [(today - dt.timedelta(days=i)).isoformat() for i in range(1, n + 1)][::-1]
@@ -152,6 +165,7 @@ def build_index():
                 if os.path.isdir(pth) and name not in ("1s", "trd"):
                     kinds[name] = _days(pth)
         i["tfDays"] = kinds
+        i["events"] = os.path.exists(os.path.join(DATA, "events", i["file"] + ".json"))
         real_ticks = set((kinds.get("10T") or []))
         if i["source"] == "binance":
             i["secApproxDays"] = []
@@ -163,7 +177,51 @@ def build_index():
             i["secApproxDays"] = list(i["secDays"])
             i["secApprox"] = True
     with open(os.path.join(DATA, "index.json"), "w") as f: json.dump(insts, f, separators=(",", ":"))
+    write_manifest(insts)
     return insts
+
+def day_ranges(days):
+    """['2024-01-01','2024-01-02','2024-01-04'] -> [['2024-01-01','2024-01-02'],['2024-01-04','2024-01-04']]"""
+    out = []
+    for d in days:
+        if out and (dt.date.fromisoformat(d) - dt.date.fromisoformat(out[-1][1])).days <= 3: out[-1][1] = d   # weekends are not gaps
+        else: out.append([d, d])
+    return out
+
+def write_manifest(insts):
+    """docs/data/manifest.json: compact catalogue of what the archive holds (years per market, day ranges, bytes).
+    index.json stays the app's day list; the manifest is for the session picker, the R2 sync and size checks."""
+    m = {"v": 1, "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "layout": "{file}/{YYYY-MM-DD}.json.gz", "symbols": {}, "markets": {}}
+    for i in insts:
+        folder = os.path.join(DATA, i["file"]); size = 0
+        if os.path.isdir(folder):
+            for root, _, files in os.walk(folder):
+                size += sum(os.path.getsize(os.path.join(root, f)) for f in files)
+        days = i["days"]
+        yrs = round((dt.date.fromisoformat(days[-1]) - dt.date.fromisoformat(days[0])).days / 365.25, 2) if days else 0
+        m["symbols"][i["sym"]] = {"file": i["file"], "market": i["market"], "source": i["source"], "first": days[0] if days else None, "last": days[-1] if days else None,
+                                 "days": len(days), "years": yrs, "ranges": day_ranges(days), "bytes": size, "proxy": i.get("proxy")}
+        mk = m["markets"].setdefault(i["market"], {"symbols": 0, "years": 0, "bytes": 0})
+        mk["symbols"] += 1; mk["years"] = max(mk["years"], yrs); mk["bytes"] += size
+    with open(os.path.join(DATA, "manifest.json"), "w") as f: json.dump(m, f, separators=(",", ":"))
+    return m
+
+def estimate(years):
+    """Size of a full archive from the average bytes/day already on disk (1-minute files only)."""
+    insts = json.load(open(os.path.join(HERE, "instruments.json")))
+    tot = 0; rows = []
+    for i in insts:
+        folder = os.path.join(DATA, safe(i["sym"]))
+        fs = [os.path.join(folder, f) for f in os.listdir(folder) if f.endswith(".json.gz")] if os.path.isdir(folder) else []
+        avg = sum(os.path.getsize(f) for f in fs) / len(fs) if fs else 8000
+        per_year = 365 if i["source"] == "binance" else 313   # FX/CFD: no Saturdays
+        b = avg * per_year * years; tot += b
+        rows.append((i["sym"], i["market"], avg, b))
+    for sym, mk, avg, b in rows: print(f"{sym:14s} {mk:8s} {avg/1024:6.1f} KB/day  {b/2**20:7.1f} MB for {years:g}y")
+    by = {}
+    for _, mk, _, b in rows: by[mk] = by.get(mk, 0) + b
+    for mk, b in by.items(): print(f"{mk:8s} total {b/2**20:8.1f} MB")
+    print(f"ALL 1-minute data, {years:g} years: {tot/2**20:.0f} MB  ({len(rows)} symbols, ~{int(sum(365 if i['source']=='binance' else 313 for i in insts)*years):,} files)")
 
 def main():
     import urllib.parse
@@ -180,7 +238,18 @@ def main():
     ap.add_argument("--trd-days", type=int, default=2, help="days of compact trades (for 1T / 1R) to keep")
     ap.add_argument("--ticks-only", action="store_true", help="skip 1-minute fetch; only seconds/ticks/ranges")
     ap.add_argument("--skip-ticks", action="store_true", help="skip seconds/ticks/ranges")
+    ap.add_argument("--years", type=float, default=0, help="history depth in years for Binance + Dukascopy (e.g. 5)")
+    ap.add_argument("--out", default="", help="write to this data folder instead of docs/data (keep multi-GB archives out of git)")
+    ap.add_argument("--no-monthly", action="store_true", help="Binance: daily files only (no monthly zips)")
+    ap.add_argument("--since", default="", help="only days >= YYYY-MM-DD (run a backfill in batches)")
+    ap.add_argument("--until", default="", help="only days <= YYYY-MM-DD")
+    ap.add_argument("--estimate", action="store_true", help="print a size estimate for --years and exit (downloads nothing)")
     a = ap.parse_args()
+    if a.out:
+        global DATA
+        DATA = os.path.abspath(a.out); os.makedirs(DATA, exist_ok=True)
+    if a.estimate:
+        estimate(a.years or 5); return
     if a.ticks_only:
         fetch_intraday(a)
         print(f"index.json: {sum(len(i['days']) for i in build_index())} instrument-days", flush=True)
@@ -199,18 +268,43 @@ def main():
     insts = json.load(open(os.path.join(HERE, "instruments.json")))
     only = set(filter(None, a.only.split(",")))
     insts = [i for i in insts if (not only or i["sym"] in only) and (not a.source or i["source"] == a.source)]
+    if a.years:
+        a.crypto_days = a.duka_days = int(a.years * 365.25)
     jobs = []
+    this_month = dt.datetime.now(dt.timezone.utc).date().isoformat()[:7]
     for inst in insts:
         if inst["source"] == "yahoo":
             continue
         n = a.days or (a.crypto_days if inst["source"] == "binance" else a.duka_days)
+        missing = []
         for day in days_back(n):
+            if (a.since and day < a.since) or (a.until and day > a.until): continue   # batch window
             wd = dt.date.fromisoformat(day).weekday()
             if inst["source"] == "dukascopy" and wd == 5: continue  # Saturday: closed
-            if not os.path.exists(path_for(inst["sym"], day)): jobs.append((inst, day))
-    jobs.sort(key=lambda j: j[1], reverse=True)   # newest first, so a partial run still leaves contiguous recent history
+            if not os.path.exists(path_for(inst["sym"], day)): missing.append(day)
+        if inst["source"] == "binance" and not a.no_monthly:
+            # whole past months come from one monthly zip; the current month stays on daily files
+            by_m = {}
+            for day in missing: by_m.setdefault(day[:7], []).append(day)
+            for ym, ds in by_m.items():
+                if ym < this_month and len(ds) >= 5: jobs.append((inst, "M" + ym, ds))
+                else: jobs.extend((inst, d) for d in ds)
+        else:
+            jobs.extend((inst, d) for d in missing)
+    jobs.sort(key=lambda j: j[1].lstrip("M"), reverse=True)   # newest first, so a partial run still leaves contiguous recent history
     def run(job):
-        inst, day = job
+        inst, day = job[0], job[1]
+        if day.startswith("M"):
+            try:
+                got = binance_month(inst, day[1:])
+                if got is None: return f"miss {inst['sym']} {day[1:]} (no monthly zip; daily files next run)"
+                n = 0
+                for d in job[2]:
+                    rows = got.get(d, [])
+                    save(inst["sym"], d, rows); n += 1
+                return f"ok   {inst['sym']} {day[1:]} {n} days (monthly)"
+            except Exception as e:
+                return f"FAIL {inst['sym']} {day[1:]} {e}"
         try:
             rows = (binance_day if inst["source"] == "binance" else dukascopy_day)(inst, day)
             if rows or day < days_back(3)[0]: save(inst["sym"], day, rows)  # don't cache 'empty' for very recent days
@@ -238,7 +332,7 @@ def main():
             if day >= today: continue
             save(inst["sym"], day, [m[t] for t in sorted(m)])
         print(f"ok   {inst['sym']} yahoo {len(by_day)} days", flush=True)
-    if not a.skip_ticks:
+    if not a.skip_ticks and not (a.since or a.until):
         fetch_intraday(a)
 
 # --- appended helpers are inserted into fetch.py before __main__ ---

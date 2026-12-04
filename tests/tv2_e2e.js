@@ -82,20 +82,21 @@ fs.mkdirSync(SHOTS, { recursive: true });
   // ---- indicator settings (RSI) ----
   const openedInd = await pg.evaluate(() => { if (window.TVSET) { TVSET.openIndicator('rsi', 'inputs'); return true; } return false; });
   ok(openedInd, 'opened RSI settings');
-  await pg.waitForSelector('#setModal:not([hidden]) #indSet');
+  await pg.waitForSelector('#indicatorSettings[open] #indSet');
   const itabs = await pg.evaluate(() => [...document.querySelectorAll('#indSet [data-itab]')].map(b => b.textContent.trim()));
   ok(itabs.join(' ').toLowerCase().includes('inputs') && itabs.join(' ').toLowerCase().includes('style') && itabs.join(' ').toLowerCase().includes('visibility'),
     'indicator tabs: ' + itabs.join(' | '));
   if (!LIVE) {
-    const before = await pg.locator('#lvlList .prow').count();
+    const before = await pg.locator('#lvlList [data-lvl]').count();
     await pg.click('#lvlAdd');
     await pg.waitForTimeout(200);
-    const after = await pg.locator('#lvlList .prow').count();
+    const after = await pg.locator('#lvlList [data-lvl]').count();
     ok(after === before + 1, 'RSI can add a level (' + before + ' -> ' + after + ')');
   }
   await pg.waitForTimeout(300);
   await pg.screenshot({ path: `${SHOTS}/tv2-indicator-settings.png` });
-  await pg.click('#setDone');
+  await pg.click('#indDone');
+  await pg.waitForFunction(() => !document.getElementById('indicatorSettings'));
 
   // ---- drawing flyout + settings ----
   const chev = pg.locator('#tools .tg[data-g="trend"] .tg-chev');
@@ -117,13 +118,18 @@ fs.mkdirSync(SHOTS, { recursive: true });
     return { added };
   });
   if (drew) {
-    await pg.waitForSelector('#setModal:not([hidden]) #drawSet');
+    await pg.waitForSelector('#drawingSettings[open] #drawSet');
     const dtabs = await pg.evaluate(() => [...document.querySelectorAll('#drawSet [data-dtab]')].map(b => b.textContent.trim()));
-    ok(dtabs.includes('Style') && dtabs.includes('Text') && dtabs.includes('Coordinates') && dtabs.includes('Visibility'),
+    const dnames = dtabs.join(' ');
+    ok(dnames.includes('Style') && dnames.includes('Text') && dnames.includes('Coordinates') && dnames.includes('Visibility'),
       'drawing settings tabs: ' + dtabs.join(' | '));
+    await pg.click('#drawSet [data-dtab="coords"]');
+    await pg.fill('#dP1', '1.5'); await pg.locator('#dP1').press('Enter');
+    ok(await pg.evaluate(() => window.__rt.draw.h[0].p1 === 1.5), 'drawing coordinate edit updates the line price');
     await pg.waitForTimeout(400);
-  await pg.screenshot({ path: `${SHOTS}/tv2-drawing-settings.png` });
-    await pg.click('#setDone');
+    await pg.screenshot({ path: `${SHOTS}/tv2-drawing-settings.png` });
+    await pg.click('#drawDone');
+    await pg.waitForFunction(() => !document.getElementById('drawingSettings'));
     if (drew.added) await pg.evaluate(() => {
       const d = window.__rt && window.__rt.draw;
       if (!d || !d.h) return;
@@ -151,6 +157,17 @@ fs.mkdirSync(SHOTS, { recursive: true });
     await pp.screenshot({ path: `${SHOTS}/tv2-tf-menu-phone.png` });
     ok(await pp.evaluate(() => { const m = document.getElementById('tfMenu'); return m && !m.hidden; }), 'phone: interval menu opens as a sheet');
   }
+  await pp.evaluate(() => { const m = document.getElementById('tfMenu'); if (m) m.hidden = true; if (window.TVUI && TVUI.openPanel) TVUI.openPanel('objects'); });
+  await pp.waitForSelector('#objTree [data-set-ind="ma0"]');
+  await pp.locator('#objTree [data-set-ind="ma0"]').click();
+  await pp.waitForSelector('#indicatorSettings[open]', { timeout: 15000 });
+  const box = await pp.locator('#indicatorSettings').boundingBox();
+  const vp = pp.viewportSize();
+  ok(!!box && !!vp && box.width > 200 && box.height > 120 && box.x >= -1 && box.y >= -1 && box.x + box.width <= vp.width + 2 && box.y + box.height <= vp.height + 2,
+    'phone: indicator dialog from the object tree is fully on screen ' + JSON.stringify(box));
+  await pp.screenshot({ path: `${SHOTS}/tv2-indicator-phone.png` });
+  await pp.keyboard.press('Escape');
+  await pp.waitForFunction(() => !document.getElementById('indicatorSettings'));
   const pjs = perrs.filter(e => !/favicon|service worker|Failed to load/i.test(e));
   ok(pjs.length === 0, 'phone: zero JS errors' + (pjs.length ? ' :: ' + pjs.join(' | ') : ''));
   await phone.close();

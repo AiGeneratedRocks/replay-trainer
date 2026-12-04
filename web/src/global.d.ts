@@ -298,11 +298,11 @@ type ChartValue = boolean | number | string
 
 interface ChartControl {
   id: string
-  type: 'checkbox' | 'color' | 'number' | 'select' | 'segmented' | 'button'
+  type: 'checkbox' | 'color' | 'number' | 'text' | 'select' | 'segmented' | 'button'
   value: ChartValue
   min?: number
   max?: number
-  step?: number
+  step?: number | null
   options?: [string, string][]
   label?: string
 }
@@ -310,13 +310,22 @@ interface ChartControl {
 interface ChartRow {
   label: string
   hint?: string
+  id?: string
   controls: ChartControl[]
+}
+
+interface ChartSection {
+  title: string
+  id?: string
+  rows: ChartRow[]
 }
 
 interface ChartSchema {
   tab: string
+  title?: string
+  subtitle?: string
   tabs: { id: string; name: string }[]
-  sections: { title: string; rows: ChartRow[] }[]
+  sections: ChartSection[]
 }
 
 interface ChartTemplate {
@@ -335,10 +344,15 @@ interface TvSetApi {
   openChart: (tab?: string) => void
   openIndicator: (key: string, tab?: string) => void
   openDrawing: (key: string, index: number, tab?: string) => void
+  indSchema: (key: string, tab?: string) => ChartSchema | null
+  indSet: (key: string, id: string, value: ChartValue) => ChartSchema | null
+  drawSchema: (key: string, index: number, tab?: string) => ChartSchema | null
+  drawSet: (key: string, index: number, id: string, value: ChartValue) => ChartSchema | null
 }
 
 interface RtUiStub {
   open: (name: string, ...args: unknown[]) => void
+  close: (name?: string) => void
 }
 
 interface RtUiApi extends RtUiStub {

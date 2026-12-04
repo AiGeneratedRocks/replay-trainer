@@ -173,7 +173,7 @@ async function open(b, vp, qs) {
   const px = await pg.evaluate(async () => {
     const R = window.__rt, es = () => window.__rt.S;
     const before = (await (await fetch('data/index.json')).json()).find(i => i.sym === 'ES=F').days.length;
-    const sumClose = document.getElementById('sumClose'); if (sumClose) sumClose.click(); document.getElementById('setModal') && (document.getElementById('setModal').hidden = true);
+    const sumClose = document.getElementById('sumClose'); if (sumClose) sumClose.click(); if (window.RTUI && RTUI.close) RTUI.close();
     R.openStartModal();
     await R.setPick({ proxyFill: true });
     await R.startSession(null, 'ES=F', null, { day: '2026-03-10', time: 'rule' });

@@ -44,6 +44,18 @@ async function run(b, name, vp, mobile) {
   await shot('04-settings');
   await pg.keyboard.press('Escape');
   await pg.waitForFunction(() => !document.getElementById('chartSettings'), null, { timeout: 5000 });
+  // Indicator settings exist only on the React build. The old tree has no matching shot.
+  const reactUi = await pg.evaluate(() => !!(window.RTUI && window.RTUI.ready));
+  if (reactUi) {
+    await pg.evaluate(() => { if (window.TVUI && TVUI.openPanel) TVUI.openPanel('objects'); });
+    await pg.waitForSelector('#objTree [data-set-ind="ma0"]', { timeout: 5000 });
+    await pg.evaluate(() => { const b = document.querySelector('#objTree [data-set-ind="ma0"]'); if (b) b.click(); });
+    await pg.waitForSelector('#indicatorSettings[open]', { timeout: 15000 });
+    await shot('04b-indicator');
+    await pg.keyboard.press('Escape');
+    await pg.waitForFunction(() => !document.getElementById('indicatorSettings'), null, { timeout: 5000 });
+    await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); });
+  }
   await pg.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach(m => m.hidden = true));
   await pg.evaluate(() => document.getElementById('anaBtn').click());
   await pg.waitForSelector('#anaModal[open]', { timeout: 15000 }); await shot('05-analytics');

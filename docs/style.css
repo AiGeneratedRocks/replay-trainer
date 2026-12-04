@@ -306,16 +306,8 @@ body.mobile #pop.gen{width:calc(100vw - 16px);left:8px!important;top:auto!import
 #drawsvg text.pl.b{font-weight:700}
 #drawsvg circle.hd{fill:#0d121c;stroke:#c3cad8;stroke-width:1.5;pointer-events:all;cursor:ns-resize}
 #drawsvg g.pv{opacity:.7}
-/* settings modal */
-.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
-.sgrid h4{margin:0 0 8px;font-size:13px}
-.sgrid .prow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd);font-size:12.5px}
-.sgrid .prow em{font-style:normal;font-size:11px}
-.sgrid input.n{width:84px;padding:4px 7px}
-.sgrid input[type=color]{width:34px;height:24px;padding:0;border:0;background:none}
 .ck.big{display:flex;gap:8px;align-items:center;font-weight:600;margin-bottom:4px}
 .small{font-size:11.5px;line-height:1.45}
-body.mobile .sgrid{grid-template-columns:1fr}
 /* second chart */
 #chart2wrap{display:none}
 body.dual #chart{right:42%}
@@ -482,24 +474,7 @@ body.mobile #topbar #indBtn,body.mobile #topbar #tplBtn,body.mobile #topbar #cty
 #tfHint[hidden]{display:none}
 body.mobile #tfMenu{left:8px!important;right:8px;width:auto;bottom:0;top:auto!important;max-height:70vh;border-radius:16px 16px 0 0}
 
-/* TradingView chart / indicator / drawing settings */
-.mbox.tvset{width:min(780px,100%);padding:0;overflow:hidden;display:flex;flex-direction:column;max-height:calc(100vh - 30px)}
-.mbox.tvset .mhead{padding:14px 16px 8px;border-bottom:1px solid #2a2e39}
-.mbox.tvset .mhead h2{font-size:15px}
-.mbox.tvset #setBody{padding:0;flex:1;min-height:0;overflow:hidden}
-.mbox.tvset .mfoot{padding:10px 16px;border-top:1px solid #2a2e39}
-.tv-set{display:flex;min-height:420px;max-height:min(70vh,620px)}
-.tv-tabs{width:168px;flex:none;background:#131722;border-right:1px solid #2a2e39;overflow:auto;padding:8px 0}
-.tv-tabs button{display:block;width:100%;text-align:left;background:none;border:0;color:#b2b5be;padding:8px 14px;font-size:13px;cursor:pointer;border-left:3px solid transparent}
-.tv-tabs button:hover{background:#1c212e;color:#e8eef8}
-.tv-tabs button.on{background:#1e222d;color:#e8eef8;border-left-color:#2962ff;font-weight:600}
-.tv-pane{flex:1;overflow:auto;padding:12px 18px 20px;background:#1e222d}
-.tv-pane h4{margin:14px 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:#787b86}
-.tv-pane .prow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #2a2e39;font-size:13px;color:#d1d4dc}
-.tv-pane .prow .ctl{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.tv-pane .prow input[type=color]{width:28px;height:22px;padding:0;border:0;background:none;cursor:pointer}
-.tv-pane .prow input.n, .tv-pane .prow select, .tv-pane .prow input[type=text]{background:#131722;border:1px solid #2a2e39;color:#e8eef8;border-radius:4px;padding:3px 6px;font-size:12px}
-.tv-pane .prow input.n{width:72px}
+/* Drawing style flyout (still used by the chart style bar). */
 .tv-fly{position:absolute;bottom:36px;left:16px;background:#1e222d;border:1px solid #2a2e39;border-radius:6px;min-width:200px;padding:6px 0;box-shadow:0 8px 24px #000a;z-index:8}
 .tv-fly button{display:block;width:100%;text-align:left;background:none;border:0;color:#d1d4dc;padding:7px 12px;font-size:13px;cursor:pointer}
 .tv-fly button:hover{background:#2962ff;color:#fff}
@@ -524,17 +499,9 @@ body.hide-buysell #buy, body.hide-buysell #sell, body.hide-buysell #mBuy, body.h
 #styleBar{gap:4px}
 #styleBar .icon-btn{width:26px;height:26px}
 @media (max-width: 900px) {
-  .tv-set{flex-direction:column;min-height:0;max-height:none}
-  .tv-tabs{width:auto;display:flex;overflow:auto;border-right:0;border-bottom:1px solid #2a2e39;padding:0}
-  .tv-tabs button{flex:none;border-left:0;border-bottom:3px solid transparent;white-space:nowrap;padding:10px 12px}
-  .tv-tabs button.on{border-bottom-color:#2962ff;border-left-color:transparent}
   #tools .fly{left:44px;top:auto;bottom:0;margin-left:0}
   #wmMark{font-size:36px}
 }
-body.mobile .tv-set{flex-direction:column;min-height:0;max-height:none}
-body.mobile .tv-tabs{width:auto;display:flex;overflow:auto;border-right:0;border-bottom:1px solid #2a2e39;padding:0}
-body.mobile .tv-tabs button{flex:none;border-left:0;border-bottom:3px solid transparent;white-space:nowrap;padding:10px 12px}
-body.mobile .tv-tabs button.on{border-bottom-color:#2962ff;border-left-color:transparent}
 body.mobile #tools .fly{left:44px;top:auto;bottom:0;margin-left:0}
 body.mobile #wmMark{font-size:36px}
 
@@ -543,9 +510,6 @@ body.mobile #wmMark{font-size:36px}
 body.mobile #legend .ind-leg,body.mobile #legend .cmp-leg{pointer-events:none}   /* phone: the legend wraps over the chart; keep long-press/drag for the chart (settings via the object tree) */
 #legend .ind-leg:hover{color:#e8eef8;text-decoration:underline}
 
-/* Settings pane is one column, like Supercharts. */
-.tv-pane.sgrid{display:block;grid-template-columns:none}
-#lvlAdd{display:inline-flex;margin:8px 0 4px;width:auto}
 #tools{overflow:visible !important;z-index:30}
 #tools .fly{display:none;position:fixed;left:52px;top:80px;margin-left:0;z-index:80;min-width:220px}
 #tools .tg.open .fly{display:block}
@@ -557,7 +521,6 @@ body.mobile #legend .ind-leg,body.mobile #legend .cmp-leg{pointer-events:none}  
 #tools .tg-chev{width:12px;min-width:12px;height:28px}
 
 .modal{z-index:200}
-.mbox.tvset{background:#1e222d;animation:none}
 
 /* Floating Trade / order ticket (desktop). Chart uses the full width. */
 #side{position:fixed;z-index:60;width:320px;max-height:calc(100vh - var(--top-h) - 24px);display:none;flex-direction:column;gap:10px;padding:0 10px 12px;background:var(--bg1);border:1px solid var(--bd2);border-radius:10px;box-shadow:0 18px 50px #000c;overflow-y:auto;flex:none}

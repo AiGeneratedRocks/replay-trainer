@@ -29,13 +29,16 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.check('#indDialog [data-k="rsi"]'); await pg.check('#indDialog [data-k="macd"]'); await pg.check('#indDialog [data-k="bb"]'); await pg.check('#indDialog [data-k="levels"]');
   await pg.keyboard.press('Escape');
   await pg.click('#obBtn'); await pg.waitForSelector('#objTree [data-set-ind="ma0"]');
-  await pg.click('#objTree [data-set-ind="ma0"]'); await pg.waitForSelector('#setModal:not([hidden]) [data-in="_len"]');
-  await pg.fill('#setModal [data-in="_len"]', '12');
-  await pg.locator('#setModal [data-in="_len"]').evaluate(el => el.dispatchEvent(new Event('change', { bubbles: true })));
+  await pg.click('#objTree [data-set-ind="ma0"]'); await pg.waitForSelector('#indicatorSettings[open] #_len');
+  await pg.fill('#_len', '12'); await pg.locator('#_len').press('Enter');
   await pg.waitForTimeout(300);
   const ind = await pg.evaluate(() => ({ panes: __rt.chart.panes().length, ma0: __rt.settings.ind.ma[0].len, rsi: __rt.settings.ind.rsi, macd: __rt.settings.ind.macd }));
   ok(ind.rsi && ind.macd && ind.panes >= 4 && ind.ma0 === 12, `RSI + MACD in their own panes (${ind.panes} panes), EMA length editable (${ind.ma0})`);
-  await shot('indicators'); await pg.click('#setDone');
+  const posBefore = await pg.evaluate(() => window.__rt.account.pos);
+  await pg.focus('#_len'); await pg.keyboard.press('Shift+B');
+  ok(await pg.evaluate(p => JSON.stringify(window.__rt.account.pos) === JSON.stringify(p), posBefore), 'a key in indicator settings does not place a trade');
+  await shot('indicators'); await pg.click('#indDone');
+  await pg.waitForFunction(() => !document.getElementById('indicatorSettings'));
   ok(await pg.evaluate(() => __rt.dayLines() >= 3), 'previous-day H/L/C + session H/L lines drawn');
 
   // 3. drawing tools
@@ -46,6 +49,15 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.click('#tools .tg-main[data-tool="pos"]'); await at(.66, .3); await at(.8, .38);
   const dr = await pg.evaluate(() => { const d = JSON.parse(localStorage.getItem('rt.draw')).by.EURUSD; return [d.rect.length, d.fib.length, d.pos.length, d.pos[0] && d.pos[0].side]; });
   ok(dr[0] === 1 && dr[1] === 1 && dr[2] === 1, `rectangle, fib and position tool drawn (${dr[3]} R:R box)`);
+  await pg.evaluate(() => TVSET.openDrawing('rect', 0, 'coords'));
+  await pg.waitForSelector('#drawingSettings[open] #dT1');
+  const t1 = await pg.inputValue('#dT1');
+  ok(!/\d{4}-\d{2}-\d{2}/.test(t1) && t1.length > 3, 'practice drawing time hides the calendar date (' + t1 + ')');
+  const price0 = Number(await pg.inputValue('#dP1'));
+  await pg.fill('#dP1', String(price0 + 1)); await pg.locator('#dP1').press('Enter');
+  ok(await pg.evaluate(was => __rt.draw.rect[0].p1 !== was, price0), 'drawing price changes from the coordinates tab');
+  await pg.click('#drawDone');
+  await pg.waitForFunction(() => !document.getElementById('drawingSettings'));
   const tp0 = await pg.evaluate(() => JSON.parse(localStorage.getItem('rt.draw')).by.EURUSD.pos[0].tp);
   const hd = await (await pg.$('#drawsvg circle.hd[data-h="tp"]')).boundingBox();
   await pg.mouse.move(hd.x + 5, hd.y + 5); await pg.mouse.down(); await pg.mouse.move(hd.x + 5, hd.y + 5 + (dr[3] === 'long' ? -30 : 30), { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(300);
@@ -54,6 +66,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await shot('drawings');
   await pg.reload(); await pg.waitForFunction(() => window.__rt && __rt.S, null, { timeout: 30000 }); await pg.waitForTimeout(800);
   ok(await pg.evaluate(() => document.querySelectorAll('#drawsvg g[data-k]').length) === 3, 'drawings persist per instrument after reload');
+  ok(await pg.evaluate(() => __rt.settings.ind.ma[0].len === 12), 'EMA length persists after reload');
 
   // 4. costs + dual layout. Colour, commission mode and funding apply immediately and survive a reload.
   await pg.keyboard.press('Control+Comma'); await pg.waitForSelector('#chartSet');

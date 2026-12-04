@@ -2898,7 +2898,7 @@ async function init() {
     if (window.RTUI || window.TVSET) { openChartSettings('symbol'); return; }
     if (window.TVUI) TVUI.openIndDialog(); else openIndPop();
   });
-  $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
+  $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('setBtn').onclick = openSettings;
   applyLook();
   $('soundBtn').onclick = () => { settings.sound = !settings.sound; saveSettings(); refresh(); if (settings.sound) beep(SND.fill); };
   $('sideBtn') && ($('sideBtn').onclick = () => toggleTicket());
@@ -3240,7 +3240,7 @@ function closeOverlays() {
   if (window.TVUI) TVUI.closeMenus();
   deselectDraw();
   if (S) { const sumClose = $('sumClose'); if (sumClose) sumClose.click(); closeStartModal(); }
-  $('setModal') && ($('setModal').hidden = true);
+  if (window.RTUI && window.RTUI.close) window.RTUI.close();
   const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on');
   // Trade replaces analytics. One Escape closes the trade and the screen puts analytics back.
   if ($('tradeModal') && $('tradeModal').open) { const b = $('trClose'); if (b) b.click(); }

@@ -13,9 +13,12 @@ export function onLegacy(event: RtLegacyEvent, handler: (ev: Event) => void): ()
 }
 
 type OpenHandler = (name: string, args: unknown[]) => void
+type CloseHandler = (name?: string) => void
 
 let openHandler: OpenHandler | null = null
+let closeHandler: CloseHandler | null = null
 const pendingOpens: RtOpenCall[] = []
+const pendingCloses: (string | undefined)[] = []
 
 /** UIHost subscribes on mount. Opens that arrive first stay queued. */
 export function subscribeOpens(handler: OpenHandler): () => void {
@@ -32,6 +35,20 @@ function emitOpen(name: string, args: unknown[]): void {
   else pendingOpens.push({ name, args })
 }
 
+export function subscribeCloses(handler: CloseHandler): () => void {
+  closeHandler = handler
+  const queued = pendingCloses.splice(0)
+  for (const name of queued) handler(name)
+  return () => {
+    if (closeHandler === handler) closeHandler = null
+  }
+}
+
+function emitClose(name?: string): void {
+  if (closeHandler) closeHandler(name)
+  else pendingCloses.push(name)
+}
+
 /** Real RTUI. open('feedback') shows the React feedback dialog. */
 export function installRtui(queue: RtOpenCall[]): void {
   const api: RtUiApi = {
@@ -39,6 +56,9 @@ export function installRtui(queue: RtOpenCall[]): void {
     ready: true,
     open(name: string, ...args: unknown[]) {
       emitOpen(name, args)
+    },
+    close(name?: string) {
+      emitClose(name)
     },
   }
   window.RTUI = api

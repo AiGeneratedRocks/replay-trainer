@@ -63,16 +63,6 @@
     if (typeof window.updateLegend === 'function') window.updateLegend();
     if (typeof window.updateIndicators === 'function') window.updateIndicators(true);
   }
-  function prow(label, ctl) { return `<div class="prow"><span>${label}</span><div class="ctl">${ctl}</div></div>`; }
-  function col(id, v) { return `<input type="color" id="${id}" value="${hex(v)}">`; }
-  function ck(id, on) { return `<input type="checkbox" id="${id}" ${on ? 'checked' : ''}>`; }
-  function num(id, v, step, min, max) {
-    return `<input class="n" type="number" id="${id}" value="${v}" step="${step || 'any'}"${min != null ? ` min="${min}"` : ''}${max != null ? ` max="${max}"` : ''}>`;
-  }
-  function sel(id, opts, v) {
-    return `<select id="${id}">${opts.map(o => `<option value="${o[0]}" ${String(o[0]) === String(v) ? 'selected' : ''}>${o[1]}</option>`).join('')}</select>`;
-  }
-
   function rsiLevels(I) {
     const lv = (I && I.rsiLevels && I.rsiLevels.length) ? I.rsiLevels : [36, 46, 56, 65];
     const st = (I && I.rsiLevelStyle) || [];
@@ -102,12 +92,18 @@
 
   /* ---------- chart settings ---------- */
   let chartTab = 'symbol';
-  function ctlCheck(id, value) { return { id: id, type: 'checkbox', value: !!value }; }
+  function ctlCheck(id, value, label) {
+    const c = { id: id, type: 'checkbox', value: !!value };
+    if (label) c.label = label;
+    return c;
+  }
   function ctlColor(id, value, label) {
     const c = { id: id, type: 'color', value: hex(value) };
     if (label) c.label = label;
     return c;
   }
+  function ctlButton(id, label) { return { id: id, type: 'button', value: true, label: label }; }
+  function ctlText(id, value) { return { id: id, type: 'text', value: value == null ? '' : String(value) }; }
   function ctlNum(id, value, step, min, max, label) {
     const c = { id: id, type: 'number', value: Number(value) };
     if (step != null) c.step = step;
@@ -124,12 +120,17 @@
   function ctlSeg(id, value, options) {
     return { id: id, type: 'segmented', value: String(value), options: options.map(o => [String(o[0]), String(o[1])]) };
   }
-  function row(label, controls, hint) {
+  function row(label, controls, hint, id) {
     const r = { label: label, controls: controls || [] };
     if (hint) r.hint = hint;
+    if (id) r.id = id;
     return r;
   }
-  function section(title, rows) { return { title: title, rows: rows }; }
+  function section(title, rows, id) {
+    const s = { title: title, rows: rows };
+    if (id) s.id = id;
+    return s;
+  }
 
   function chartSections(tab) {
     const S = settings(), L = mergeLook(S.look), c = S.costs || {};
@@ -444,8 +445,6 @@
     if (typeof window !== 'undefined' && window.RTUI && window.RTUI.open) window.RTUI.open('chartSettings', chartTab);
   }
 
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-
   /* ---------- indicator settings ---------- */
   function indMeta(key, I) {
     const maIdx = /^ma(\d+)$/.exec(key);
@@ -495,133 +494,174 @@
     return table[key] || null;
   }
 
-  let indTab = 'inputs', indKey = 'rsi';
+  const IND_TABS = [['inputs', 'Inputs'], ['style', 'Style'], ['visibility', 'Visibility']];
+  const DRAW_TABS = [['style', 'Style'], ['text', 'Text'], ['coords', 'Coordinates'], ['visibility', 'Visibility']];
+  const WIDTHS = [[1, '1'], [1.5, '1.5'], [2, '2'], [3, '3'], [4, '4']];
+  const DRAW_NAMES = { h: 'Horizontal line', tl: 'Trend line', ray: 'Ray', hray: 'Horizontal ray', vl: 'Vertical line', ch: 'Parallel channel', rect: 'Rectangle', circle: 'Circle', fib: 'Fib retracement', pos: 'Long/Short position', txt: 'Text', emo: 'Icon' };
+  let indTab = 'inputs', indKey = 'rsi', drawTab = 'style';
+
+  function ensureInd(I) {
+    I.style = I.style || {}; I.vis = I.vis || {}; I.prec = I.prec || {};
+    if (I.rsiMaLen == null) I.rsiMaLen = 14;
+  }
+  function levelList(I, meta, withDefault) {
+    if (!meta.levels) return [];
+    if (meta.levels === 'rsiLevels') return rsiLevels(I);
+    if (withDefault && meta.levels === 'stochLevels' && !I.stochLevels) {
+      I.stochLevels = (meta.levelDefault || []).map(v => ({ v: v, style: 2, width: 1, label: true }));
+    }
+    return I[meta.levels] || (withDefault ? (meta.levelDefault || []).map(v => ({ v: v, style: 2, width: 1, label: true })) : []);
+  }
+  function indSections(I, meta, key, tab) {
+    const vis = I.vis[key] || {};
+    if (tab === 'style') {
+      const sections = (meta.plots || []).map(p => {
+        const st = plotStyle(I, p.id, p.def);
+        return section(p.label, [
+          row('Color', [ctlColor('pc:' + p.id, st.color), ctlNum('po:' + p.id, st.op == null ? 100 : st.op, 1, 1, 100, 'Opacity')]),
+          row('Line width', [ctlSelect('pw:' + p.id, st.width || 1, WIDTHS)]),
+          row('Line style', [ctlSelect('ps:' + p.id, st.style || 0, LINE_STYLES)]),
+          row('Labels on price scale', [ctlCheck('pl:' + p.id, st.label !== false)])
+        ]);
+      });
+      if (!sections.length) sections.push(section('', [row('', [], 'No plots.')]));
+      if (meta.levels) {
+        const lv = levelList(I, meta, false);
+        sections.push(section('Level styles', lv.map((item, i) => row('Level ' + item.v, [
+          ctlColor('lc:' + i, item.color || '#f0b44c'),
+          ctlSelect('ls:' + i, item.style || 2, LINE_STYLES),
+          ctlSelect('lw:' + i, item.width || 1, [[1, '1'], [2, '2']]),
+          ctlCheck('ll:' + i, item.label !== false, 'Label')
+        ]))));
+      }
+      return sections;
+    }
+    if (tab === 'visibility') {
+      return [section('Visibility', [
+        row('', [], 'Show this indicator only between the chosen intervals, like TradingView.'),
+        row('From interval', [ctlSelect('visFrom', vis.from || 0, VIS_OPTS)]),
+        row('To interval', [ctlSelect('visTo', vis.to || 0, VIS_OPTS)])
+      ])];
+    }
+    const inputs = (meta.inputs || []).map(inp => {
+      if (inp.type === 'bool') return row(inp.label, [ctlCheck(inp.k, inp.get ? inp.get() : !!I[inp.k])]);
+      if (inp.type === 'sel') return row(inp.label, [ctlSelect(inp.k, inp.get ? inp.get() : I[inp.k], inp.opts)]);
+      const v = inp.get ? inp.get() : (I[inp.k] != null ? I[inp.k] : '');
+      return row(inp.label, [ctlNum(inp.k, v, inp.step || 1, inp.min != null ? inp.min : null, null)]);
+    });
+    if (!inputs.length) inputs.push(row('', [], 'This indicator has no numeric inputs.'));
+    const sections = [section('Inputs', inputs)];
+    if (meta.levels) {
+      const lv = levelList(I, meta, true);
+      sections.push(section('Levels', lv.map((item, i) => row('Level ' + (i + 1), [
+        ctlNum('lvl:' + i, item.v, null, null, null),
+        ctlButton('lvlDel:' + i, 'Remove')
+      ], null, String(i))).concat([
+        row('', [ctlButton('lvlAdd', 'Add level')]),
+        row('', [], 'Add as many as you want (for example RSI 36, 46, 56, 65).')
+      ]), 'lvlList'));
+    }
+    sections.push(section('Precision', [row('Precision', [ctlSelect('indPrec', I.prec[key] == null ? 'default' : String(I.prec[key]), PREC)])]));
+    return sections;
+  }
+  function indSchema(key, tab) {
+    const S = settings(), I = S.ind; if (!I) return null;
+    ensureInd(I);
+    indKey = key || indKey; indTab = tab || indTab || 'inputs';
+    const meta = indMeta(indKey, I); if (!meta) return null;
+    return {
+      tab: indTab,
+      title: meta.name,
+      subtitle: 'Inputs, style and visibility. Changes apply on the chart immediately.',
+      tabs: IND_TABS.map(t => ({ id: t[0], name: t[1] })),
+      sections: indSections(I, meta, indKey, indTab)
+    };
+  }
+  function applyInd() {
+    save();
+    if (typeof window.updateIndicators === 'function') window.updateIndicators(true);
+    if (window.TVUI && window.TVUI.renderObjects) window.TVUI.renderObjects();
+  }
+  function setLvlStyle(I, meta, i, patch) {
+    if (!meta.levels) return false;
+    if (meta.levels === 'rsiLevels') {
+      const lv = rsiLevels(I); if (!lv[i]) return false;
+      Object.assign(lv[i], patch); I.rsiLevelStyle = lv; I.rsiLevels = lv.map(x => x.v);
+    } else if (I[meta.levels] && I[meta.levels][i]) Object.assign(I[meta.levels][i], patch);
+    else return false;
+    return true;
+  }
+  function setPlot(I, meta, id, patch) {
+    const plot = (meta.plots || []).find(p => p.id === id) || {};
+    I.style[id] = Object.assign({}, plotStyle(I, id, plot.def), patch);
+    if (patch.color != null && plot.onColor) plot.onColor(patch.color);
+    return true;
+  }
+  const indHandlers = {
+    input(ctx, value) {
+      const inp = (ctx.meta.inputs || []).find(x => x.k === ctx.id); if (!inp) return false;
+      if (inp.type === 'bool') { if (inp.set) inp.set(!!value); else ctx.I[ctx.id] = !!value; return true; }
+      if (inp.type === 'sel') { if (inp.set) inp.set(value); return true; }
+      const v = Number(value); if (inp.set) inp.set(v); else ctx.I[ctx.id] = v; return false;
+    },
+    indPrec(ctx, value) { ctx.I.prec[ctx.key] = value === 'default' ? 'default' : +value; return true; },
+    lvlAdd(ctx) {
+      if (!ctx.meta.levels) return false;
+      if (ctx.meta.levels === 'rsiLevels') {
+        const lv = rsiLevels(ctx.I); lv.push({ v: 50, style: 2, width: 1, label: true });
+        ctx.I.rsiLevels = lv.map(x => x.v); ctx.I.rsiLevelStyle = lv;
+      } else ctx.I[ctx.meta.levels] = (ctx.I[ctx.meta.levels] || []).concat([{ v: 50, style: 2, width: 1, label: true }]);
+      return true;
+    },
+    lvl(ctx, value) {
+      const i = +ctx.rest, v = Number(value);
+      if (ctx.meta.levels === 'rsiLevels') {
+        const lv = rsiLevels(ctx.I); if (lv[i]) lv[i].v = v;
+        ctx.I.rsiLevels = lv.map(x => x.v); ctx.I.rsiLevelStyle = lv;
+      } else if (ctx.I[ctx.meta.levels] && ctx.I[ctx.meta.levels][i]) ctx.I[ctx.meta.levels][i].v = v;
+      return true;
+    },
+    lvlDel(ctx) {
+      const i = +ctx.rest;
+      if (ctx.meta.levels === 'rsiLevels') {
+        const lv = rsiLevels(ctx.I); lv.splice(i, 1);
+        ctx.I.rsiLevels = lv.map(x => x.v); ctx.I.rsiLevelStyle = lv;
+      } else if (ctx.I[ctx.meta.levels]) ctx.I[ctx.meta.levels].splice(i, 1);
+      return true;
+    },
+    pc(ctx, value) { return setPlot(ctx.I, ctx.meta, ctx.rest, { color: value }); },
+    po(ctx, value) { return setPlot(ctx.I, ctx.meta, ctx.rest, { op: +value }); },
+    pw(ctx, value) { return setPlot(ctx.I, ctx.meta, ctx.rest, { width: +value }); },
+    ps(ctx, value) { return setPlot(ctx.I, ctx.meta, ctx.rest, { style: +value }); },
+    pl(ctx, value) { return setPlot(ctx.I, ctx.meta, ctx.rest, { label: !!value }); },
+    lc(ctx, value) { return setLvlStyle(ctx.I, ctx.meta, +ctx.rest, { color: value }); },
+    ls(ctx, value) { return setLvlStyle(ctx.I, ctx.meta, +ctx.rest, { style: +value }); },
+    lw(ctx, value) { return setLvlStyle(ctx.I, ctx.meta, +ctx.rest, { width: +value }); },
+    ll(ctx, value) { return setLvlStyle(ctx.I, ctx.meta, +ctx.rest, { label: !!value }); },
+    visFrom(ctx, value) { ctx.I.vis[ctx.key] = ctx.I.vis[ctx.key] || {}; ctx.I.vis[ctx.key].from = +value; return false; },
+    visTo(ctx, value) { ctx.I.vis[ctx.key] = ctx.I.vis[ctx.key] || {}; ctx.I.vis[ctx.key].to = +value; return false; }
+  };
+  function indSet(key, id, value) {
+    const S = settings(), I = S.ind; if (!I) return indSchema(key, indTab);
+    ensureInd(I);
+    const k = key || indKey; indKey = k;
+    const meta = indMeta(k, I); if (!meta) return indSchema(k, indTab);
+    const sid = String(id), colon = sid.indexOf(':');
+    const head = colon > 0 ? sid.slice(0, colon) : sid;
+    const ctx = { I: I, meta: meta, key: k, id: sid, rest: colon > 0 ? sid.slice(colon + 1) : '' };
+    const fn = indHandlers[head] || indHandlers.input;
+    fn(ctx, value);
+    applyInd();
+    return indSchema(k, indTab);
+  }
   function openIndicator(key, tab) {
     const S = settings(), I = S.ind; if (!I) return;
     indKey = key || indKey; indTab = tab || indTab || 'inputs';
-    const meta = indMeta(indKey, I); if (!meta) return;
-    I.style = I.style || {}; I.vis = I.vis || {}; I.prec = I.prec || {}; if (I.rsiMaLen == null) I.rsiMaLen = 14;
-    const vis = I.vis[indKey] || {};
-    const modal = $('setModal'), body = $('setBody'); if (!modal || !body) return;
-    const head = modal.querySelector('.mhead h2'); if (head) head.textContent = meta.name;
-    const sub = modal.querySelector('.mhead p'); if (sub) sub.textContent = 'Inputs, style and visibility — the same three tabs as a TradingView indicator.';
-    modal.querySelector('.mbox') && modal.querySelector('.mbox').classList.add('tvset');
-    let pane = '';
-    if (indTab === 'inputs') {
-      pane = (meta.inputs || []).map(inp => {
-        if (inp.type === 'bool') {
-          const on = inp.get ? inp.get() : !!I[inp.k];
-          return prow(inp.label, `<input type="checkbox" data-ib="${inp.k}" ${on ? 'checked' : ''}>`);
-        }
-        if (inp.type === 'sel') {
-          const v = inp.get ? inp.get() : I[inp.k];
-          return prow(inp.label, sel('x', inp.opts, v).replace('id="x"', `data-is="${inp.k}"`));
-        }
-        const v = inp.get ? inp.get() : (I[inp.k] != null ? I[inp.k] : '');
-        return prow(inp.label, `<input class="n" type="number" step="${inp.step || 1}" min="${inp.min != null ? inp.min : ''}" data-in="${inp.k}" value="${v}">`);
-      }).join('') || '<p class="muted small">This indicator has no numeric inputs.</p>';
-      if (meta.levels) {
-        const lv = meta.levels === 'rsiLevels' ? rsiLevels(I) : (I[meta.levels] || (meta.levelDefault || []).map(v => ({ v, style: 2, width: 1, label: true })));
-        if (meta.levels === 'stochLevels' && !I.stochLevels) I.stochLevels = (meta.levelDefault || []).map(v => ({ v, style: 2, width: 1, label: true }));
-        pane += `<h4>Levels</h4><div id="lvlList">${lv.map((lv, i) => prow(`Level ${i + 1}`, `<input class="n" type="number" step="any" data-lv="${i}" value="${lv.v}"><button type="button" class="icon-btn" data-lvdel="${i}" title="Remove">×</button>`)).join('')}</div>
-          <button type="button" class="btn" id="lvlAdd">Add level</button>
-          <p class="muted small">Add as many as you want (for example RSI 36, 46, 56, 65).</p>`;
-      }
-      pane += prow('Precision', sel('indPrec', PREC, I.prec[indKey] == null ? 'default' : String(I.prec[indKey])));
-    } else if (indTab === 'style') {
-      pane = (meta.plots || []).map(p => {
-        const st = plotStyle(I, p.id, p.def);
-        return `<h4>${esc(p.label)}</h4>
-          ${prow('Color', col('x', st.color).replace('id="x"', `data-pc="${p.id}"`) + ' opacity ' + num('x', st.op == null ? 100 : st.op, 1, 1, 100).replace('id="x"', `data-po="${p.id}"`))}
-          ${prow('Line width', sel('x', [[1,'1'],[1.5,'1.5'],[2,'2'],[3,'3'],[4,'4']], st.width || 1).replace('id="x"', `data-pw="${p.id}"`))}
-          ${prow('Line style', sel('x', LINE_STYLES, st.style || 0).replace('id="x"', `data-ps="${p.id}"`))}
-          ${prow('Labels on price scale', `<input type="checkbox" data-pl="${p.id}" ${st.label !== false ? 'checked' : ''}>`)}`;
-      }).join('') || '<p class="muted small">No plots.</p>';
-      if (meta.levels) {
-        const lv = meta.levels === 'rsiLevels' ? rsiLevels(I) : (I[meta.levels] || []);
-        pane += `<h4>Level styles</h4>` + lv.map((item, i) => prow('Level ' + item.v, col('x', item.color || '#f0b44c').replace('id="x"', `data-lc="${i}"`) + ' ' + sel('x', LINE_STYLES, item.style || 2).replace('id="x"', `data-ls="${i}"`) + ' ' + sel('x', [[1,'1'],[2,'2']], item.width || 1).replace('id="x"', `data-lw="${i}"`) + ` <label class="ck">label <input type="checkbox" data-ll="${i}" ${item.label !== false ? 'checked' : ''}></label>`)).join('');
-      }
-    } else {
-      pane = `<h4>Visibility</h4>
-        <p class="muted small">Show this indicator only between the chosen intervals, like TradingView.</p>
-        ${prow('From interval', sel('visFrom', VIS_OPTS, vis.from || 0))}
-        ${prow('To interval', sel('visTo', VIS_OPTS, vis.to || 0))}`;
-    }
-    body.innerHTML = `<div class="tv-set" id="indSet">
-      <nav class="tv-tabs">${['inputs','style','visibility'].map(t => `<button type="button" data-itab="${t}" class="${t === indTab ? 'on' : ''}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</nav>
-      <div class="tv-pane sgrid" id="setPane">${pane}</div>
-    </div>`;
-    body.querySelector('.tv-tabs').onclick = e => { const b = e.target.closest('[data-itab]'); if (b) openIndicator(indKey, b.dataset.itab); };
-    const applyInd = rebuild => { save(); if (typeof window.updateIndicators === 'function') window.updateIndicators(true); if (rebuild) openIndicator(indKey, indTab); if (window.TVUI && TVUI.renderObjects) TVUI.renderObjects(); };
-    const metaInputs = meta.inputs || [];
-    body.querySelectorAll('[data-in]').forEach(el => el.onchange = () => {
-      const inp = metaInputs.find(x => x.k === el.dataset.in); const v = Number(el.value);
-      if (inp && inp.set) inp.set(v); else I[el.dataset.in] = v;
-      applyInd(false);
-    });
-    body.querySelectorAll('[data-ib]').forEach(el => el.onchange = () => {
-      const inp = metaInputs.find(x => x.k === el.dataset.ib);
-      if (inp && inp.set) inp.set(el.checked); else I[el.dataset.ib] = el.checked;
-      applyInd(true);
-    });
-    body.querySelectorAll('[data-is]').forEach(el => el.onchange = () => {
-      const inp = metaInputs.find(x => x.k === el.dataset.is);
-      if (inp && inp.set) inp.set(el.value);
-      applyInd(true);
-    });
-    const prec = $('indPrec'); if (prec) prec.onchange = () => { I.prec[indKey] = prec.value === 'default' ? 'default' : +prec.value; applyInd(true); };
-    if ($('lvlAdd')) $('lvlAdd').onclick = () => {
-      if (meta.levels === 'rsiLevels') {
-        const lv = rsiLevels(I); lv.push({ v: 50, style: 2, width: 1, label: true });
-        I.rsiLevels = lv.map(x => x.v);
-        I.rsiLevelStyle = lv;
-      } else {
-        I[meta.levels] = (I[meta.levels] || []).concat([{ v: 50, style: 2, width: 1, label: true }]);
-      }
-      applyInd(true);
-    };
-    body.querySelectorAll('[data-lv]').forEach(el => el.onchange = () => {
-      const i = +el.dataset.lv, v = Number(el.value);
-      if (meta.levels === 'rsiLevels') {
-        const lv = rsiLevels(I); if (lv[i]) lv[i].v = v;
-        I.rsiLevels = lv.map(x => x.v); I.rsiLevelStyle = lv;
-      } else if (I[meta.levels] && I[meta.levels][i]) I[meta.levels][i].v = v;
-      applyInd(true);
-    });
-    body.querySelectorAll('[data-lvdel]').forEach(el => el.onclick = () => {
-      const i = +el.dataset.lvdel;
-      if (meta.levels === 'rsiLevels') {
-        const lv = rsiLevels(I); lv.splice(i, 1);
-        I.rsiLevels = lv.map(x => x.v); I.rsiLevelStyle = lv;
-      } else if (I[meta.levels]) I[meta.levels].splice(i, 1);
-      applyInd(true);
-    });
-    const bumpStyle = (id, patch) => { I.style[id] = Object.assign({}, plotStyle(I, id, (meta.plots.find(p => p.id === id) || {}).def), patch); applyInd(true); };
-    body.querySelectorAll('[data-pc]').forEach(el => el.oninput = () => {
-      bumpStyle(el.dataset.pc, { color: el.value });
-      const p = meta.plots.find(x => x.id === el.dataset.pc); if (p && p.onColor) p.onColor(el.value);
-    });
-    body.querySelectorAll('[data-po]').forEach(el => el.onchange = () => bumpStyle(el.dataset.po, { op: +el.value }));
-    body.querySelectorAll('[data-pw]').forEach(el => el.onchange = () => bumpStyle(el.dataset.pw, { width: +el.value }));
-    body.querySelectorAll('[data-ps]').forEach(el => el.onchange = () => bumpStyle(el.dataset.ps, { style: +el.value }));
-    body.querySelectorAll('[data-pl]').forEach(el => el.onchange = () => bumpStyle(el.dataset.pl, { label: el.checked }));
-    const setLvlStyle = (i, patch) => {
-      if (meta.levels === 'rsiLevels') {
-        const lv = rsiLevels(I); Object.assign(lv[i], patch); I.rsiLevelStyle = lv; I.rsiLevels = lv.map(x => x.v);
-      } else if (I[meta.levels] && I[meta.levels][i]) Object.assign(I[meta.levels][i], patch);
-      applyInd(true);
-    };
-    body.querySelectorAll('[data-lc]').forEach(el => el.oninput = () => setLvlStyle(+el.dataset.lc, { color: el.value }));
-    body.querySelectorAll('[data-ls]').forEach(el => el.onchange = () => setLvlStyle(+el.dataset.ls, { style: +el.value }));
-    body.querySelectorAll('[data-lw]').forEach(el => el.onchange = () => setLvlStyle(+el.dataset.lw, { width: +el.value }));
-    body.querySelectorAll('[data-ll]').forEach(el => el.onchange = () => setLvlStyle(+el.dataset.ll, { label: el.checked }));
-    if ($('visFrom')) $('visFrom').onchange = () => { I.vis[indKey] = I.vis[indKey] || {}; I.vis[indKey].from = +$('visFrom').value; applyInd(false); };
-    if ($('visTo')) $('visTo').onchange = () => { I.vis[indKey] = I.vis[indKey] || {}; I.vis[indKey].to = +$('visTo').value; applyInd(false); };
-    const tpl = $('setTpl'); if (tpl && tpl.parentElement) tpl.parentElement.style.display = 'none';
-    modal.hidden = false;
+    if (!indMeta(indKey, I)) return;
+    ensureInd(I);
+    if (typeof window !== 'undefined' && window.RTUI && window.RTUI.open) window.RTUI.open('indicatorSettings', indKey, indTab);
   }
-  /* ---------- drawing settings ---------- */
-  let drawTab = 'style';
+
   function fmtTs(t) {
     if (!t) return '';
     try {
@@ -634,67 +674,95 @@
     const n = Date.parse(s);
     return isFinite(n) ? Math.round(n / 1000) : null;
   }
-  function openDrawing(k, i, tab) {
+  function drawingAt(k, i) {
     const h = HOST();
-    const d = (h.draw || (typeof window !== 'undefined' && window.draw));
-    const o = d && d[k] && d[k][i]; if (!o) return;
-    drawTab = tab || drawTab || 'style';
-    const modal = $('setModal'), body = $('setBody'); if (!modal || !body) return;
-    const names = { h: 'Horizontal line', tl: 'Trend line', ray: 'Ray', hray: 'Horizontal ray', vl: 'Vertical line', ch: 'Parallel channel', rect: 'Rectangle', circle: 'Circle', fib: 'Fib retracement', pos: 'Long/Short position', txt: 'Text', emo: 'Icon' };
-    const head = modal.querySelector('.mhead h2'); if (head) head.textContent = names[k] || k;
-    const sub = modal.querySelector('.mhead p'); if (sub) sub.textContent = 'Style, text, coordinates and visibility — same tabs as a TradingView drawing.';
-    modal.querySelector('.mbox') && modal.querySelector('.mbox').classList.add('tvset');
-    o.vis = o.vis || {};
-    let pane = '';
-    if (drawTab === 'style') {
-      pane = `${prow('Color', col('dCol', o.color || '#4c8dff'))}
-        ${prow('Width', sel('dW', [[1,'1'],[1.5,'1.5'],[2,'2'],[3,'3'],[4,'4']], o.width || 1))}
-        ${prow('Line style', sel('dSt', LINE_STYLES, o.style || 0))}
-        ${k === 'tl' || k === 'ray' || k === 'hray' || k === 'h' ? prow('Extend left / right', `${ck('dEL', !!o.extL)} left &nbsp; ${ck('dER', !!o.extR)} right`) : ''}
-        ${k === 'rect' || k === 'circle' || k === 'ch' || k === 'fib' || k === 'pos' ? prow('Fill opacity', num('dFill', o.fill == null ? 20 : o.fill, 1, 0, 100)) : ''}
-        ${prow('Locked', ck('dLock', !!o.lock))}`;
-    } else if (drawTab === 'text') {
-      pane = `${prow('Text', `<input id="dTxt" type="text" value="${esc(o.text || o.label || '')}" style="width:220px">`)}
-        ${prow('Text color', col('dTCol', o.textColor || o.color || '#e8eef8'))}
-        ${prow('Text size', sel('dTSz', [[10,'10'],[12,'12'],[14,'14'],[16,'16'],[20,'20'],[24,'24']], o.fontSize || 12))}
-        ${prow('Bold', ck('dTBold', !!o.bold))}`;
-    } else if (drawTab === 'coords') {
-      pane = `${o.t1 != null ? prow('Time 1', `<input id="dT1" type="text" value="${fmtTs(o.t1)}" style="width:200px">`) : ''}
-        ${o.p1 != null || o.e != null ? prow('Price 1', num('dP1', o.p1 != null ? o.p1 : o.e)) : ''}
-        ${o.t2 != null ? prow('Time 2', `<input id="dT2" type="text" value="${fmtTs(o.t2)}" style="width:200px">`) : ''}
-        ${o.p2 != null ? prow('Price 2', num('dP2', o.p2)) : ''}
-        <p class="muted small">Times are UTC (YYYY-MM-DDTHH:MM:SS).</p>`;
-    } else {
-      pane = `${prow('From interval', sel('dFrom', VIS_OPTS, (o.vis && o.vis.from) || 0))}
-        ${prow('To interval', sel('dTo', VIS_OPTS, (o.vis && o.vis.to) || 0))}`;
-    }
-    body.innerHTML = `<div class="tv-set" id="drawSet">
-      <nav class="tv-tabs">${['style','text','coords','visibility'].map(t => `<button type="button" data-dtab="${t}" class="${t === drawTab ? 'on' : ''}">${t === 'coords' ? 'Coordinates' : t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</nav>
-      <div class="tv-pane sgrid" id="setPane">${pane}</div>
-    </div>`;
-    body.querySelector('.tv-tabs').onclick = e => { const b = e.target.closest('[data-dtab]'); if (b) openDrawing(k, i, b.dataset.dtab); };
-    const touch = () => { if (typeof window.saveDraw === 'function') window.saveDraw(); if (typeof window.layoutSvg === 'function') window.layoutSvg(); if (typeof window.renderStyleBar === 'function') window.renderStyleBar(); };
-    const bind = (id, fn, ev) => { const el = $(id); if (el) el.addEventListener(ev || 'change', e => { fn(e.target); touch(); }); };
-    bind('dCol', el => { o.color = el.value; }, 'input');
-    bind('dW', el => { o.width = +el.value; });
-    bind('dSt', el => { o.style = +el.value; });
-    bind('dEL', el => { o.extL = el.checked; });
-    bind('dER', el => { o.extR = el.checked; });
-    bind('dFill', el => { o.fill = +el.value; });
-    bind('dLock', el => { o.lock = el.checked; });
-    bind('dTxt', el => { o.text = el.value; }, 'input');
-    bind('dTCol', el => { o.textColor = el.value; }, 'input');
-    bind('dTSz', el => { o.fontSize = +el.value; });
-    bind('dTBold', el => { o.bold = el.checked; });
-    bind('dT1', el => { const t = parseTs(el.value); if (t) o.t1 = t; });
-    bind('dT2', el => { const t = parseTs(el.value); if (t) o.t2 = t; });
-    bind('dP1', el => { const v = Number(el.value); if (isFinite(v)) { if (o.p1 != null) o.p1 = v; else o.e = v; } });
-    bind('dP2', el => { const v = Number(el.value); if (isFinite(v)) o.p2 = v; });
-    bind('dFrom', el => { o.vis = o.vis || {}; o.vis.from = +el.value; });
-    bind('dTo', el => { o.vis = o.vis || {}; o.vis.to = +el.value; });
-    const tpl = $('setTpl'); if (tpl && tpl.parentElement) tpl.parentElement.style.display = 'none';
-    modal.hidden = false;
+    const d = h.draw || (typeof window !== 'undefined' && window.draw);
+    return d && d[k] && d[k][i];
   }
+  function drawSections(k, o, tab) {
+    if (tab === 'text') {
+      return [section('Text', [
+        row('Text', [ctlText('dTxt', o.text || o.label || '')]),
+        row('Text color', [ctlColor('dTCol', o.textColor || o.color || '#e8eef8')]),
+        row('Text size', [ctlSelect('dTSz', o.fontSize || 12, [[10, '10'], [12, '12'], [14, '14'], [16, '16'], [20, '20'], [24, '24']])]),
+        row('Bold', [ctlCheck('dTBold', !!o.bold)])
+      ])];
+    }
+    if (tab === 'coords') {
+      const h = HOST();
+      const hint = (h.blind && h.blind()) ? 'Time follows the practice clock (no calendar date).' : 'Times are UTC (YYYY-MM-DDTHH:MM:SS).';
+      const rows = [];
+      if (o.t1 != null) rows.push(row('Time 1', [ctlText('dT1', fmtTs(o.t1))]));
+      if (o.p1 != null || o.e != null) rows.push(row('Price 1', [ctlNum('dP1', o.p1 != null ? o.p1 : o.e)]));
+      if (o.t2 != null) rows.push(row('Time 2', [ctlText('dT2', fmtTs(o.t2))]));
+      if (o.p2 != null) rows.push(row('Price 2', [ctlNum('dP2', o.p2)]));
+      rows.push(row('', [], hint));
+      return [section('Coordinates', rows)];
+    }
+    if (tab === 'visibility') {
+      return [section('Visibility', [
+        row('From interval', [ctlSelect('dFrom', (o.vis && o.vis.from) || 0, VIS_OPTS)]),
+        row('To interval', [ctlSelect('dTo', (o.vis && o.vis.to) || 0, VIS_OPTS)])
+      ])];
+    }
+    const rows = [
+      row('Color', [ctlColor('dCol', o.color || '#4c8dff')]),
+      row('Width', [ctlSelect('dW', o.width || 1, WIDTHS)]),
+      row('Line style', [ctlSelect('dSt', o.style || 0, LINE_STYLES)])
+    ];
+    if (k === 'tl' || k === 'ray' || k === 'hray' || k === 'h') rows.push(row('Extend left / right', [ctlCheck('dEL', !!o.extL, 'Left'), ctlCheck('dER', !!o.extR, 'Right')]));
+    if (k === 'rect' || k === 'circle' || k === 'ch' || k === 'fib' || k === 'pos') rows.push(row('Fill opacity', [ctlNum('dFill', o.fill == null ? 20 : o.fill, 1, 0, 100)]));
+    rows.push(row('Locked', [ctlCheck('dLock', !!o.lock)]));
+    return [section('Style', rows)];
+  }
+  function drawSchema(k, i, tab) {
+    const o = drawingAt(k, i); if (!o) return null;
+    drawTab = tab || drawTab || 'style';
+    o.vis = o.vis || {};
+    return {
+      tab: drawTab,
+      title: DRAW_NAMES[k] || k,
+      subtitle: 'Style, text, coordinates and visibility. Changes apply on the chart immediately.',
+      tabs: DRAW_TABS.map(t => ({ id: t[0], name: t[1] })),
+      sections: drawSections(k, o, drawTab)
+    };
+  }
+  function touchDraw() {
+    if (typeof window.saveDraw === 'function') window.saveDraw();
+    if (typeof window.layoutSvg === 'function') window.layoutSvg();
+    if (typeof window.renderStyleBar === 'function') window.renderStyleBar();
+  }
+  const drawHandlers = {
+    dCol(o, value) { o.color = value; },
+    dW(o, value) { o.width = +value; },
+    dSt(o, value) { o.style = +value; },
+    dEL(o, value) { o.extL = !!value; },
+    dER(o, value) { o.extR = !!value; },
+    dFill(o, value) { o.fill = +value; },
+    dLock(o, value) { o.lock = !!value; },
+    dTxt(o, value) { o.text = value; },
+    dTCol(o, value) { o.textColor = value; },
+    dTSz(o, value) { o.fontSize = +value; },
+    dTBold(o, value) { o.bold = !!value; },
+    dT1(o, value) { const t = parseTs(value); if (t) o.t1 = t; },
+    dT2(o, value) { const t = parseTs(value); if (t) o.t2 = t; },
+    dP1(o, value) { const v = Number(value); if (isFinite(v)) { if (o.p1 != null) o.p1 = v; else o.e = v; } },
+    dP2(o, value) { const v = Number(value); if (isFinite(v)) o.p2 = v; },
+    dFrom(o, value) { o.vis = o.vis || {}; o.vis.from = +value; },
+    dTo(o, value) { o.vis = o.vis || {}; o.vis.to = +value; }
+  };
+  function drawSet(k, i, id, value) {
+    const o = drawingAt(k, i); if (!o) return drawSchema(k, i, drawTab);
+    const fn = drawHandlers[id];
+    if (fn) { fn(o, value); touchDraw(); }
+    return drawSchema(k, i, drawTab);
+  }
+  function openDrawing(k, i, tab) {
+    if (!drawingAt(k, i)) return;
+    drawTab = tab || drawTab || 'style';
+    if (typeof window !== 'undefined' && window.RTUI && window.RTUI.open) window.RTUI.open('drawingSettings', k, +i, drawTab);
+  }
+
   /* ---------- apply look to the live chart ---------- */
   function applyChartOptions(chart, look) {
     if (!chart || !look) return;
@@ -839,6 +907,7 @@
 
   return {
     LOOK, mergeLook, openChart, openIndicator, openDrawing,
+    indSchema, indSet, drawSchema, drawSet,
     schema, set, templates, applyTemplate, saveTemplate, deleteTemplate,
     applyChartOptions, seriesLook, colorPoint, updateCountdown, statusHtml,
     rsiLevels, levelValues, visibleOnTf, plotStyle, indMeta, bind

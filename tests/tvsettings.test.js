@@ -82,6 +82,43 @@ it('schema describes the chart tabs and set writes the same fields the old dialo
   assert.equal(status.hint, 'No event types are switched on.');
 });
 
+it('indicator and drawing schemas write the same fields the old dialog did', () => {
+  const ind = { ma: [{ type: 'ema', len: 9, color: '#e8eef8', on: true }], rsi: true, rsiLen: 14, rsiLevels: [36, 46, 56, 65] };
+  const draw = { h: [{ t1: 1700000000, p1: 1.25, color: '#4c8dff', width: 1, style: 0 }] };
+  let updates = 0, touches = 0;
+  global.document = { getElementById() { return null; } };
+  global.window = {
+    __rt: {
+      settings: { ind: ind, look: {}, costs: {} },
+      draw: draw,
+      saveSettings() {},
+      blind: () => true,
+      fmtTime: () => 'Wed 08:00:00',
+    },
+    updateIndicators() { updates += 1; },
+    saveDraw() { touches += 1; },
+    layoutSvg() { touches += 1; },
+    renderStyleBar() { touches += 1; },
+  };
+  const schema = TVSET.indSchema('ma0', 'inputs');
+  const len = schema.sections.flatMap(s => s.rows).flatMap(r => r.controls).find(c => c.id === '_len');
+  assert.equal(len.value, 9);
+  TVSET.indSet('ma0', '_len', 12);
+  assert.equal(ind.ma[0].len, 12);
+  assert.ok(updates >= 1);
+  const rsi = TVSET.indSchema('rsi', 'inputs');
+  const before = rsi.sections.find(s => s.id === 'lvlList').rows.filter(r => r.id != null).length;
+  TVSET.indSet('rsi', 'lvlAdd', true);
+  const after = TVSET.indSchema('rsi', 'inputs').sections.find(s => s.id === 'lvlList').rows.filter(r => r.id != null).length;
+  assert.equal(after, before + 1);
+  const coords = TVSET.drawSchema('h', 0, 'coords');
+  const t1 = coords.sections.flatMap(s => s.rows).flatMap(r => r.controls).find(c => c.id === 'dT1');
+  assert.equal(t1.value, 'Wed 08:00:00');
+  TVSET.drawSet('h', 0, 'dP1', 2);
+  assert.equal(draw.h[0].p1, 2);
+  assert.ok(touches >= 3);
+});
+
 it('look defaults include every TradingView chart-settings tab field', () => {
   const L = TVSET.LOOK;
   for (const k of ['up','dn','upBorder','dnBorder','upWick','dnWick','bodyOn','borderOn','wickOn','colorOnPrevClose','precision','statusTitle','statusOHLC','statusChg','statusVol','statusIndTitle','countdown','priceLabel','bg','bgGrad','gridVert','gridHorz','crossColor','watermark','fontSize','marginTop','buySellBtns','orderLines','execMarkers']) {

@@ -48,6 +48,12 @@ window.RTUI = {
     queue.push({ name, args })
     void load()
   },
+  close(name?: string) {
+    const drop = name ? [name] : ['indicatorSettings', 'drawingSettings']
+    for (let i = queue.length - 1; i >= 0; i--) {
+      if (drop.indexOf(queue[i].name) >= 0) queue.splice(i, 1)
+    }
+  },
 }
 
 void whenLegacy().then(whenIdle).then(() => load())

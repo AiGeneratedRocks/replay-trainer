@@ -1,8 +1,0 @@
-Stage A scaffold. Vite root is web/, build writes docs/index.html and docs/ui only (emptyOutDir false, wipe docs/ui first).
-Legacy scripts stay classic relative tags. style.css stays in docs/ and loads in @layer legacy, before Astryx. Do not import reset.css.
-#rt-legacy carries data-astryx-theme="app" so the neutral theme's element styles do not restyle the old page. color-scheme on that box stays normal.
-docs/ui/main.js is a tiny loader only. It queues RTUI.open and dynamic-imports the React chunk after rt:ready (dispatched next to window.__rt) and requestIdleCallback (timeout 1500), or immediately on RTUI.open. Astryx CSS is code-split onto that chunk, never a <link> in head. modulePreload stays off.
-Do not reintroduce protect-random. Parity re-seeds Math.random with window.__seed(42) immediately before #startGo.
-Figtree woff2 stays: theme-neutral fonts.css has @font-face, each file is 6–11KB, and the body/heading tokens name Figtree. Nothing paints it until a screen exists; the browser fetches a face only then.
-Root package.json is type module. tests/package.json and docs/package.json are type commonjs so the existing require() tests still run.
-sw.js SHELL lists the loader (ui/main.js) only, not the hashed UI chunk or its CSS. Bump const V when the shell changes.

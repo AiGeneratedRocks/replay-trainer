@@ -59,14 +59,14 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pg.locator('body').click({ position: { x: 10, y: 10 } }); // close menu without applying
 
   try {
-  await pg.evaluate(() => { if (window.TVSET && TVSET.openChart) TVSET.openChart('alerts'); });
-  await pg.waitForSelector('#setPane');
+  await pg.evaluate(() => { if (window.RTUI) RTUI.open('chartSettings', 'alerts'); else if (window.TVSET && TVSET.openChart) TVSET.openChart('alerts'); });
+  await pg.waitForSelector('#chartSettings[open] #setPane');
   const al = await pg.locator('#setPane').innerText();
   ok(/Only active/i.test(al) && /Toast/i.test(al) && /Alert line colour/i.test(al), 'Alerts tab has the full switches');
   await pg.waitForTimeout(150);
   await pg.screenshot({ path: `${SHOTS}/tv5-alerts.png` });
 
-  await pg.evaluate(() => { if (window.TVSET && TVSET.openChart) TVSET.openChart('events'); });
+  await pg.evaluate(() => { if (window.RTUI) RTUI.open('chartSettings', 'events'); else if (window.TVSET && TVSET.openChart) TVSET.openChart('events'); });
   await pg.waitForTimeout(200);
   const ev = await pg.locator('#setPane').innerText();
   ok(/Earnings/i.test(ev) && /Dividends/i.test(ev) && /Splits/i.test(ev) && /News/i.test(ev), 'Events tab has working-type toggles');
@@ -74,6 +74,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   ok(evDisabled === 0, 'Events checkboxes are enabled, disabled=' + evDisabled);
   await pg.screenshot({ path: `${SHOTS}/tv5-events.png` });
   await pg.keyboard.press('Escape');
+  await pg.waitForFunction(() => !document.getElementById('chartSettings'));
   await pg.waitForTimeout(150);
 
   const tools = await pg.evaluate(() => [...document.querySelectorAll('#tools [data-tool]')].map(b => b.dataset.tool));

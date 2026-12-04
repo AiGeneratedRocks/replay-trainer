@@ -39,7 +39,11 @@ async function run(b, name, vp, mobile) {
   await shot('02-chart');
   await pg.evaluate(() => { __rt.marketOrder('long'); __rt.skip(30); __rt.flatten('flatten'); __rt.skip(5); __rt.marketOrder('short'); __rt.skip(20); __rt.flatten('flatten'); });
   await pg.evaluate(() => document.getElementById('tradeBtn').click()); await shot('03-ticket'); await pg.evaluate(() => document.getElementById('tradeBtn').click());
-  await pg.evaluate(() => document.getElementById('setBtn').click()); await shot('04-settings'); await pg.keyboard.press('Escape');
+  await pg.evaluate(() => document.getElementById('setBtn').click());
+  await pg.waitForSelector('#chartSettings[open]', { timeout: 15000 });
+  await shot('04-settings');
+  await pg.keyboard.press('Escape');
+  await pg.waitForFunction(() => !document.getElementById('chartSettings'), null, { timeout: 5000 });
   await pg.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach(m => m.hidden = true));
   await pg.evaluate(() => document.getElementById('anaBtn').click());
   await pg.waitForSelector('#anaModal[open]', { timeout: 15000 }); await shot('05-analytics');

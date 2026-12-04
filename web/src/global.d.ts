@@ -294,6 +294,49 @@ interface RtApi {
   [key: string]: unknown
 }
 
+type ChartValue = boolean | number | string
+
+interface ChartControl {
+  id: string
+  type: 'checkbox' | 'color' | 'number' | 'select' | 'segmented' | 'button'
+  value: ChartValue
+  min?: number
+  max?: number
+  step?: number
+  options?: [string, string][]
+  label?: string
+}
+
+interface ChartRow {
+  label: string
+  hint?: string
+  controls: ChartControl[]
+}
+
+interface ChartSchema {
+  tab: string
+  tabs: { id: string; name: string }[]
+  sections: { title: string; rows: ChartRow[] }[]
+}
+
+interface ChartTemplate {
+  name: string
+  look: Record<string, unknown>
+  tz?: string
+}
+
+interface TvSetApi {
+  schema: (tab?: string) => ChartSchema
+  set: (id: string, value: ChartValue) => ChartSchema
+  templates: () => ChartTemplate[]
+  applyTemplate: (name: string) => ChartSchema
+  saveTemplate: (name: string) => ChartTemplate[]
+  deleteTemplate: (name: string) => ChartTemplate[]
+  openChart: (tab?: string) => void
+  openIndicator: (key: string, tab?: string) => void
+  openDrawing: (key: string, index: number, tab?: string) => void
+}
+
 interface RtUiStub {
   open: (name: string, ...args: unknown[]) => void
 }
@@ -309,4 +352,5 @@ interface Window {
   RTUI?: RtUiApi | RtUiStub
   Feedback?: FeedbackApi
   RT_FEEDBACK?: RtFeedback
+  TVSET?: TvSetApi
 }

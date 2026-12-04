@@ -102,256 +102,346 @@
 
   /* ---------- chart settings ---------- */
   let chartTab = 'symbol';
-  function chartPane(tab) {
+  function ctlCheck(id, value) { return { id: id, type: 'checkbox', value: !!value }; }
+  function ctlColor(id, value, label) {
+    const c = { id: id, type: 'color', value: hex(value) };
+    if (label) c.label = label;
+    return c;
+  }
+  function ctlNum(id, value, step, min, max, label) {
+    const c = { id: id, type: 'number', value: Number(value) };
+    if (step != null) c.step = step;
+    if (min != null) c.min = min;
+    if (max != null) c.max = max;
+    if (label) c.label = label;
+    return c;
+  }
+  function ctlSelect(id, value, options, label) {
+    const c = { id: id, type: 'select', value: value == null ? '' : String(value), options: options.map(o => [String(o[0]), String(o[1])]) };
+    if (label) c.label = label;
+    return c;
+  }
+  function ctlSeg(id, value, options) {
+    return { id: id, type: 'segmented', value: String(value), options: options.map(o => [String(o[0]), String(o[1])]) };
+  }
+  function row(label, controls, hint) {
+    const r = { label: label, controls: controls || [] };
+    if (hint) r.hint = hint;
+    return r;
+  }
+  function section(title, rows) { return { title: title, rows: rows }; }
+
+  function chartSections(tab) {
     const S = settings(), L = mergeLook(S.look), c = S.costs || {};
+    const zones = (typeof window !== 'undefined' && window.TZS) || ['America/Chicago', 'America/New_York', 'UTC'];
     if (tab === 'symbol') {
-      return `<h4>Candle colours</h4>
-        ${prow('Body', `${ck('lkBodyOn', L.bodyOn !== false)} Up ${col('lkUp', L.up)} Down ${col('lkDn', L.dn)}`)}
-        ${prow('Borders', `${ck('lkBorderOn', !!L.borderOn)} Up ${col('lkUpBorder', L.upBorder || L.up)} Down ${col('lkDnBorder', L.dnBorder || L.dn)}`)}
-        ${prow('Wick', `${ck('lkWickOn', L.wickOn !== false)} Up ${col('lkUpWick', L.upWick || L.up)} Down ${col('lkDnWick', L.dnWick || L.dn)}`)}
-        ${prow('Color bars based on previous close', ck('lkPrev', !!L.colorOnPrevClose))}
-        <h4>Precision &amp; timezone</h4>
-        ${prow('Precision', sel('lkPrec', PREC, L.precision == null ? 'default' : String(L.precision)))}
-        ${prow('Time zone', sel('lkTz', (window.TZS || ['America/Chicago','America/New_York','UTC']).map(z => [z, z]), S.tz))}`;
+      return [
+        section('Candle colours', [
+          row('Body', [ctlCheck('lkBodyOn', L.bodyOn !== false), ctlColor('lkUp', L.up, 'Up'), ctlColor('lkDn', L.dn, 'Down')]),
+          row('Borders', [ctlCheck('lkBorderOn', !!L.borderOn), ctlColor('lkUpBorder', L.upBorder || L.up, 'Up'), ctlColor('lkDnBorder', L.dnBorder || L.dn, 'Down')]),
+          row('Wick', [ctlCheck('lkWickOn', L.wickOn !== false), ctlColor('lkUpWick', L.upWick || L.up, 'Up'), ctlColor('lkDnWick', L.dnWick || L.dn, 'Down')]),
+          row('Color bars based on previous close', [ctlCheck('lkPrev', !!L.colorOnPrevClose)])
+        ]),
+        section('Precision & timezone', [
+          row('Precision', [ctlSelect('lkPrec', L.precision == null ? 'default' : String(L.precision), PREC)]),
+          row('Time zone', [ctlSelect('lkTz', S.tz || zones[0], zones.map(z => [z, z]))])
+        ])
+      ];
     }
     if (tab === 'status') {
-      return `<h4>Status line</h4>
-        ${prow('Title (symbol name)', ck('stTitle', L.statusTitle !== false))}
-        ${prow('Open, high, low, close', ck('stOHLC', L.statusOHLC !== false))}
-        ${prow('Change (value / %)', ck('stChg', L.statusChg !== false))}
-        ${prow('Volume', ck('stVol', !!L.statusVol))}
-        <h4>Indicator values</h4>
-        ${prow('Indicator titles', ck('stIndT', L.statusIndTitle !== false))}
-        ${prow('Indicator arguments', ck('stIndA', !!L.statusIndArgs))}
-        ${prow('Indicator values', ck('stIndV', L.statusIndVal !== false))}`;
+      return [
+        section('Status line', [
+          row('Title (symbol name)', [ctlCheck('stTitle', L.statusTitle !== false)]),
+          row('Open, high, low, close', [ctlCheck('stOHLC', L.statusOHLC !== false)]),
+          row('Change (value / %)', [ctlCheck('stChg', L.statusChg !== false)]),
+          row('Volume', [ctlCheck('stVol', !!L.statusVol)])
+        ]),
+        section('Indicator values', [
+          row('Indicator titles', [ctlCheck('stIndT', L.statusIndTitle !== false)]),
+          row('Indicator arguments', [ctlCheck('stIndA', !!L.statusIndArgs)]),
+          row('Indicator values', [ctlCheck('stIndV', L.statusIndVal !== false)])
+        ])
+      ];
     }
     if (tab === 'scales') {
       const mode = L.scale || (L.log ? 'log' : 'regular');
-      return `<h4>Labels</h4>
-        ${prow('Label last price on price scale', ck('scLab', L.priceLabel !== false))}
-        ${prow('High and low price labels', ck('scHL', !!L.highLow))}
-        ${prow('Countdown to bar close', ck('scCd', !!L.countdown))}
-        ${prow('Indicator names on the price scale', ck('scInd', L.indLabels !== false))}
-        <h4>Scale modes</h4>
-        ${prow('Scale', sel('scMode', [['regular','Regular'],['log','Logarithmic'],['pct','Percent'],['index','Indexed to 100']], mode))}
-        ${prow('Lock price to bar ratio', ck('scLock', !!L.lockRatio))}
-        ${prow('Invert scale', ck('scInv', !!L.invert))}
-        ${prow('Scale placement', sel('scSide', [['right','Right'],['left','Left'],['both','Both'],['hidden','Auto / hidden']], L.scaleSide || 'right'))}`;
+      return [
+        section('Labels', [
+          row('Label last price on price scale', [ctlCheck('scLab', L.priceLabel !== false)]),
+          row('High and low price labels', [ctlCheck('scHL', !!L.highLow)]),
+          row('Countdown to bar close', [ctlCheck('scCd', !!L.countdown)]),
+          row('Indicator names on the price scale', [ctlCheck('scInd', L.indLabels !== false)])
+        ]),
+        section('Scale modes', [
+          row('Scale', [ctlSelect('scMode', mode, [['regular', 'Regular'], ['log', 'Logarithmic'], ['pct', 'Percent'], ['index', 'Indexed to 100']])]),
+          row('Lock price to bar ratio', [ctlCheck('scLock', !!L.lockRatio)]),
+          row('Invert scale', [ctlCheck('scInv', !!L.invert)]),
+          row('Scale placement', [ctlSelect('scSide', L.scaleSide || 'right', [['right', 'Right'], ['left', 'Left'], ['both', 'Both'], ['hidden', 'Auto / hidden']])])
+        ])
+      ];
     }
     if (tab === 'canvas') {
-      return `<h4>Background</h4>
-        ${prow('Background', sel('cvBgT', [['solid','Solid'],['gradient','Gradient']], L.bgGrad ? 'gradient' : 'solid') + ' ' + col('cvBg', L.bg) + (L.bgGrad ? ' ' + col('cvBg2', L.bg2 || L.bg) : ''))}
-        <h4>Grid lines</h4>
-        ${prow('Vert grid', ck('cvGV', L.gridVert !== false && L.grid !== false) + ' ' + col('cvGVc', L.gridVColor))}
-        ${prow('Horz grid', ck('cvGH', L.gridHorz !== false && L.grid !== false) + ' ' + col('cvGHc', L.gridHColor))}
-        <h4>Crosshair</h4>
-        ${prow('Crosshair', col('cvXh', L.crossColor) + ' ' + sel('cvXhS', LINE_STYLES, L.crossStyle || 0) + ' ' + sel('cvXhW', [[1,'1'],[2,'2'],[3,'3'],[4,'4']], L.crossWidth || 1))}
-        <h4>Watermark &amp; typography</h4>
-        ${prow('Watermark (symbol)', ck('cvWm', !!L.watermark) + ' opacity ' + num('cvWmO', L.watermarkOp == null ? 12 : L.watermarkOp, 1, 1, 80))}
-        ${prow('Scales font size', sel('cvFs', [[10,'10'],[11,'11'],[12,'12'],[13,'13'],[14,'14'],[16,'16']], L.fontSize || 12))}
-        ${prow('Top margin %', num('cvMT', L.marginTop == null ? 10 : L.marginTop, 1, 0, 40))}
-        ${prow('Bottom margin %', num('cvMB', L.marginBottom == null ? 16 : L.marginBottom, 1, 0, 40))}
-        ${prow('Right offset (bars)', num('cvRO', L.rightOffset == null ? 12 : L.rightOffset, 1, 0, 80))}`;
+      const bg = [ctlSelect('cvBgT', L.bgGrad ? 'gradient' : 'solid', [['solid', 'Solid'], ['gradient', 'Gradient']]), ctlColor('cvBg', L.bg)];
+      if (L.bgGrad) bg.push(ctlColor('cvBg2', L.bg2 || L.bg, 'Second'));
+      return [
+        section('Background', [row('Background', bg)]),
+        section('Grid lines', [
+          row('Vert grid', [ctlCheck('cvGV', L.gridVert !== false && L.grid !== false), ctlColor('cvGVc', L.gridVColor)]),
+          row('Horz grid', [ctlCheck('cvGH', L.gridHorz !== false && L.grid !== false), ctlColor('cvGHc', L.gridHColor)])
+        ]),
+        section('Crosshair', [
+          row('Crosshair', [
+            ctlColor('cvXh', L.crossColor),
+            ctlSelect('cvXhS', L.crossStyle || 0, LINE_STYLES),
+            ctlSelect('cvXhW', L.crossWidth || 1, [[1, '1'], [2, '2'], [3, '3'], [4, '4']])
+          ])
+        ]),
+        section('Watermark & typography', [
+          row('Watermark (symbol)', [ctlCheck('cvWm', !!L.watermark), ctlNum('cvWmO', L.watermarkOp == null ? 12 : L.watermarkOp, 1, 1, 80, 'Opacity')]),
+          row('Scales font size', [ctlSelect('cvFs', L.fontSize || 12, [[10, '10'], [11, '11'], [12, '12'], [13, '13'], [14, '14'], [16, '16']])]),
+          row('Top margin %', [ctlNum('cvMT', L.marginTop == null ? 10 : L.marginTop, 1, 0, 40)]),
+          row('Bottom margin %', [ctlNum('cvMB', L.marginBottom == null ? 16 : L.marginBottom, 1, 0, 40)]),
+          row('Right offset (bars)', [ctlNum('cvRO', L.rightOffset == null ? 12 : L.rightOffset, 1, 0, 80)])
+        ])
+      ];
     }
     if (tab === 'trading') {
-      return `<h4>Trading</h4>
-        ${prow('Buy / Sell buttons', ck('trBS', L.buySellBtns !== false))}
-        ${prow('Order and position lines', ck('trOL', L.orderLines !== false))}
-        ${prow('Executions (trade markers)', ck('trEx', L.execMarkers !== false))}
-        <p class="muted small">The order ticket on the right is the replay trainer ticket. These switches hide its buy/sell buttons, position lines, and fill markers, the same way Supercharts does.</p>`;
+      return [section('Trading', [
+        row('Buy / Sell buttons', [ctlCheck('trBS', L.buySellBtns !== false)]),
+        row('Order and position lines', [ctlCheck('trOL', L.orderLines !== false)]),
+        row('Executions (trade markers)', [ctlCheck('trEx', L.execMarkers !== false)]),
+        row('', [], 'The order ticket on the right is the replay trainer ticket. These switches hide its buy/sell buttons, position lines, and fill markers, the same way Supercharts does.')
+      ])];
     }
     if (tab === 'alerts') {
-      return `<h4>Alerts</h4>
-        ${prow('Show alert lines on the chart', ck('alLines', L.alertLines !== false))}
-        ${prow('Show labels', ck('alLab', L.alertLabels !== false))}
-        ${prow('Extend lines', ck('alExt', L.alertExtend !== false))}
-        ${prow('Only active (unfired) alerts', ck('alAct', !!L.alertOnlyActive))}
-        ${prow('Only this symbol', ck('alSym', L.alertOnlySymbol !== false))}
-        ${prow('Toast when an alert fires', ck('alToast', L.alertToast !== false))}
-        ${prow('Sound when an alert fires', ck('alSnd', L.alertSound !== false))}
-        ${prow('Fire once, then disable', ck('alOnce', L.alertOnce !== false))}
-        ${prow('Alert line colour', col('alCol', L.alertColor || '#f0b44c'))}
-        ${prow('Line width', `<input class="n" id="alW" type="number" min="1" max="4" step="1" value="${L.alertWidth || 1}">`)}
-        ${prow('Line style', `<select id="alSt">${LINE_STYLES.map(([v,n]) => `<option value="${v}" ${+(L.alertStyle||1)===+v?'selected':''}>${n}</option>`).join('')}</select>`)}
-        <p class="muted small">Create alerts from the bell on the right rail, the header bell, or right-click the chart. Lines, toasts and sound follow these switches.</p>`;
+      return [section('Alerts', [
+        row('Show alert lines on the chart', [ctlCheck('alLines', L.alertLines !== false)]),
+        row('Show labels', [ctlCheck('alLab', L.alertLabels !== false)]),
+        row('Extend lines', [ctlCheck('alExt', L.alertExtend !== false)]),
+        row('Only active (unfired) alerts', [ctlCheck('alAct', !!L.alertOnlyActive)]),
+        row('Only this symbol', [ctlCheck('alSym', L.alertOnlySymbol !== false)]),
+        row('Toast when an alert fires', [ctlCheck('alToast', L.alertToast !== false)]),
+        row('Sound when an alert fires', [ctlCheck('alSnd', L.alertSound !== false)]),
+        row('Fire once, then disable', [ctlCheck('alOnce', L.alertOnce !== false)]),
+        row('Alert line colour', [ctlColor('alCol', L.alertColor || '#f0b44c')]),
+        row('Line width', [ctlNum('alW', L.alertWidth || 1, 1, 1, 4)]),
+        row('Line style', [ctlSelect('alSt', L.alertStyle || 1, LINE_STYLES)]),
+        row('', [], 'Create alerts from the bell on the right rail, the header bell, or right-click the chart. Lines, toasts and sound follow these switches.')
+      ])];
     }
     if (tab === 'events') {
-      return `<h4>Events</h4>
-        ${prow('Earnings', ck('evEarn', !!L.evEarn))}
-        ${prow('Dividends', ck('evDiv', !!L.evDiv))}
-        ${prow('Splits', ck('evSplit', !!L.evSplit))}
-        ${prow('News', ck('evNews', !!L.evNews))}
-        ${prow('Ideas', ck('evIdeas', !!L.evIdeas))}
-        <div id="evStatus" class="muted small" style="padding:8px 0 0"></div>
-        <p class="muted small">Earnings, dividends and splits come from the public Yahoo Finance event list when the instrument has a Yahoo symbol (futures such as ES, NQ, CL, GC). Crypto, spot forex and most CFDs have no corporate calendar, so those flags stay empty. News and ideas have no public feed without an API key, so those lists stay honestly empty.</p>`;
+      const status = (window.__rt && typeof window.__rt.describeEvents === 'function') ? window.__rt.describeEvents() : '';
+      return [section('Events', [
+        row('Earnings', [ctlCheck('evEarn', !!L.evEarn)]),
+        row('Dividends', [ctlCheck('evDiv', !!L.evDiv)]),
+        row('Splits', [ctlCheck('evSplit', !!L.evSplit)]),
+        row('News', [ctlCheck('evNews', !!L.evNews)]),
+        row('Ideas', [ctlCheck('evIdeas', !!L.evIdeas)]),
+        row('Status', [], status),
+        row('', [], 'Earnings, dividends and splits come from the public Yahoo Finance event list when the instrument has a Yahoo symbol (futures such as ES, NQ, CL, GC). Crypto, spot forex and most CFDs have no corporate calendar, so those flags stay empty. News and ideas have no public feed without an API key, so those lists stay honestly empty.')
+      ])];
     }
-    /* Replay / costs — trainer-only tab so costs stay available */
-    const COST_LBL = window.COST_LBL || { crypto: ['Crypto', '% / side'], forex: ['Forex', '$ / lot'], futures: ['Futures', '$ / contract'], cfd: ['CFD', '$ / unit'] };
-    const modes = c.modes || {}, fd = c.funding || {};
-    const costRows = Object.keys(COST_LBL).map(k => { const m = modes[k] || (k === 'crypto' ? 'pct' : 'unit');
-      return prow(COST_LBL[k][0], `<span class="cmode"><input class="n" type="number" step="any" min="0" data-c="${k}" value="${c[k] != null ? c[k] : 0}"><select data-cm="${k}"><option value="pct" ${m === 'pct' ? 'selected' : ''}>% of notional / side</option><option value="unit" ${m === 'unit' ? 'selected' : ''}>$ per contract / lot / side</option></select></span>`); }).join('');
-    return `<h4>Trading costs</h4>
-      ${prow('Charge commissions', ck('cOn', !!(c && c.on)))}
-      ${costRows}
-      ${prow('Crypto overnight funding', ck('fOn', !!fd.on))}
-      ${prow('Funding rate', `<span class="cmode"><input class="n" type="number" step="any" id="fRate" value="${fd.rate ?? 0.01}"><span class="muted">% every</span><input class="n" type="number" step="1" min="1" id="fEvery" value="${fd.every ?? 8}" style="width:56px"><span class="muted">h</span><select id="fMode"><option value="perp" ${fd.mode !== 'fee' ? 'selected' : ''}>Perp (longs pay, shorts get)</option><option value="fee" ${fd.mode === 'fee' ? 'selected' : ''}>Swap fee (both sides pay)</option></select></span>`)}
-      <p class="muted small">A prop challenge with its own fees (Breakout 0.04%/side, Tradeify 247 and Breakout 0.033%/day swap) uses those while it runs. The session summary and journal show gross P&amp;L, spread, commission, funding and net.</p>
-      ${prow('Spread × typical', `<div class="seg tiny" id="sprSeg">${[0,1,1.5,2,3].map(v => `<button type="button" data-v="${v}" class="${(c.spread || 0) == v ? 'on' : ''}">${v === 0 ? 'Off' : v + '×'}</button>`).join('')}</div>`)}
-      <h4>Layout</h4>
-      ${prow('Charts', `<div class="seg tiny" id="lkLay"><button type="button" data-v="single" class="${L.layout !== 'dual' ? 'on' : ''}">1 chart</button><button type="button" data-v="dual" class="${L.layout === 'dual' ? 'on' : ''}">2 charts</button></div>`)}
-      ${prow('Second chart interval', `<select id="lkTf2">${(window.Intervals ? window.Intervals.allTime() : [60,180,300,900,3600,86400]).map(v => `<option value="${v}" ${Number(L.tf2) === Number(v) ? 'selected' : ''}>${window.Intervals ? Intervals.name(v) : v}</option>`).join('')}</select>`)}
-      <p class="muted small">This Replay tab is only in the trainer (commissions, spread, 1-or-2 charts). Everything else matches Supercharts chart settings.</p>`;
+    const labels = (typeof window !== 'undefined' && window.COST_LBL) || { crypto: ['Crypto', '% / side'], forex: ['Forex', '$ / lot'], futures: ['Futures', '$ / contract'], cfd: ['CFD', '$ / unit'] };
+    const modes = c.modes || {};
+    const fd = Object.assign({ on: false, rate: 0.01, every: 8, mode: 'perp' }, c.funding || {});
+    const modeOpts = [['pct', '% of notional / side'], ['unit', '$ per contract / lot / side']];
+    const costRows = Object.keys(labels).map(k => {
+      const m = modes[k] || (k === 'crypto' ? 'pct' : 'unit');
+      return row(labels[k][0], [
+        ctlNum('c-' + k, c[k] != null ? c[k] : 0, 0.01, 0, null, 'Amount'),
+        ctlSelect('cm-' + k, m, modeOpts, 'Mode')
+      ]);
+    });
+    const listed = (typeof window !== 'undefined' && window.Intervals && typeof window.Intervals.allTime === 'function') ? window.Intervals.allTime() : null;
+    const tfOpts = listed
+      ? listed.filter(it => it && it.sec).map(it => [it.sec, it.label || window.Intervals.name(it.sec)])
+      : [[60, '1m'], [180, '3m'], [300, '5m'], [900, '15m'], [3600, '1h'], [86400, '1D']];
+    return [
+      section('Trading costs', [
+        row('Charge commissions', [ctlCheck('cOn', !!(c && c.on))]),
+        ...costRows,
+        row('Crypto overnight funding', [ctlCheck('fOn', !!fd.on)]),
+        row('Funding rate', [
+          ctlNum('fRate', fd.rate, 0.01, null, null, 'Rate %'),
+          ctlNum('fEvery', fd.every, 1, 1, null, 'Every (hours)'),
+          ctlSelect('fMode', fd.mode === 'fee' ? 'fee' : 'perp', [['perp', 'Perp (longs pay, shorts get)'], ['fee', 'Swap fee (both sides pay)']], 'Mode')
+        ]),
+        row('', [], 'A prop challenge with its own fees (Breakout 0.04%/side, Tradeify 247 and Breakout 0.033%/day swap) uses those while it runs. The session summary and journal show gross P&L, spread, commission, funding and net.'),
+        row('Spread × typical', [ctlSeg('sprSeg', (c.spread || 0), [[0, 'Off'], [1, '1×'], [1.5, '1.5×'], [2, '2×'], [3, '3×']])])
+      ]),
+      section('Layout', [
+        row('Charts', [ctlSeg('lkLay', L.layout === 'dual' ? 'dual' : 'single', [['single', '1 chart'], ['dual', '2 charts']])]),
+        row('Second chart interval', [ctlSelect('lkTf2', L.tf2 == null ? 900 : L.tf2, tfOpts)]),
+        row('', [], 'This Replay tab is only in the trainer (commissions, spread, 1-or-2 charts). Everything else matches Supercharts chart settings.')
+      ])
+    ];
   }
 
-  function bindChartPane(tab) {
-    const S = settings(), L = S.look, c = S.costs;
-    const set = (id, fn, ev) => { const el = $(id); if (!el) return; el.addEventListener(ev || (el.type === 'color' || el.type === 'number' ? 'input' : 'change'), e => { fn(e.target); save(); apply(); if (tab === 'canvas' && (id === 'cvBgT')) openChart(tab); }); };
-    if (tab === 'symbol') {
-      set('lkBodyOn', el => { L.bodyOn = el.checked; });
-      set('lkUp', el => { L.up = el.value; });
-      set('lkDn', el => { L.dn = el.value; });
-      set('lkBorderOn', el => { L.borderOn = el.checked; });
-      set('lkUpBorder', el => { L.upBorder = el.value; });
-      set('lkDnBorder', el => { L.dnBorder = el.value; });
-      set('lkWickOn', el => { L.wickOn = el.checked; });
-      set('lkUpWick', el => { L.upWick = el.value; });
-      set('lkDnWick', el => { L.dnWick = el.value; });
-      set('lkPrev', el => { L.colorOnPrevClose = el.checked; if (typeof window.setChartData === 'function' && window.__rt && window.__rt.S) window.setChartData(); });
-      set('lkPrec', el => { L.precision = el.value === 'default' ? 'default' : +el.value; if (window.__rt && window.__rt.remakeSeries) window.__rt.remakeSeries(); });
-      set('lkTz', el => { S.tz = el.value; });
+  function schema(tab) {
+    if (tab) chartTab = tab;
+    return {
+      tab: chartTab,
+      tabs: TABS.map(([id, name]) => ({ id: id, name: name })),
+      sections: chartSections(chartTab)
+    };
+  }
+
+  function fundingBag() {
+    const c = settings().costs;
+    if (!c) return null;
+    c.funding = Object.assign({ on: false, rate: 0.01, every: 8, mode: 'perp' }, c.funding || {});
+    return c.funding;
+  }
+  function flag(key) {
+    return v => { settings().look[key] = !!v; };
+  }
+  function eventFlag(key) {
+    return v => {
+      settings().look[key] = !!v;
+      if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents();
+    };
+  }
+  const HANDLERS = {
+    lkBodyOn: flag('bodyOn'),
+    lkUp: v => { settings().look.up = v; },
+    lkDn: v => { settings().look.dn = v; },
+    lkBorderOn: flag('borderOn'),
+    lkUpBorder: v => { settings().look.upBorder = v; },
+    lkDnBorder: v => { settings().look.dnBorder = v; },
+    lkWickOn: flag('wickOn'),
+    lkUpWick: v => { settings().look.upWick = v; },
+    lkDnWick: v => { settings().look.dnWick = v; },
+    lkPrev: v => {
+      settings().look.colorOnPrevClose = !!v;
+      if (typeof window.setChartData === 'function' && window.__rt && window.__rt.S) window.setChartData();
+    },
+    lkPrec: v => {
+      settings().look.precision = v === 'default' ? 'default' : +v;
+      if (window.__rt && window.__rt.remakeSeries) window.__rt.remakeSeries();
+    },
+    lkTz: v => { settings().tz = v; },
+    stTitle: flag('statusTitle'),
+    stOHLC: flag('statusOHLC'),
+    stChg: flag('statusChg'),
+    stVol: flag('statusVol'),
+    stIndT: flag('statusIndTitle'),
+    stIndA: flag('statusIndArgs'),
+    stIndV: flag('statusIndVal'),
+    scLab: flag('priceLabel'),
+    scHL: flag('highLow'),
+    scCd: v => { settings().look.countdown = !!v; updateCountdown(); },
+    scInd: flag('indLabels'),
+    scMode: v => { const L = settings().look; L.scale = v; L.log = v === 'log'; L.logTouched = true; },
+    scLock: flag('lockRatio'),
+    scInv: flag('invert'),
+    scSide: v => { settings().look.scaleSide = v; },
+    cvBgT: v => { settings().look.bgGrad = v === 'gradient'; },
+    cvBg: v => { settings().look.bg = v; },
+    cvBg2: v => { settings().look.bg2 = v; },
+    cvGV: v => { const L = settings().look; L.gridVert = !!v; L.grid = !!(L.gridVert || L.gridHorz); },
+    cvGH: v => { const L = settings().look; L.gridHorz = !!v; L.grid = !!(L.gridVert || L.gridHorz); },
+    cvGVc: v => { settings().look.gridVColor = v; },
+    cvGHc: v => { settings().look.gridHColor = v; },
+    cvXh: v => { settings().look.crossColor = v; },
+    cvXhS: v => { settings().look.crossStyle = +v; },
+    cvXhW: v => { settings().look.crossWidth = +v; },
+    cvWm: flag('watermark'),
+    cvWmO: v => { settings().look.watermarkOp = +v; },
+    cvFs: v => { settings().look.fontSize = +v; },
+    cvMT: v => { settings().look.marginTop = +v; },
+    cvMB: v => { settings().look.marginBottom = +v; },
+    cvRO: v => { settings().look.rightOffset = +v; },
+    trBS: flag('buySellBtns'),
+    trOL: flag('orderLines'),
+    trEx: flag('execMarkers'),
+    alCol: v => { settings().look.alertColor = v; },
+    alW: v => { settings().look.alertWidth = +v || 1; },
+    alSt: v => { settings().look.alertStyle = +v; },
+    alLines: flag('alertLines'),
+    alLab: flag('alertLabels'),
+    alExt: flag('alertExtend'),
+    alAct: flag('alertOnlyActive'),
+    alSym: flag('alertOnlySymbol'),
+    alToast: flag('alertToast'),
+    alSnd: flag('alertSound'),
+    alOnce: flag('alertOnce'),
+    evEarn: eventFlag('evEarn'),
+    evDiv: eventFlag('evDiv'),
+    evSplit: eventFlag('evSplit'),
+    evNews: eventFlag('evNews'),
+    evIdeas: eventFlag('evIdeas'),
+    cOn: v => { const c = settings().costs; if (c) c.on = !!v; },
+    fOn: v => { const f = fundingBag(); if (f) f.on = !!v; },
+    fRate: v => { const f = fundingBag(); if (f) f.rate = Number(v); },
+    fEvery: v => { const f = fundingBag(); if (f) f.every = Number(v); },
+    fMode: v => { const f = fundingBag(); if (f) f.mode = v; },
+    sprSeg: v => { const c = settings().costs; if (c) c.spread = Number(v); },
+    lkLay: v => { settings().look.layout = v; },
+    lkTf2: v => { settings().look.tf2 = +v; }
+  };
+
+  function set(id, value) {
+    const S = settings();
+    if (!S.look) return schema();
+    const c = S.costs;
+    let applied = false;
+    if (HANDLERS[id]) { HANDLERS[id](value); applied = true; }
+    else if (c && id.indexOf('c-') === 0) {
+      const v = Number(value);
+      if (v >= 0) { c[id.slice(2)] = v; applied = true; }
+    } else if (c && id.indexOf('cm-') === 0) {
+      c.modes = Object.assign({}, c.modes || {}, { [id.slice(3)]: value });
+      applied = true;
     }
-    if (tab === 'status') {
-      set('stTitle', el => { L.statusTitle = el.checked; });
-      set('stOHLC', el => { L.statusOHLC = el.checked; });
-      set('stChg', el => { L.statusChg = el.checked; });
-      set('stVol', el => { L.statusVol = el.checked; });
-      set('stIndT', el => { L.statusIndTitle = el.checked; });
-      set('stIndA', el => { L.statusIndArgs = el.checked; });
-      set('stIndV', el => { L.statusIndVal = el.checked; });
-    }
-    if (tab === 'scales') {
-      set('scLab', el => { L.priceLabel = el.checked; });
-      set('scHL', el => { L.highLow = el.checked; });
-      set('scCd', el => { L.countdown = el.checked; updateCountdown(); });
-      set('scInd', el => { L.indLabels = el.checked; });
-      set('scMode', el => { L.scale = el.value; L.log = el.value === 'log'; L.logTouched = true; });
-      set('scLock', el => { L.lockRatio = el.checked; });
-      set('scInv', el => { L.invert = el.checked; });
-      set('scSide', el => { L.scaleSide = el.value; });
-    }
-    if (tab === 'canvas') {
-      set('cvBgT', el => { L.bgGrad = el.value === 'gradient'; });
-      set('cvBg', el => { L.bg = el.value; });
-      set('cvBg2', el => { L.bg2 = el.value; });
-      set('cvGV', el => { L.gridVert = el.checked; L.grid = !!(L.gridVert || L.gridHorz); });
-      set('cvGH', el => { L.gridHorz = el.checked; L.grid = !!(L.gridVert || L.gridHorz); });
-      set('cvGVc', el => { L.gridVColor = el.value; });
-      set('cvGHc', el => { L.gridHColor = el.value; });
-      set('cvXh', el => { L.crossColor = el.value; });
-      set('cvXhS', el => { L.crossStyle = +el.value; });
-      set('cvXhW', el => { L.crossWidth = +el.value; });
-      set('cvWm', el => { L.watermark = el.checked; });
-      set('cvWmO', el => { L.watermarkOp = +el.value; });
-      set('cvFs', el => { L.fontSize = +el.value; });
-      set('cvMT', el => { L.marginTop = +el.value; });
-      set('cvMB', el => { L.marginBottom = +el.value; });
-      set('cvRO', el => { L.rightOffset = +el.value; });
-    }
-    if (tab === 'trading') {
-      set('trBS', el => { L.buySellBtns = el.checked; });
-      set('trOL', el => { L.orderLines = el.checked; });
-      set('trEx', el => { L.execMarkers = el.checked; });
-    }
-    if (tab === 'alerts') {
-      set('alCol', el => { L.alertColor = el.value; });
-      set('alW', el => { L.alertWidth = +el.value || 1; });
-      set('alSt', el => { L.alertStyle = +el.value; });
-      set('alLines', el => { L.alertLines = el.checked; });
-      set('alLab', el => { L.alertLabels = el.checked; });
-      set('alExt', el => { L.alertExtend = el.checked; });
-      set('alAct', el => { L.alertOnlyActive = el.checked; });
-      set('alSym', el => { L.alertOnlySymbol = el.checked; });
-      set('alToast', el => { L.alertToast = el.checked; });
-      set('alSnd', el => { L.alertSound = el.checked; });
-      set('alOnce', el => { L.alertOnce = el.checked; });
-    }
-    if (tab === 'events') {
-      set('evEarn', el => { L.evEarn = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
-      set('evDiv', el => { L.evDiv = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
-      set('evSplit', el => { L.evSplit = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
-      set('evNews', el => { L.evNews = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
-      set('evIdeas', el => { L.evIdeas = el.checked; if (window.__rt && window.__rt.loadEvents) window.__rt.loadEvents(); });
-      if (window.__rt && window.__rt.describeEvents) {
-        const st = $('evStatus'); if (st) st.textContent = window.__rt.describeEvents();
-      }
-    }
-    if (tab === 'replay' && c) {
-      const el = $('cOn'); if (el) el.onchange = e => { c.on = e.target.checked; save(); apply(); };
-      document.querySelectorAll('#setPane [data-c]').forEach(x => x.onchange = () => { const v = Number(x.value); if (v >= 0) { c[x.dataset.c] = v; save(); apply(); } });
-      document.querySelectorAll('#setPane [data-cm]').forEach(x => x.onchange = () => { c.modes = Object.assign({}, c.modes, { [x.dataset.cm]: x.value }); save(); apply(); });
-      c.funding = Object.assign({ on: false, rate: 0.01, every: 8, mode: 'perp' }, c.funding || {});
-      const fon = $('fOn'); if (fon) fon.onchange = e => { c.funding.on = e.target.checked; save(); apply(); };
-      [['fRate', 'rate'], ['fEvery', 'every'], ['fMode', 'mode']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { c.funding[k] = k === 'mode' ? el.value : Number(el.value); save(); apply(); }; });
-      const spr = $('sprSeg'); if (spr) spr.onclick = e => { const b = e.target.closest('button'); if (!b) return; spr.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); c.spread = Number(b.dataset.v); save(); apply(); };
-      const lay = $('lkLay'); if (lay) lay.onclick = e => { const b = e.target.closest('button'); if (!b) return; lay.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); L.layout = b.dataset.v; save(); apply(); };
-      const tf2 = $('lkTf2'); if (tf2) tf2.onchange = e => { L.tf2 = +e.target.value; save(); apply(); };
-    }
+    if (applied) { save(); apply(); }
+    return schema();
   }
 
   function templates() {
     try { return JSON.parse(localStorage.getItem('rt-chartTpl') || '[]'); } catch (e) { return []; }
   }
   function saveTemplates(arr) { try { localStorage.setItem('rt-chartTpl', JSON.stringify(arr)); } catch (e) {} }
+  function saveTemplate(name) {
+    const n = String(name || '').trim();
+    if (!n) return templates();
+    const S = settings();
+    const arr = templates();
+    arr.push({ name: n, look: JSON.parse(JSON.stringify(S.look || {})), tz: S.tz });
+    saveTemplates(arr);
+    return templates();
+  }
+  // Last save with this name wins. deleteTemplate removes every copy of that name.
+  function deleteTemplate(name) {
+    saveTemplates(templates().filter(t => t && t.name !== name));
+    return templates();
+  }
+  function applyTemplate(name) {
+    const S = settings();
+    const L = S.look;
+    if (!L) return schema();
+    if (name === 'defaults') {
+      const keep = { ctype: L.ctype, layout: L.layout, tf2: L.tf2 };
+      Object.keys(LOOK).forEach(k => { L[k] = LOOK[k]; });
+      Object.assign(L, keep);
+      L.log = true;
+      L.scale = 'log';
+      save(); apply();
+    } else {
+      const arr = templates();
+      let t = null;
+      for (let i = 0; i < arr.length; i++) if (arr[i] && arr[i].name === name) t = arr[i];
+      if (t && t.look) {
+        Object.assign(L, t.look);
+        if (t.tz) S.tz = t.tz;
+        save(); apply();
+      }
+    }
+    return schema();
+  }
 
   function openChart(tab) {
     chartTab = tab || chartTab || 'symbol';
-    const modal = $('setModal'), body = $('setBody'); if (!modal || !body) return;
-    const head = modal.querySelector('.mhead h2'); if (head) head.textContent = 'Chart settings';
-    const sub = modal.querySelector('.mhead p'); if (sub) sub.textContent = 'Same tabs as TradingView Supercharts. Changes apply immediately and sync to your other devices.';
-    modal.querySelector('.mbox') && modal.querySelector('.mbox').classList.add('tvset');
-    body.innerHTML = `<div class="tv-set" id="chartSet">
-      <nav class="tv-tabs" id="setTabs">${TABS.map(([id, name]) => `<button type="button" data-tab="${id}" class="${id === chartTab ? 'on' : ''}">${name}</button>`).join('')}</nav>
-      <div class="tv-pane sgrid" id="setPane">${chartPane(chartTab)}</div>
-    </div>`;
-    const foot = modal.querySelector('.mfoot .grow');
-    if (foot && !foot.querySelector('#setTpl')) {
-      foot.innerHTML = `<div class="tpl-wrap"><button class="btn" id="setTpl" type="button">Template ▾</button>
-        <div id="setTplMenu" class="tv-fly" hidden>
-          <button type="button" data-tpl="save">Save as…</button>
-          <button type="button" data-tpl="defaults">Apply defaults</button>
-          <div class="sep"></div>
-          ${templates().map((t, i) => `<button type="button" data-tpl-apply="${i}">${esc(t.name)}</button>`).join('') || '<div class="muted small" style="padding:6px 10px">No saved templates yet</div>'}
-        </div></div>`;
-    }
-    $('setTabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return; openChart(b.dataset.tab); };
-    bindChartPane(chartTab);
-    const tplBtn = $('setTpl'), tplMenu = $('setTplMenu');
-    if (tplBtn && tplMenu) {
-      tplBtn.onclick = ev => { ev.stopPropagation(); tplMenu.hidden = !tplMenu.hidden; };
-      tplMenu.onclick = ev => {
-        const b = ev.target.closest('button'); if (!b) return;
-        tplMenu.hidden = true;
-        if (b.dataset.tpl === 'save') {
-          const name = prompt('Template name', 'My chart');
-          if (!name) return;
-          const arr = templates();
-          arr.push({ name, look: JSON.parse(JSON.stringify(settings().look || {})), tz: settings().tz });
-          saveTemplates(arr);
-        } else if (b.dataset.tpl === 'defaults') {
-          const L = settings().look, keep = { ctype: L.ctype, layout: L.layout, tf2: L.tf2 };
-          Object.keys(LOOK).forEach(k => { L[k] = LOOK[k]; });
-          Object.assign(L, keep);
-          L.log = true; L.scale = 'log';
-          save(); apply(); openChart(chartTab);
-        } else if (b.dataset.tplApply != null) {
-          const t = templates()[+b.dataset.tplApply];
-          if (t && t.look) { Object.assign(settings().look, t.look); if (t.tz) settings().tz = t.tz; save(); apply(); openChart(chartTab); }
-        }
-      };
-    }
-    const tpl = $('setTpl'); if (tpl) tpl.parentElement && (tpl.parentElement.style.display = '');
-    modal.hidden = false;
-    if (window.Icons) Icons.hydrate(modal);
+    if (typeof window !== 'undefined' && window.RTUI && window.RTUI.open) window.RTUI.open('chartSettings', chartTab);
   }
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -749,6 +839,7 @@
 
   return {
     LOOK, mergeLook, openChart, openIndicator, openDrawing,
+    schema, set, templates, applyTemplate, saveTemplate, deleteTemplate,
     applyChartOptions, seriesLook, colorPoint, updateCountdown, statusHtml,
     rsiLevels, levelValues, visibleOnTf, plotStyle, indMeta, bind
   };

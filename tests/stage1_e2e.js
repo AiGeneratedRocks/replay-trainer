@@ -156,9 +156,18 @@ async function open(b, vp, qs) {
   await pg.waitForFunction(() => !document.querySelector('dialog[open]'));
   ok(!(await pg.locator('dialog[open]').count()), 'Escape closes feedback');
 
-  await pg.evaluate(() => { window.__rt.TVSET.openChart('replay'); });
-  await pg.waitForTimeout(300);
+  await pg.evaluate(() => { window.RTUI.open('chartSettings', 'replay'); });
+  await pg.waitForSelector('#setPane [data-cm="futures"]', { timeout: 15000 });
   ok(await pg.isVisible('#setPane [data-cm="futures"]') && await pg.isVisible('#fOn'), 'settings have % vs fixed commission and a funding toggle');
+  await pg.locator('#cm-futures').click();
+  await pg.getByRole('option', { name: '% of notional / side' }).click();
+  await pg.locator('#fOn input').check();
+  await pg.fill('#fRate', '0.05'); await pg.locator('#fRate').press('Enter');
+  await pg.click('#lkLay [data-v="dual"]');
+  const costs = await pg.evaluate(() => ({ mode: __rt.settings.costs.modes.futures, fund: !!__rt.settings.costs.funding.on, rate: __rt.settings.costs.funding.rate, layout: __rt.settings.look.layout, dual: document.body.classList.contains('dual') }));
+  ok(costs.mode === 'pct' && costs.fund && costs.rate === 0.05 && costs.layout === 'dual' && costs.dual, 'replay tab sets commission mode, funding and a 2-chart layout');
+  await pg.click('#chartSetDone');
+  await pg.waitForFunction(() => !document.getElementById('chartSettings'));
   await pg.screenshot({ path: `${SHOTS}/stage1-cost-settings.png` });
   // CFD proxy for short futures history
   const px = await pg.evaluate(async () => {

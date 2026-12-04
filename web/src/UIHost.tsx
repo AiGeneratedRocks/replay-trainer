@@ -7,6 +7,7 @@ const Summary = lazy(() => import('./screens/Summary').then((m) => ({ default: m
 const Analytics = lazy(() => import('./screens/Analytics').then((m) => ({ default: m.Analytics })))
 const Trade = lazy(() => import('./screens/Trade').then((m) => ({ default: m.Trade })))
 const Start = lazy(() => import('./screens/Start').then((m) => ({ default: m.Start })))
+const ChartSettings = lazy(() => import('./screens/ChartSettings').then((m) => ({ default: m.ChartSettings })))
 
 /** Screens opened through window.RTUI. Each one mounts only while it is open. */
 export function UIHost() {
@@ -15,6 +16,7 @@ export function UIHost() {
   const [analytics, setAnalytics] = useState(false)
   const [trade, setTrade] = useState<{ n: number; uid: string; back: boolean } | null>(null)
   const [start, setStart] = useState<{ n: number; force: boolean } | null>(null)
+  const [chart, setChart] = useState<{ n: number; tab: string } | null>(null)
   const analyticsOn = useRef(false)
   analyticsOn.current = analytics
   useEffect(() => subscribeOpens((name, args) => {
@@ -33,11 +35,15 @@ export function UIHost() {
       if (!force && window.__rtHasSession?.()) return
       setStart((cur) => ({ n: (cur?.n ?? 0) + 1, force }))
     }
+    if (name === 'chartSettings') {
+      const next = typeof args[0] === 'string' && args[0] ? args[0] : 'symbol'
+      setChart((cur) => ({ n: (cur?.n ?? 0) + 1, tab: next }))
+    }
   }), [])
   const startSlot = start
     ? <Start key={start.n} force={start.force} onClose={() => setStart(null)} />
     : <VStack id="startModal" hidden />
-  if (feedback === 0 && summary == null && !analytics && trade == null && start == null) return startSlot
+  if (feedback === 0 && summary == null && !analytics && trade == null && start == null && chart == null) return startSlot
 
   function closeTrade() {
     const back = trade?.back
@@ -50,6 +56,7 @@ export function UIHost() {
   return (
     <Suspense fallback={<VStack id="startModal" hidden />}>
       {startSlot}
+      {chart ? <ChartSettings key={chart.n} tab={chart.tab} onClose={() => setChart(null)} /> : null}
       {feedback > 0 ? <Feedback key={feedback} onClose={() => setFeedback(0)} /> : null}
       {summary ? <Summary key={summary.key} auto={summary.auto} onClose={() => setSummary(null)} /> : null}
       {trade ? (

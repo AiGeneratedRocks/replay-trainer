@@ -736,7 +736,6 @@ function openIndPop() {
 
 // ---------------- trading costs, chart look, dual-chart layout ----------------
 const COSTS_DEF = { on: false, crypto: 0.1, forex: 3.5, futures: 2.25, cfd: 0, spread: 1 };
-const LOOK_DEF = { up: '#089981', dn: '#f23645', grid: true, layout: 'single', tf2: 900 };
 const costCat = i => !i ? 'cfd' : i.market === 'crypto' ? 'crypto' : i.market === 'forex' ? 'forex' : i.source === 'yahoo' ? 'futures' : 'cfd';
 const COST_LBL = { crypto: ['Crypto', '% of notional / side'], forex: ['Forex & metals', '$ per lot / side'], futures: ['Futures (ES, NQ, CL, GC)', '$ per contract / side'], cfd: ['Index & commodity CFDs', '$ per unit / side'] };
 window.COST_LBL = COST_LBL;
@@ -793,42 +792,12 @@ function updateChart2(full) {
   const want = descriptors().filter(d => d.id === 'entry' || d.id === 'sl' || d.id === 'tp' || d.id[0] === 'o').map(d => [d.id, d.price, d.c]);
   const sig = JSON.stringify(want); if (sig !== series2._sig) { series2._sig = sig; c2Lines.forEach(l => series2.removePriceLine(l)); c2Lines = want.map(([id, p, c]) => series2.createPriceLine({ price: p, color: c, lineWidth: 1, lineStyle: id === 'entry' ? 0 : 2, title: id === 'entry' ? '' : id.toUpperCase() })); }
 }
-function openSettings() {
-  if (window.TVSET) { TVSET.openChart('symbol'); return; }
-  openSettingsLegacy();
+function openChartSettings(tab) {
+  const name = tab || 'symbol';
+  if (window.RTUI && RTUI.open) RTUI.open('chartSettings', name);
+  else if (window.TVSET && TVSET.openChart) TVSET.openChart(name);
 }
-function openSettingsLegacy() {
-  const c = settings.costs, L = settings.look;
-  $('setBody').innerHTML = `
-    <div class="sgrid">
-      <section><h4>Trading costs</h4>
-        <label class="ck big"><input type="checkbox" id="cOn" ${c.on ? 'checked' : ''}> Charge commissions</label>
-        ${Object.keys(COST_LBL).map(k => `<div class="prow"><span>${COST_LBL[k][0]}<em class="muted"> ${COST_LBL[k][1]}</em></span><input class="n" type="number" step="any" min="0" data-c="${k}" value="${c[k]}"></div>`).join('')}
-        <div class="prow"><span>Spread <em class="muted">× typical</em></span><div class="seg tiny" id="sprSeg">${[0, 1, 1.5, 2, 3].map(v => `<button data-v="${v}" class="${c.spread === v ? 'on' : ''}">${v === 0 ? 'Off' : v + '×'}</button>`).join('')}</div></div>
-        <p class="muted small">Commission is taken when a trade closes (entry + exit side) and shows in history as "comm". Spread widens the bid/ask you fill at.</p>
-      </section>
-      <section><h4>Chart</h4>
-        <div class="prow"><span>Up candle</span><input type="color" id="lkUp" value="${L.up}"></div>
-        <div class="prow"><span>Down candle</span><input type="color" id="lkDn" value="${L.dn}"></div>
-        <div class="prow"><span>Grid lines</span><input type="checkbox" id="lkGrid" ${L.grid ? 'checked' : ''}></div>
-        <div class="prow"><span>Log scale</span><input type="checkbox" id="lkLog" ${L.log ? 'checked' : ''}></div>
-        <div class="prow"><span>Layout <em class="muted">(L)</em></span><div class="seg tiny" id="lkLay"><button data-v="single" class="${L.layout === 'single' ? 'on' : ''}">1 chart</button><button data-v="dual" class="${L.layout === 'dual' ? 'on' : ''}">2 charts</button></div></div>
-        <div class="prow"><span>Second chart</span><select id="lkTf2">${tfList().map(v => `<option value="${v}" ${L.tf2 === v ? 'selected' : ''}>${tfName(v)}</option>`).join('')}</select></div>
-        <div class="prow"><span></span><button class="btn" id="lkReset">Reset colours</button></div>
-      </section>
-    </div>`;
-  const save = () => { saveSettings(); applyCosts(); applyLook(); refresh(); updateTicketInfo(); };
-  $('cOn').onchange = e => { c.on = e.target.checked; save(); };
-  $('setBody').querySelectorAll('[data-c]').forEach(x => x.onchange = () => { const v = Number(x.value); if (v >= 0) { c[x.dataset.c] = v; save(); } });
-  const seg = (id, fn) => $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); fn(b.dataset.v); save(); };
-  seg('sprSeg', v => c.spread = Number(v)); seg('lkLay', v => L.layout = v);
-  $('lkTf2').onchange = e => { L.tf2 = +e.target.value; save(); };
-  $('lkUp').oninput = e => { L.up = e.target.value; save(); }; $('lkDn').oninput = e => { L.dn = e.target.value; save(); };
-  $('lkGrid').onchange = e => { L.grid = e.target.checked; save(); };
-  $('lkLog').onchange = e => { L.log = e.target.checked; L.logTouched = true; save(); };
-  $('lkReset').onclick = () => { L.up = LOOK_DEF.up; L.dn = LOOK_DEF.dn; save(); openSettings(); };
-  $('setModal').hidden = false;
-}
+function openSettings() { openChartSettings('symbol'); }
 
 // ---------------- prop firm challenge ----------------
 // settings.chal = a Prop.create() object (preset rules + running state). Days roll on the market clock at the firm's reset hour.
@@ -1628,10 +1597,10 @@ function openScaleMenu(e, region) {
     if (b.dataset.a === 'invert') { L.invert = !L.invert; saveSettings(); applyLook(); return; }
     if (b.dataset.a === 'left') { L.scaleSide = 'left'; saveSettings(); applyLook(); return; }
     if (b.dataset.a === 'right') { L.scaleSide = 'right'; saveSettings(); applyLook(); return; }
-    if (b.dataset.a === 'set') { if (window.TVSET) TVSET.openChart('scales'); else openSettings(); return; }
+    if (b.dataset.a === 'set') { openChartSettings('scales'); return; }
     if (b.dataset.a === 'goto') { const el = $('gotoDate'); if (el) { el.focus(); el.showPicker && el.showPicker(); } return; }
     if (b.dataset.a === 'resetT') { try { chart.timeScale().fitContent(); } catch (err) {} return; }
-    if (b.dataset.a === 'setC') { if (window.TVSET) TVSET.openChart('canvas'); else openSettings(); }
+    if (b.dataset.a === 'setC') { openChartSettings('canvas'); }
   };
 }
 function onContext(e) {
@@ -1675,7 +1644,7 @@ function onContext(e) {
       const I = settings.ind; I.ma.forEach(m => m.on = false); ['rsi','stoch','fstoch','macd','keltner','watson','ichi','bb','vwap','vol','levels','sessions'].forEach(k => I[k] = false);
       saveSettings(); if (window.TVUI) { TVUI.renderObjects(); } buildIndicatorSeries(); updateIndicators(true); return;
     }
-    if (b.dataset.a === 'set') { openSettings(); return; }
+    if (b.dataset.a === 'set') { openChartSettings('symbol'); return; }
     if (b.dataset.i != null && items[+b.dataset.i]) { openTicket(); const it = items[+b.dataset.i]; placePendingFromTicket(it[2], it[1], pr); }
   };
 }
@@ -2924,7 +2893,7 @@ async function init() {
   $('chart').addEventListener('dblclick', ev => {
     if (ev.target.closest('#styleBar,#ctxmenu')) return;
     if (sel && window.TVSET) { TVSET.openDrawing(sel.k, sel.i, 'style'); return; }
-    if (window.TVSET) { TVSET.openChart('symbol'); return; }
+    if (window.RTUI || window.TVSET) { openChartSettings('symbol'); return; }
     if (window.TVUI) TVUI.openIndDialog(); else openIndPop();
   });
   $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('setBtn').onclick = openSettings; $('setClose').onclick = $('setDone').onclick = () => { $('setModal').hidden = true; };
@@ -3326,7 +3295,7 @@ function bindHotkeys() {
     scrollBars, zoomChart, pageBars, jumpHome, jumpEnd, resetChart,
     toggleHideDrawings, toggleInvert, toggleLog: () => window.TVUI && TVUI.toggleLog(),
     togglePct: () => window.TVUI && TVUI.togglePct(),
-    openChartSettings: () => { if (window.TVSET && TVSET.openChart) TVSET.openChart('symbol'); else openSettings(); },
+    openChartSettings,
     openIndicators: () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); },
     openSearch: ch => { if (window.TVUI) TVUI.onTypeSearch(ch || ''); else { const ss = $('symSearch'); if (ss) { ss.focus(); ss.value = ch || ''; } } },
     addWatch: () => window.TVUI && TVUI.addCurrentToWatch && TVUI.addCurrentToWatch(),

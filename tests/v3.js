@@ -55,9 +55,32 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.reload(); await pg.waitForFunction(() => window.__rt && __rt.S, null, { timeout: 30000 }); await pg.waitForTimeout(800);
   ok(await pg.evaluate(() => document.querySelectorAll('#drawsvg g[data-k]').length) === 3, 'drawings persist per instrument after reload');
 
-  // 4. costs + dual layout
-  await pg.keyboard.press('Control+Comma'); await pg.waitForSelector('#setTabs');
-  await pg.click('#setTabs [data-tab="replay"]'); await pg.check('#cOn'); await pg.click('#sprSeg [data-v="2"]'); await pg.click('#lkLay [data-v="dual"]'); await shot('settings'); await pg.click('#setDone');
+  // 4. costs + dual layout. Colour, commission mode and funding apply immediately and survive a reload.
+  await pg.keyboard.press('Control+Comma'); await pg.waitForSelector('#chartSet');
+  await pg.locator('#lkUp').evaluate(el => {
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+    set.call(el, '#112233');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  ok(await pg.evaluate(() => __rt.settings.look.up) === '#112233', 'up candle colour applies as soon as the colour changes');
+  await pg.click('#setTabs [data-tab="replay"]');
+  await pg.locator('#cOn input').check();
+  await pg.locator('#cm-forex').click();
+  await pg.getByRole('option', { name: '% of notional / side' }).click();
+  await pg.click('#sprSeg [data-v="2"]'); await pg.click('#lkLay [data-v="dual"]');
+  await pg.locator('#fOn input').check();
+  const pos = await pg.evaluate(() => window.__rt.account.pos);
+  await pg.focus('#fRate'); await pg.keyboard.press('Shift+B');
+  ok(await pg.evaluate(p => JSON.stringify(window.__rt.account.pos) === JSON.stringify(p), pos), 'a key in chart settings does not place a trade');
+  await shot('settings'); await pg.click('#chartSetDone');
+  await pg.waitForFunction(() => !document.getElementById('chartSettings'));
+  await pg.reload(); await pg.waitForFunction(() => window.__rt && __rt.S, null, { timeout: 30000 }); await pg.waitForTimeout(800);
+  const kept = await pg.evaluate(() => {
+    const series = __rt.chart.panes().flatMap(p => p.getSeries()).map(s => s.options()).find(o => o && o.upColor);
+    return { up: __rt.settings.look.up, on: __rt.settings.costs.on, spread: __rt.settings.costs.spread, layout: __rt.settings.look.layout, mode: __rt.settings.costs.modes.forex, fund: !!(__rt.settings.costs.funding && __rt.settings.costs.funding.on), candle: series && series.upColor, dual: document.body.classList.contains('dual') };
+  });
+  ok(kept.up === '#112233' && kept.candle === '#112233' && kept.on && kept.spread === 2 && kept.layout === 'dual' && kept.dual && kept.mode === 'pct' && kept.fund, 'chart settings persist after reload and colour the candles ' + JSON.stringify(kept));
   await pg.evaluate(() => { __rt.skip(3); __rt.marketOrder('long'); __rt.skip(8); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('short'); __rt.skip(9); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('long'); });
   const tc = await pg.evaluate(() => { const t = __rt.account.trades.slice(-1)[0]; return { comm: t.comm, gross: t.gross, pnl: t.pnl, spreadMult: __rt.account.spreadMult, dual: document.body.classList.contains('dual') }; });
   ok(tc.comm > 0 && Math.abs(tc.gross - tc.comm - tc.pnl) < 1e-9 && tc.spreadMult === 2, `commission charged ($${tc.comm.toFixed(2)}) and spread at 2x`);

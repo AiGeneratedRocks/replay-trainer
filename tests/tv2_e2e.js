@@ -67,7 +67,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
   // ---- chart settings ----
   await pg.click('#setBtn');
-  await pg.waitForSelector('#setModal:not([hidden]) #chartSet');
+  await pg.waitForSelector('#chartSettings[open] #chartSet');
   const tabs = await pg.evaluate(() => [...document.querySelectorAll('#setTabs [data-tab]')].map(b => b.textContent.trim()));
   ok(tabs.join('|').includes('Symbol') && tabs.includes('Status line') && tabs.includes('Scales and lines') && tabs.includes('Canvas') && tabs.includes('Trading') && tabs.includes('Alerts') && tabs.includes('Events'),
     'chart settings tabs: ' + tabs.join(' | '));
@@ -77,7 +77,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pg.click('#setTabs [data-tab="canvas"]');
   await pg.waitForTimeout(200);
   ok(await pg.evaluate(() => !!document.getElementById('cvBg') && !!document.getElementById('cvXh')), 'Canvas tab has background and crosshair');
-  await pg.click('#setDone');
+  await pg.click('#chartSetDone');
 
   // ---- indicator settings (RSI) ----
   const openedInd = await pg.evaluate(() => { if (window.TVSET) { TVSET.openIndicator('rsi', 'inputs'); return true; } return false; });

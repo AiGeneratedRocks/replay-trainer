@@ -42,7 +42,7 @@ async function pickTool(pg, name) {
   ok(await fits('#indDialog'), 'indicator dialog fits'); await shot('indicators'); await pg.keyboard.press('Escape');
   await pg.evaluate(() => { __rt.marketOrder('long'); __rt.skip(5); __rt.flatten('flatten'); __rt.skip(2); __rt.marketOrder('short'); __rt.skip(5); __rt.flatten('flatten'); });
   await pg.waitForTimeout(500); await shot('chart');
-  await pg.evaluate(() => document.getElementById('setBtn').click()); await pg.waitForSelector('#setModal:not([hidden])'); ok(await fits('#setModal .card, #setModal > div'), 'settings modal fits'); await shot('settings'); await pg.tap('#setDone');
+  await pg.evaluate(() => document.getElementById('setBtn').click()); await pg.waitForSelector('#chartSettings[open]'); ok(await fits('#chartSettings'), 'settings modal fits'); await shot('settings'); await pg.tap('#chartSetDone');
   await pg.keyboard.press('Shift+KeyJ'); await pg.waitForSelector('#tradeModal[open]');
   await pg.tap('#tSetup [data-v="Breakout"]'); ok(await fits('#tradeModal'), 'journal modal fits'); await shot('journal'); await pg.tap('#trDone');
   await pg.evaluate(() => document.getElementById('anaBtn').click()); await pg.waitForSelector('#anaModal[open]'); ok(await fits('#anaModal'), 'analytics modal fits'); await shot('analytics');

@@ -12,6 +12,7 @@ const { chromium } = require('playwright')
 const URL = process.env.URL || 'http://localhost:8777'
 const DESK = { width: 1440, height: 900 }
 const PHONE = { width: 412, height: 915 }
+const RUNS = Number(process.env.RUNS || 9)
 
 function median(xs) {
   const a = [...xs].sort((x, y) => x - y)
@@ -41,7 +42,8 @@ async function once(browser, viewport, mobile) {
       if (!window.__perfMarks.ready && (session || firstVisit)) window.__perfMarks.ready = performance.now() - t0
       if (!window.__perfMarks.buy) {
         const buy = document.getElementById('buy')
-        if (buy) {
+        // clickable = visible + app ready (__rt) + no ticket still waiting for its handlers ([data-ticket-pending])
+        if (buy && window.__rt && !document.querySelector('[data-ticket-pending]')) {
           const r = buy.getBoundingClientRect()
           if (r.width > 0 && r.height > 0) window.__perfMarks.buy = performance.now() - t0
         }
@@ -81,11 +83,11 @@ async function once(browser, viewport, mobile) {
 
 async function sample(browser, name, viewport, mobile) {
   const rows = []
-  for (let i = 0; i < 5; i++) rows.push(await once(browser, viewport, mobile))
+  for (let i = 0; i < RUNS; i++) rows.push(await once(browser, viewport, mobile))
   const line = (key) => median(rows.map((r) => r[key]))
   console.log(`${name} __rt median ${Math.round(line('rt'))} ms`)
   console.log(`${name} ready median ${Math.round(line('ready'))} ms`)
-  console.log(`${name} #buy median ${Math.round(line('buy'))} ms`)
+  console.log(`${name} #buy (clickable) median ${Math.round(line('buy'))} ms`)
   console.log(`${name} js bytes ${Math.round(line('js'))}`)
   console.log(`${name} css bytes ${Math.round(line('css'))}`)
 }

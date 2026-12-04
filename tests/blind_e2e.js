@@ -97,7 +97,7 @@ async function blindBits(pg) {
     await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); });
     await pg.click('#moreBtn');
     await pg.click('#endBtn');
-    await pg.waitForSelector('#sumModal:not([hidden])');
+    await pg.waitForSelector('#sumModal[open]', { timeout: 15000 });
     const revealed = await pg.evaluate(() => {
       const R = window.__rt, t = R.S.start;
       return { sub: document.getElementById('sumSub').textContent, cross: R.timeLabel(t), tick: R.tickLabel(t, 2), ended: !!R.S.ended };

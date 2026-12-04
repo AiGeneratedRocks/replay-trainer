@@ -69,25 +69,45 @@ async function open(b, vp, qs) {
   ok(/Breakout 1-Step Classic 50K/.test(t.card) && /floor \$47,000\.00/.test(t.card), 'challenge card shows the firm and the $47,000 static floor');
   await pg.screenshot({ path: `${SHOTS}/stage1-challenge-card.png` });
 
-  await pg.evaluate(() => window.__rt.showSummary(false)); await pg.waitForTimeout(200);
+  await pg.evaluate(() => window.__rt.showSummary(false));
+  await pg.waitForSelector('#sumModal[open]', { timeout: 15000 });
   const sum = await pg.textContent('#costRow');
-  ok(/Gross P&L/.test(sum) && /Commission/.test(sum) && /Net P&L/.test(sum), 'session summary shows gross, spread, commission, funding and net');
+  ok(/Gross P&L/.test(sum) && /Spread/.test(sum) && /Commission/.test(sum) && /Funding/.test(sum) && /Net P&L/.test(sum), 'session summary shows gross, spread, commission, funding and net');
+  ok(/Session summary/.test(await pg.textContent('#sumModal')), 'manual summary title');
+  ok(!/\d{4}/.test(await pg.textContent('#sumSub')), 'summary hides the calendar year while the session is still running');
+  const sumPos = await pg.evaluate(() => window.__rt.account.pos);
+  await pg.keyboard.press('b');
+  ok(await pg.evaluate(p => JSON.stringify(window.__rt.account.pos) === JSON.stringify(p), sumPos), 'a key pressed in the summary does not place a trade');
   await pg.screenshot({ path: `${SHOTS}/stage1-summary-costs.png` });
-  await pg.evaluate(() => { document.getElementById('sumModal').hidden = true; window.__rt.openTrade(window.__rt.account.trades[window.__rt.account.trades.length - 1]); });
+  await pg.click('#sumClose');
+  await pg.waitForFunction(() => !document.getElementById('sumModal'));
+  await pg.evaluate(() => window.__rt.openTrade(window.__rt.account.trades[window.__rt.account.trades.length - 1]));
   await pg.waitForTimeout(200);
   const jr = await pg.textContent('#trBody .trinfo');
   ok(/Gross/.test(jr) && /Spread/.test(jr) && /Funding/.test(jr), 'journal trade view shows gross, spread, commission and funding');
   await pg.screenshot({ path: `${SHOTS}/stage1-journal-costs.png` });
   // recap card: hidden until the session ends (date reveal), then a 1080x1920 PNG
   await pg.evaluate(() => { document.getElementById('tradeModal').hidden = true; window.__rt.showSummary(false); });
-  ok(await pg.evaluate(() => document.getElementById('sumRecap').hidden), 'recap card button is hidden while the session runs');
+  await pg.waitForSelector('#sumModal[open]');
+  ok(!(await pg.locator('#sumRecap').isVisible()), 'recap card button is hidden while the session runs');
   await pg.evaluate(() => { const R = window.__rt; R.S.planEnd = R.S.bars[R.S.idx].t + R.S.tick; R.S.ended = true; R.showSummary(true); });
+  await pg.waitForSelector('#sumRecap');
   ok(await pg.isVisible('#sumRecap'), 'recap card button appears after the session ends');
+  ok(/Session complete/.test(await pg.textContent('#sumModal')), 'auto summary title after the session ends');
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#sumRecap')]);
   const png = `${SHOTS}/stage1-recap-card.png`; await dl.saveAs(png);
   const hd = fs.readFileSync(png); ok(hd.readUInt32BE(16) === 1080 && hd.readUInt32BE(20) === 1920, `recap PNG is 1080x1920 (${dl.suggestedFilename()})`);
   await pg.screenshot({ path: `${SHOTS}/stage1-summary-recap-button.png` });
-  await pg.evaluate(() => { document.getElementById('sumModal').hidden = true; });
+  await pg.click('#sumNew');
+  await pg.waitForSelector('#startModal:not([hidden])');
+  ok(await pg.isVisible('#startGo'), 'new session from the summary opens the start dialog');
+  await pg.click('#startClose');
+  await pg.waitForFunction(() => document.getElementById('startModal').hidden && !document.getElementById('sumModal'));
+  await pg.evaluate(() => window.__rt.showSummary(true));
+  await pg.waitForSelector('#sumModal[open]');
+  await pg.keyboard.press('Escape');
+  await pg.waitForFunction(() => !document.getElementById('sumModal'));
+  ok(!(await pg.locator('#sumModal').count()), 'Escape closes the summary');
 
   // beta feedback: no webhook -> JSON download; a Discord URL -> POST (intercepted here, nothing leaves the box)
   await pg.click('#fbBtn');
@@ -135,7 +155,7 @@ async function open(b, vp, qs) {
   const px = await pg.evaluate(async () => {
     const R = window.__rt, es = () => window.__rt.S;
     const before = (await (await fetch('data/index.json')).json()).find(i => i.sym === 'ES=F').days.length;
-    document.getElementById('sumModal').hidden = true; document.getElementById('setModal') && (document.getElementById('setModal').hidden = true);
+    const sumClose = document.getElementById('sumClose'); if (sumClose) sumClose.click(); document.getElementById('setModal') && (document.getElementById('setModal').hidden = true);
     R.openStartModal(); const cb = document.getElementById('proxyFill'); cb.checked = true; cb.dispatchEvent(new Event('change'));
     const inst = window.__rt.settings && (await (async () => 0)()), list = [...document.querySelectorAll('#depthList span')].map(x => x.textContent).join(' ');
     await R.startSession(null, 'ES=F', null, { day: '2026-03-10', time: 'rule' });

@@ -46,7 +46,8 @@ async function run(b, name, vp, mobile) {
   await pg.keyboard.press('Escape');
   await pg.waitForFunction(() => !document.querySelector('dialog[open]'), null, { timeout: 5000 });
   await pg.evaluate(() => document.querySelectorAll('.modal:not([hidden])').forEach(m => m.hidden = true));
-  await pg.evaluate(() => document.getElementById('moreBtn').click()); await pg.waitForTimeout(300); await pg.evaluate(() => document.getElementById('endBtn').click()); await pg.waitForTimeout(800); await shot('07-summary');
+  await pg.evaluate(() => document.getElementById('moreBtn').click()); await pg.waitForTimeout(300); await pg.evaluate(() => document.getElementById('endBtn').click());
+  await pg.waitForSelector('#sumModal[open]', { timeout: 15000 }); await shot('07-summary');
   await ctx.close();
 }
 (async () => {

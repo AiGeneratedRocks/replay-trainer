@@ -128,7 +128,7 @@ async function pickTool(pg, name) {
   ok((await pg.textContent('#hotkeyDlg')).includes('Start or stop replay playback'), 'shortcuts list play/pause'); await pg.keyboard.press('Escape');
 
   // 13. summary modal + persistence
-  await pg.click('#moreBtn'); await pg.click('#endBtn'); await pg.waitForSelector('#sumModal:not([hidden])'); await pg.waitForTimeout(600);
+  await pg.click('#moreBtn'); await pg.click('#endBtn'); await pg.waitForSelector('#sumModal[open]', { timeout: 15000 }); await pg.waitForTimeout(600);
   ok((await pg.innerHTML('#sumBody')).includes('<svg'), 'summary has equity curve');
   ok(/\d{4}/.test(await pg.textContent('#sumSub')), 'summary reveals the session date');
   await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}03-summary-modal.png` });

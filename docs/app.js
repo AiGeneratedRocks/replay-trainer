@@ -1750,7 +1750,7 @@ async function startSession(market, sym, balance, opt) {
     if (!LS.get('tzPinned', false) && TZS.includes(p.rule.tz)) { settings.tz = p.rule.tz; $('tz').value = p.rule.tz; }
     account.setContext(inst, S.id); applyCosts(); loadEvents();
     draw = drawFor(inst.sym);
-    $('startModal').hidden = true; $('sumModal').hidden = true;
+    $('startModal').hidden = true; const sumClose = $('sumClose'); if (sumClose) sumClose.click();
     resetTicketForInst(); saveSession(); saveSettings(); setChartData(); setPlaying(false); refresh(); renderDock();
     loadHourly(S);
     if (S.live) await liveEnsure(S.start);
@@ -2427,25 +2427,48 @@ function equitySVG(pts, base, w, h) {
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none"><defs><linearGradient id="eqg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
     <line x1="0" x2="${w}" y1="${Y(base)}" y2="${Y(base)}" stroke="#3a4766" stroke-dasharray="4 4"/><path d="${d} L${X(x1)} ${h} L${X(x0)} ${h} Z" fill="url(#eqg)"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
 }
-// gross (before spread and fees) -> net, shown in the session summary, journal and analytics
+// gross (before spread and fees) -> net, shown in the journal and analytics
 function costRow(c) {
   if (!c) return '';
   const k = (l, v, cl) => `<div class="kpi"><span>${l}</span><b class="${cl || ''}">${v}</b></div>`, neg = v => v ? money(-v, true) : money(0);
   return `<div class="costrow" id="costRow">${k('Gross P&L', money(c.gross, true), cls(c.gross))}${k('Spread', neg(c.spread), c.spread ? 'neg' : '')}${k('Commission', neg(c.comm), c.comm ? 'neg' : '')}${k('Funding / swap', neg(c.funding), c.funding > 0 ? 'neg' : c.funding < 0 ? 'pos' : '')}${k('Net P&L', money(c.net, true), cls(c.net))}</div>`;
 }
+// The summary dialog is the React screen. This only builds what it shows and opens it.
+function summaryData(auto) {
+  if (!S || !inst) return null;
+  const ts = account.trades.filter(t => t.sessionId === S.id), eq = S.eq.concat([[nowT(), Math.round(account.equity(lastPrice()) * 100) / 100]]);
+  const s = E.Account.summary(ts, eq), pnl = sessionPnl(), c = s.costs, tone = v => v > 0 ? 'up' : v < 0 ? 'down' : 'flat';
+  const line = (label, value, toneName) => ({ label, value: String(value), tone: toneName }), neg = v => v ? money(-v, true) : money(0);
+  return {
+    title: auto ? 'Session complete' : 'Session summary',
+    subtitle: `${inst.name} · ${fmtTime(S.start, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · ${S.label}`,
+    ended: !!S.ended, // the recap card shows the date, so the button waits for the reveal
+    openPosition: !!account.pos,
+    pnlText: money(pnl, true), pnlTone: tone(pnl),
+    equitySvg: equitySVG(eq, S.startBalance, innerWidth < 640 ? 520 : 700, innerWidth < 640 ? 96 : 170),
+    kpis: [
+      line('Trades', s.trades, 'flat'), line('Win rate', (s.winRate * 100).toFixed(0) + '%', 'flat'),
+      line('Avg R', s.avgR == null ? '-' : s.avgR.toFixed(2), 'flat'), line('Total R', s.totalR == null ? '-' : s.totalR.toFixed(2), 'flat'),
+      line('Profit factor', isFinite(s.profitFactor) ? s.profitFactor.toFixed(2) : '∞', 'flat'),
+      line('Max drawdown', money(s.maxDD) + (s.maxDDPct ? ` (${(s.maxDDPct * 100).toFixed(1)}%)` : ''), s.maxDD ? 'down' : 'flat'),
+      line('Best trade', money(s.best, true), tone(s.best)), line('Worst trade', money(s.worst, true), tone(s.worst)),
+    ],
+    costs: [
+      line('Gross P&L', money(c.gross, true), tone(c.gross)), line('Spread', neg(c.spread), c.spread ? 'down' : 'flat'),
+      line('Commission', neg(c.comm), c.comm ? 'down' : 'flat'),
+      line('Funding / swap', neg(c.funding), c.funding > 0 ? 'down' : c.funding < 0 ? 'up' : 'flat'),
+      line('Net P&L', money(c.net, true), tone(c.net)),
+    ],
+    raw: { pnl, trades: s.trades, winRate: s.winRate, avgR: s.avgR, totalR: s.totalR, profitFactor: s.profitFactor, maxDD: s.maxDD, maxDDPct: s.maxDDPct, best: s.best, worst: s.worst, gross: c.gross, spread: c.spread, comm: c.comm, funding: c.funding, net: c.net },
+  };
+}
 function showSummary(auto) {
   if (!S) return;
-  const ts = account.trades.filter(t => t.sessionId === S.id), eq = S.eq.concat([[nowT(), Math.round(account.equity(lastPrice()) * 100) / 100]]);
-  const s = E.Account.summary(ts, eq), pnl = sessionPnl(), k = (l, v, c) => `<div class="kpi"><span>${l}</span><b class="${c || ''}">${v}</b></div>`;
-  $('sumTitle').textContent = auto ? 'Session complete' : 'Session summary';
-  $('sumSub').textContent = `${inst.name} · ${fmtTime(S.start, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} · ${S.label}`;
-  $('sumBody').innerHTML = `<div class="sum-eq"><h4><span>Equity curve</span><span class="big-pnl ${cls(pnl)}" id="sumPnl">${money(pnl, true)}</span></h4>${equitySVG(eq, S.startBalance, 700, 170)}</div>
-    <div class="sum-grid">${k('Trades', s.trades)}${k('Win rate', (s.winRate * 100).toFixed(0) + '%')}${k('Avg R', s.avgR == null ? '-' : s.avgR.toFixed(2))}${k('Total R', s.totalR == null ? '-' : s.totalR.toFixed(2))}
-    ${k('Profit factor', isFinite(s.profitFactor) ? s.profitFactor.toFixed(2) : '∞')}${k('Max drawdown', money(s.maxDD) + (s.maxDDPct ? ` (${(s.maxDDPct * 100).toFixed(1)}%)` : ''), s.maxDD ? 'neg' : '')}${k('Best trade', money(s.best, true), 'pos')}${k('Worst trade', money(s.worst, true), 'neg')}</div>
-    ${costRow(s.costs)}
-    ${account.pos ? '<p class="muted">You still have an open position (marked to market in equity).</p>' : ''}`;
-  if ($('sumRecap')) $('sumRecap').hidden = !S.ended;   // the card shows the date, so only after the reveal
-  $('sumModal').hidden = false;
+  const go = () => { if (window.RTUI) window.RTUI.open('summary', !!auto); };
+  if (window.RTUI) go(); else window.addEventListener('rtui:ready', go, { once: true });
+}
+function exportCsv() {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([E.Account.toCSV(account.trades)], { type: 'text/csv' })); a.download = 'replay-trades.csv'; a.click();
 }
 // ---------------- recap card (9:16 PNG) ----------------
 function recapData() {
@@ -2800,11 +2823,8 @@ async function init() {
   bindTicketDrag();
   $('dockToggle').onclick = () => { settings.dock = !settings.dock; LS.set('settingsTouched', true); saveSettings(); refresh(); };
   $('dockTabs').onclick = e => { const b = e.target.closest('button'); if (b) { if (!settings.dock) { settings.dock = true; refresh(); } setTab(b.dataset.tab); } };
-  if ($('sumRecap')) $('sumRecap').onclick = exportRecap;
   bindFeedback();
-  $('csvBtn').onclick = $('sumCsv').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([E.Account.toCSV(account.trades)], { type: 'text/csv' })); a.download = 'replay-trades.csv'; a.click(); };
-  $('sumClose').onclick = $('sumKeep').onclick = () => { $('sumModal').hidden = true; };
-  $('sumNew').onclick = () => { $('sumModal').hidden = true; openStartModal(); };
+  $('csvBtn').onclick = exportCsv;
   $('startClose').onclick = $('resumeBtn').onclick = () => { $('startModal').hidden = true; };
   $('marketCards').onclick = e => { const c = e.target.closest('.mcard'); if (c) { pick = { market: c.dataset.m, sym: '', mode: pick.mode }; renderPick(); } };
   $('instChips').onclick = e => { const b = e.target.closest('button'); if (b) { pick.sym = b.dataset.s; renderPick(); } };
@@ -2848,7 +2868,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
+  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, openStartModal, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
   window.dispatchEvent(new Event('rt:ready'));
   bindHotkeys();
   if (S && !S.ended) setPlaying(true);
@@ -3146,7 +3166,7 @@ function closeOverlays() {
   closePop(); closeTfMenu();
   if (window.TVUI) TVUI.closeMenus();
   deselectDraw();
-  if (S) { $('sumModal').hidden = true; $('startModal').hidden = true; }
+  if (S) { const sumClose = $('sumClose'); if (sumClose) sumClose.click(); $('startModal').hidden = true; }
   $('setModal') && ($('setModal').hidden = true);
   $('anaModal') && ($('anaModal').hidden = true);
   const idlg = $('indDialog'); if (idlg) idlg.classList.remove('on');

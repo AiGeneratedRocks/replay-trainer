@@ -1,6 +1,14 @@
 import { defineTheme } from '@astryxdesign/core/theme'
 import { neutralTheme } from '@astryxdesign/theme-neutral/built'
 
+/** P&L text colors. Text has no built-in up/down; the theme adds them. */
+declare module '@astryxdesign/core/Text' {
+  interface TextColorMap {
+    up: true
+    down: true
+  }
+}
+
 /**
  * Dark TradingView palette on the neutral theme.
  * Both tuple halves match: the app is dark mode only.
@@ -26,5 +34,13 @@ export const replayTheme = defineTheme({
     '--color-on-success': ['#ffffff', '#ffffff'],
     '--color-error': ['#f23645', '#f23645'],
     '--color-on-error': ['#ffffff', '#ffffff'],
+    '--color-text-success': ['#089981', '#089981'],
+    '--color-text-error': ['#f23645', '#f23645'],
+  },
+  components: {
+    text: {
+      'color:up': { color: 'var(--color-text-success)' },
+      'color:down': { color: 'var(--color-text-error)' },
+    },
   },
 })

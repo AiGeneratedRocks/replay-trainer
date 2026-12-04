@@ -35,6 +35,43 @@ interface RtFeedback {
   TELEGRAM_CHAT_ID?: string
 }
 
+type SummaryTone = 'up' | 'down' | 'flat'
+
+interface SummaryStat {
+  label: string
+  value: string
+  tone: SummaryTone
+}
+
+interface SummaryData {
+  title: string
+  subtitle: string
+  ended: boolean
+  openPosition: boolean
+  pnlText: string
+  pnlTone: SummaryTone
+  equitySvg: string
+  kpis: SummaryStat[]
+  costs: SummaryStat[]
+  raw: {
+    pnl: number
+    trades: number
+    winRate: number
+    avgR: number | null
+    totalR: number | null
+    profitFactor: number
+    maxDD: number
+    maxDDPct: number
+    best: number
+    worst: number
+    gross: number
+    spread: number
+    comm: number
+    funding: number
+    net: number
+  }
+}
+
 /** Legacy app API from docs/app.js (`window.__rt = { ... }`). */
 interface RtApi {
   readonly chart: unknown
@@ -42,6 +79,10 @@ interface RtApi {
   openStartModal: () => void
   openFeedback: () => void
   openAnalytics: () => void
+  showSummary: (auto?: boolean) => void
+  summaryData: (auto?: boolean) => SummaryData | null
+  exportCsv: () => void
+  exportRecap: () => void
   fbContext: () => FeedbackContext
   toast: (kind: string, title: string, msg?: string) => void
   [key: string]: unknown

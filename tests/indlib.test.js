@@ -28,3 +28,24 @@ test('every study is causal: values on the first 200 bars do not change when mor
   for (const m of L.LIST) { if (m.id === 'vp') continue; const all = L.calc(m.id, b, {}), part = L.calc(m.id, b.slice(0, 200), {});
     for (const k of Object.keys(part)) { if (k === 'points') continue; for (let i = 0; i < 200; i++) { const x = all[k][i], y = part[k][i]; if (x == null && y == null) continue; assert.ok(Math.abs(x - y) < 1e-9, `${m.id}.${k} changed at ${i}`); } } }
 });
+
+test('VWAP over two days resets on day two and stays within that day\'s high and low', () => {
+  const t0 = Math.floor(1700000000 / 86400) * 86400;
+  const bars = [];
+  for (let i = 0; i < 24; i++) bars.push({ t: t0 + i * 60, o: 100, h: 110, l: 90, c: 100, v: 10 + i });
+  for (let i = 0; i < 24; i++) bars.push({ t: t0 + 86400 + i * 60, o: 200, h: 220, l: 200, c: 210, v: 10 + i });
+  for (const inputs of [{}, { anchor: 'day' }, { anchor: 'session' }]) {
+    const r = L.calc('vwap', bars, inputs);
+    const d1 = r.v.slice(0, 24), d2 = r.v.slice(24);
+    d1.forEach(v => assert.ok(v >= 90 && v <= 110, `day1 ${inputs.anchor || 'default'} ${v}`));
+    d2.forEach(v => assert.ok(v >= 200 && v <= 220, `day2 ${inputs.anchor || 'default'} ${v}`));
+    near(d2[0], (220 + 200 + 210) / 3, 1e-12, `day2 first typ ${inputs.anchor || 'default'}`);
+    assert.ok(d1[23] < 120 && d2[23] > 190, 'the two days do not share a running average');
+  }
+  // session anchor with an open mid-day: pre-session is blank, session VWAP stays in that window
+  const sess = t0 + 86400 + 8 * 60;
+  const r = L.calc('vwap', bars, { anchor: 'session' }, { sessionStart: sess });
+  r.v.slice(0, 24 + 8).forEach(v => assert.equal(v, null, 'pre-session'));
+  r.v.slice(24 + 8).forEach(v => assert.ok(v >= 200 && v <= 220, 'session vwap ' + v));
+  near(r.v[24 + 8], (220 + 200 + 210) / 3, 1e-12, 'resets at sessionStart');
+});

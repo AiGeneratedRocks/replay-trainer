@@ -635,7 +635,7 @@ function buildIndicatorSeries() {
     if (st.op != null && st.op < 100 && color && color[0] === '#' && color.length === 7) color = color + Math.round(st.op * 2.55).toString(16).padStart(2, '0');
     return Object.assign({}, opt, { color, lineWidth: st.width || opt.lineWidth, lineStyle: st.style != null ? st.style : opt.lineStyle, lastValueVisible: !!(st.label !== false && opt.lastValueVisible), title: opt.title });
   };
-  const line = (id, opt, pane) => { indS[id] = chart.addSeries(L.LineSeries, Object.assign({}, base, sty(id, opt)), pane); };
+  const line = (id, opt, pane) => { const o = Object.assign({}, base, sty(id, opt)); if (!pane) o.autoscaleInfoProvider = () => null; indS[id] = chart.addSeries(L.LineSeries, o, pane); };
   if (I.sessions) { indS.sess = chart.addSeries(L.AreaSeries, Object.assign({}, base, { priceScaleId: 'sess', lineWidth: 1, lineColor: 'rgba(0,0,0,0)', topColor: 'rgba(0,0,0,0)', bottomColor: 'rgba(0,0,0,0)', autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }) })); chart.priceScale('sess').applyOptions({ scaleMargins: { top: 0, bottom: 0 }, visible: false }); }
   if (I.vol && vis('vol')) { indS.vol = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { priceScaleId: 'vol', priceFormat: { type: 'volume' } })); chart.priceScale('vol').applyOptions({ scaleMargins: { top: 0.84, bottom: 0 }, visible: false }); }
   I.ma.forEach((m, i) => { if (m.on && vis('ma' + i)) line('ma' + i, { color: m.color, lineWidth: m.step ? 2 : 1.5, lineType: m.step ? 1 : 0, title: (m.type === 'ema' ? 'EMA ' : 'SMA ') + m.len }); });
@@ -660,8 +660,10 @@ function buildIndicatorSeries() {
   if (window.IndLib) { let pane = panes.length + 1;
     for (const st of studies()) { const m = IndLib.BY[st.id]; if (!m || st.hidden) continue; const p = m.pane ? pane++ : 0;
       m.plots.forEach((pl, j) => { const id = 'st_' + st.uid + '_' + pl.key, color = (st.colors && st.colors[pl.key]) || pl.color, title = j === 0 && m.pane ? IndLib.label(st) : '';
-        if (pl.style === 'hist' || pl.style === 'volhist') indS[id] = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { color, title }), p);
-        else indS[id] = chart.addSeries(L.LineSeries, Object.assign({}, base, { color, lineWidth: 1.5, title, lastValueVisible: !!m.pane, lineVisible: pl.style !== 'dots', pointMarkersVisible: pl.style === 'dots', pointMarkersRadius: 1.5 }), p);
+        const opt = Object.assign({}, base, { color, title: j === 0 ? IndLib.label(st) : title, lastValueVisible: !!m.pane, lineWidth: 1.5, lineVisible: pl.style !== 'dots', pointMarkersVisible: pl.style === 'dots', pointMarkersRadius: 1.5 });
+        if (p === 0) opt.autoscaleInfoProvider = () => null;   // overlays must not stretch the candle scale
+        if (pl.style === 'hist' || pl.style === 'volhist') indS[id] = chart.addSeries(L.HistogramSeries, opt, p);
+        else indS[id] = chart.addSeries(L.LineSeries, opt, p);
         if (p > 0) try { indS[id].priceScale().applyOptions({ mode: 0 }); } catch (e) {}   // oscillator panes stay linear even when the price scale is log/%
         if (j === 0 && m.levels) m.levels.forEach(v => indS[id].createPriceLine({ price: v, color: '#55607888', lineStyle: 2, lineWidth: 1, axisLabelVisible: false })); }); } }
   const ps = chart.panes(); if (ps.length > 1) { ps[0].setStretchFactor(3); for (let i = 1; i < ps.length; i++) ps[i].setStretchFactor(1); }
@@ -686,7 +688,7 @@ function indicatorData(bars) {
   if (I.fstoch) { const s = Ind.stochRsi(bars, I.fRsi, I.fLen, I.fK, I.fD); out.fK = line(s.k); out.fD = line(s.d); }
   if (I.macd) { const m = Ind.macd(bars); out.macdL = line(m.line); out.macdS = line(m.signal);
     out.macdH = []; m.hist.forEach((v, i) => { if (v != null) out.macdH.push({ time: T(i), value: v, color: v >= 0 ? '#2ebd8599' : '#f6465d99' }); }); }
-  if (window.IndLib) for (const st of studies()) { const m = IndLib.BY[st.id]; if (!m || st.hidden) continue; let r = {}; try { r = IndLib.calc(st.id, bars, st.inputs); } catch (e) { r = {}; }
+  if (window.IndLib) for (const st of studies()) { const m = IndLib.BY[st.id]; if (!m || st.hidden) continue; let r = {}; try { r = IndLib.calc(st.id, bars, st.inputs, { sessionStart: S && S.start, dayKey }); } catch (e) { r = {}; }
     m.plots.forEach(pl => { const id = 'st_' + st.uid + '_' + pl.key, arr = r[pl.key] || [];
       if (st.id === 'zigzag') { out[id] = (r.points || []).map(([k, v]) => ({ time: T(k), value: v })); return; }
       if (pl.style === 'hist') out[id] = arr.map((v, i) => v == null ? { time: T(i) } : { time: T(i), value: v, color: v >= 0 ? '#26a69a99' : '#f6465d99' });

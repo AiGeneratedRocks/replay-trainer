@@ -22,6 +22,30 @@
   function macd(a, f, s, sig) { const ef = ema(a, f), es = ema(a, s), m = a.map((_, i) => ef[i] == null || es[i] == null ? null : ef[i] - es[i]); const sg = ema(m, sig); return { macd: m, signal: sg, hist: m.map((v, i) => v == null || sg[i] == null ? null : v - sg[i]) }; }
   function bollinger(a, n, k) { const m = sma(a, n), sd = stdev(a, n); return { upper: m.map((v, i) => v == null ? null : v + k * sd[i]), basis: m, lower: m.map((v, i) => v == null ? null : v - k * sd[i]) }; }
   const dayKey = t => Math.floor(t / 86400);
+  const weekKey = t => Math.floor((dayKey(t) + 4) / 7);
+  // VWAP typical price is hlc3. Resets at the chosen anchor. 'session' starts at ctx.sessionStart
+  // (the replay session open) and falls back to a UTC/market day when no session is given.
+  function vwapPeriod(t, anchor, ctx) {
+    const dk = (ctx && ctx.dayKey) || dayKey;
+    if (anchor === 'week') return 'w' + ((ctx && ctx.weekKey) ? ctx.weekKey(t) : weekKey(t));
+    if (anchor === 'session' && ctx && ctx.sessionStart != null) return t >= ctx.sessionStart ? 's' + ctx.sessionStart : 'pre' + dk(t);
+    return 'd' + dk(t);
+  }
+  function vwap(bars, inp, ctx) {
+    const typ = src(bars, !inp.source || inp.source === 'close' ? 'hlc3' : inp.source);
+    const anchor = inp.anchor || 'session';
+    let pv = 0, vv = 0, prev = null;
+    return { v: bars.map((x, k) => {
+      const key = vwapPeriod(x.t, anchor, ctx);
+      if (k && key !== prev) { pv = 0; vv = 0; }
+      prev = key;
+      if (anchor === 'session' && ctx && ctx.sessionStart != null && x.t < ctx.sessionStart) return null;
+      if (typ[k] == null) return null;
+      const w = x.v > 0 ? x.v : 1;
+      pv += typ[k] * w; vv += w;
+      return pv / vv;
+    }) };
+  }
   const CAT = ['Trend', 'Momentum', 'Volatility', 'Volume', 'Bands and Channels', 'Levels'];
   const C = ['#2962ff', '#f0a04c', '#c77dff', '#3dd68c', '#f6465d', '#36c5f0', '#e8eef8'];
   const num = (key, label, def, min, step) => ({ key, label, type: 'number', def, min: min == null ? 1 : min, step: step || 1 });
@@ -33,7 +57,7 @@
     { id: 'wma', name: 'Weighted Moving Average (WMA)', short: 'WMA', cat: 'Trend', pane: false, inputs: [num('length', 'Length', 20), srcIn], plots: [P('v', C[2])], calc: (b, i) => ({ v: wma(src(b, i.source), i.length) }) },
     { id: 'hma', name: 'Hull Moving Average (HMA)', short: 'HMA', cat: 'Trend', pane: false, inputs: [num('length', 'Length', 21), srcIn], plots: [P('v', C[3])], calc: (b, i) => { const a = src(b, i.source), n = i.length, h = wma(a, Math.max(1, Math.round(n / 2))), f = wma(a, n); return { v: wma(a.map((_, k) => h[k] == null || f[k] == null ? null : 2 * h[k] - f[k]), Math.max(1, Math.round(Math.sqrt(n)))) }; } },
     { id: 'vwma', name: 'Volume Weighted Moving Average (VWMA)', short: 'VWMA', cat: 'Trend', pane: false, inputs: [num('length', 'Length', 20), srcIn], plots: [P('v', C[5])], calc: (b, i) => { const a = src(b, i.source), pv = sma(a.map((x, k) => x * (b[k].v || 1)), i.length), v = sma(b.map(x => x.v || 1), i.length); return { v: pv.map((x, k) => x == null ? null : x / v[k]) }; } },
-    { id: 'vwap', name: 'VWAP (session)', short: 'VWAP', cat: 'Trend', pane: false, inputs: [srcIn], plots: [P('v', C[5])], calc: (b, i) => { const a = src(b, i.source === 'close' ? 'hlc3' : i.source); let pv = 0, vv = 0; return { v: b.map((x, k) => { if (k && dayKey(x.t) !== dayKey(b[k - 1].t)) { pv = 0; vv = 0; } const w = x.v || 1; pv += a[k] * w; vv += w; return pv / vv; }) }; } },
+    { id: 'vwap', name: 'VWAP (session)', short: 'VWAP', cat: 'Trend', pane: false, inputs: [{ key: 'anchor', label: 'Anchor', type: 'select', def: 'session', options: ['session', 'day', 'week'] }, srcIn], plots: [P('v', C[5])], calc: vwap },
     { id: 'ribbon', name: 'Moving Average Ribbon', short: 'MA Ribbon', cat: 'Trend', pane: false, inputs: [num('l1', 'MA 1', 20), num('l2', 'MA 2', 50), num('l3', 'MA 3', 100), num('l4', 'MA 4', 200)], plots: [P('a', '#f6e05e'), P('b', '#f0a04c'), P('c', '#f6465d'), P('d', '#c77dff')], calc: (b, i) => { const a = src(b, 'close'); return { a: ema(a, i.l1), b: ema(a, i.l2), c: ema(a, i.l3), d: ema(a, i.l4) }; } },
     { id: 'ichimoku', name: 'Ichimoku Cloud', short: 'Ichimoku', cat: 'Trend', pane: false, inputs: [num('conv', 'Conversion', 9), num('base', 'Base', 26), num('span', 'Span B', 52)], plots: [P('conv', '#2962ff'), P('base', '#b71c1c'), P('a', '#3dd68c'), P('b', '#f6465d')],
       calc: (b, i) => { const hi = b.map(x => x.h), lo = b.map(x => x.l), mid = (n, k) => (highest(hi, n, k) + lowest(lo, n, k)) / 2; const ok = (n, k) => k >= n - 1;
@@ -133,7 +157,7 @@
   }
   const BY = Object.fromEntries(LIST.map(x => [x.id, x]));
   function defaults(id) { const m = BY[id]; const o = {}; if (m) for (const inp of m.inputs) o[inp.key] = inp.def; return o; }
-  function calc(id, bars, inputs) { const m = BY[id]; if (!m) return {}; const i = Object.assign(defaults(id), inputs || {}); for (const inp of m.inputs) if (inp.type === 'number') i[inp.key] = Math.max(inp.min, Number(i[inp.key]) || inp.def); return m.calc(bars, i); }
+  function calc(id, bars, inputs, ctx) { const m = BY[id]; if (!m) return {}; const i = Object.assign(defaults(id), inputs || {}); for (const inp of m.inputs) if (inp.type === 'number') i[inp.key] = Math.max(inp.min, Number(i[inp.key]) || inp.def); return m.calc(bars, i, ctx || {}); }
   function label(st) { const m = BY[st.id]; if (!m) return st.id; const args = m.inputs.filter(x => x.type === 'number').map(x => (st.inputs && st.inputs[x.key] != null ? st.inputs[x.key] : x.def)); return m.short + (args.length ? ' ' + args.join(' ') : ''); }
-  return { LIST, BY, CAT, calc, defaults, label, sma, ema, wma, rma, rsi, macd, atr, bollinger, stdev };
+  return { LIST, BY, CAT, calc, defaults, label, sma, ema, wma, rma, rsi, macd, atr, bollinger, stdev, vwap, dayKey };
 });

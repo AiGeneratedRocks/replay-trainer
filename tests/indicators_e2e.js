@@ -54,6 +54,19 @@ fs.mkdirSync(SHOTS, { recursive: true });
   sts = await pg.evaluate(() => window.__rt.studies());
   ok(sts.length === 3 && sts.filter(s => s.id === 'rsi').map(s => s.inputs.length).sort().join() === '14,21' && sts.some(s => s.id === 'vwap'), 'studies + setting persist after reload');
   ok((await pg.locator('#legend .st-leg').count()) === 3, 'legend restored after reload');
+  const vw = await pg.evaluate(() => {
+    const chart = window.__rt.chart, vr = chart.timeScale().getVisibleRange();
+    let lo = Infinity, hi = -Infinity, vwap = null;
+    for (const s of chart.panes()[0].getSeries()) {
+      const typ = s.seriesType(), data = s.data().filter(d => vr && d.time >= vr.from && d.time <= vr.to);
+      if (typ === 'Candlestick' || typ === 'Bar') data.forEach(d => { lo = Math.min(lo, d.low); hi = Math.max(hi, d.high); });
+      if (typ === 'Line' && /^VWAP/.test(s.options().title || '')) {
+        const pts = s.data().filter(d => d.value != null); vwap = pts.length ? pts[pts.length - 1].value : null;
+      }
+    }
+    return { lo, hi, vwap };
+  });
+  ok(vw.vwap != null && vw.vwap >= vw.lo && vw.vwap <= vw.hi, `VWAP last ${vw.vwap} is within visible ${vw.lo}–${vw.hi}`);
   // remove from legend
   await pg.click(`#legend [data-st-rm="${uid}"]`);
   ok(await pg.evaluate(() => window.__rt.studies().length === 2), 'remove via legend ×');

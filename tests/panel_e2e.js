@@ -85,6 +85,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   for (let i = 0; i < 400 && await R(() => !!window.__rt.account.pos); i++) await steps(60);
   const liq = await R(() => { const t = window.__rt.account.trades; return t[t.length - 1]; });
   ok(liq.reason === 'liquidation' && Math.abs(liq.pnl + lpos.margin) < 0.01 && await R(() => window.__rt.account.trades.length) === n0 + 1, `liquidated at ${liq.exit}, lost the margin ${liq.pnl.toFixed(2)}`);
+  ok(Math.abs(liq.gross - (liq.comm || 0) - (liq.funding || 0) - liq.pnl) < 1e-6, 'liquidation record adds up (gross - commission - funding = P&L)');
 
   // results
   await pg.click('#panelEnd');

@@ -45,3 +45,47 @@ test('fees are reserved: margin plus round-trip fee fits in the balance', () => 
   assert.ok(Lev.margin(notional, 125) + 2 * fee * notional <= avail + 1e-6);
   assert.ok(Lev.margin(notional, 125) + 2 * fee * notional > avail - price * 0.002);
 });
+
+// ---- margin caps for non-crypto markets and prop challenges ----
+test('cap classes and defaults', () => {
+  const I = (sym, market) => ({ sym, market });
+  assert.strictEqual(Lev.capFor(I('EURUSD', 'forex')), 30);
+  assert.strictEqual(Lev.capFor(I('XAUUSD', 'forex')), 20);
+  assert.strictEqual(Lev.capFor(I('ES=F', 'futures')), 20);
+  assert.strictEqual(Lev.capFor(I('CL=F', 'futures')), 10);
+  assert.strictEqual(Lev.capFor(I('BRENTCMDUSD', 'futures')), 10);
+  assert.strictEqual(Lev.capFor(I('BTCUSDT', 'crypto')), 125);
+  assert.strictEqual(Lev.capFor(I('BTCUSDT', 'crypto'), true), 5);
+  assert.strictEqual(Lev.capFor(I('ETHUSDT', 'crypto'), true), 5);
+  assert.strictEqual(Lev.capFor(I('SOLUSDT', 'crypto'), true), 2);
+  assert.strictEqual(Lev.capFor(I('ES=F', 'futures'), true), 20);
+  assert.strictEqual(Lev.capFor(I('AUDUSD', 'forex')), 20);
+  assert.strictEqual(Lev.capFor(I('XAGUSD', 'forex')), 10);
+});
+test('capMaxSize: equity * cap of notional, adding and flipping', () => {
+  assert.strictEqual(Lev.capMaxSize(10000, 30, 1.1, 0, 0, 1), 272727);               // 300k / 1.1
+  assert.strictEqual(Lev.capMaxSize(10000, 30, 1.1, 110000, 0, 1), 172727);          // already 110k long
+  assert.strictEqual(Lev.capMaxSize(10000, 30, 1.1, 0, 110000, 1), 372727);          // flipping a 110k short
+  assert.strictEqual(Lev.capMaxSize(0, 30, 1.1, 0, 0, 1), 0);
+  assert.strictEqual(Lev.capMaxSize(10000, 5, 60000, 0, 0, 0.001), 0.833);
+});
+test('stopOut below half the required margin', () => {
+  assert.strictEqual(Lev.stopOut(5001, 300000, 30), false);   // margin 10k, half = 5k
+  assert.strictEqual(Lev.stopOut(4999, 300000, 30), true);
+  assert.strictEqual(Lev.stopOut(-1, 0, 30), false);
+});
+test('stopPastLiq rejects stops beyond liquidation', () => {
+  assert.strictEqual(Lev.stopPastLiq('long', 89, 90), true);
+  assert.strictEqual(Lev.stopPastLiq('long', 91, 90), false);
+  assert.strictEqual(Lev.stopPastLiq('short', 111, 110), true);
+  assert.strictEqual(Lev.stopPastLiq('short', null, 110), false);
+});
+test('futures: contracts against day margin, prop contract limit', () => {
+  assert.strictEqual(Lev.futMaxContracts(10000, 'ES=F'), 20);
+  assert.strictEqual(Lev.futMaxContracts(10000, 'NQ=F'), 10);
+  assert.strictEqual(Lev.futMaxContracts(50000, 'ES=F', 50000), 4);
+  assert.strictEqual(Lev.futMaxContracts(25000, 'ES=F', 25000), 1);
+  assert.strictEqual(Lev.futMaxContracts(150000, 'ES=F', 150000), 12);
+  assert.strictEqual(Lev.futMaxContracts(-5, 'ES=F'), 0);
+  assert.strictEqual(Lev.futMaxContracts(10000, 'EURUSD'), null);
+});

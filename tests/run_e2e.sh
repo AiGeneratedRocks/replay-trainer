@@ -12,7 +12,7 @@ REAL_PORT=$((PORT + 2)); PORT=$REAL_PORT python3 server.py > "$OUT/server_real.l
 trap 'kill $SRV $MOCK $REAL 2>/dev/null' EXIT
 for i in $(seq 50); do curl -s "$URL/config.js" | grep -q "token: ''" && break; sleep 0.2; done
 curl -s "$URL/config.js" | grep -q "token: ''" || { echo "server did not start in no-sync mode"; exit 2; }
-SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(e2e mobile v3 v3_mobile tv_e2e tv2_e2e tv3_e2e tv3_ticket_e2e tv4_e2e tv5_e2e live_e2e stage1_e2e blind_e2e offline_e2e sync_e2e ticket_early_e2e game_e2e panel_e2e indicators_e2e cloud_optin_e2e xss_e2e)
+SUITES=("$@"); [ ${#SUITES[@]} -eq 0 ] && SUITES=(e2e mobile v3 v3_mobile tv_e2e tv2_e2e tv3_e2e tv3_ticket_e2e tv4_e2e tv5_e2e live_e2e stage1_e2e blind_e2e offline_e2e sync_e2e ticket_early_e2e game_e2e panel_e2e indicators_e2e cloud_optin_e2e xss_e2e margin_e2e)
 fail=0
 for t in "${SUITES[@]}"; do
   extra=(); [ "$t" = sync_e2e ] && extra=(env CLOUD_URL="http://localhost:$MOCK_PORT" CLOUD_TOKEN=e2e-mock-token)

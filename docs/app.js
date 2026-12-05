@@ -305,7 +305,8 @@ const px = v => v == null || !isFinite(v) ? '-' : v.toFixed(dec());
 const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 const num = id => { const el = $(id); if (!el) return null; const v = el.value.trim(); return v === '' ? null : Number(v); };
 const fieldNum = s => { const v = String(s ?? '').trim(); return v === '' ? null : Number(v); };
-const rnd = v => Number(v.toFixed(dec()));
+const rnd = v => Number(v.toFixed(dec()));   // display/drawing precision (a chart setting)
+const xrnd = v => Number(Number(v).toFixed(inst && inst.dec != null ? inst.dec : 2));   // execution prices: always the instrument's own decimals, never the display setting
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dur = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
 const icon = (n, s) => Icons.svg(n, s || 16);
@@ -904,7 +905,7 @@ function chalApply(r, price) {
   if (!r) return;
   const c = settings.chal;
   if (r.kind === 'fail' || r.kind === 'soft') {
-    if (account.pos) { const ev = account.flatten(rnd(account.exitPrice(price)), nowT(), 'challenge'); if (c && ev.length) { Prop.onTrade(c, ev[0].trade.exitTime, ev[0].trade.pnl); c.tradeN = account.trades.length; } }
+    if (account.pos) { const ev = account.flatten(xrnd(account.exitPrice(price)), nowT(), 'challenge'); if (c && ev.length) { Prop.onTrade(c, ev[0].trade.exitTime, ev[0].trade.pnl); c.tradeN = account.trades.length; } }
     account.pending = []; saveAccount(); if (S && S.playing) setPlaying(false); updateMarkers(); renderDock();
     toast('loss', r.kind === 'fail' ? 'Challenge failed' : 'Daily limit hit', r.reason);
   } else if (r.kind === 'pass') toast('win', 'Challenge passed!', r.reason);
@@ -1707,7 +1708,7 @@ function onContext(e) {
   const region = y > rect.height - 30 ? 'time' : (x > rect.width - 72 ? 'price' : 'chart');
   if (region === 'price' || region === 'time') { openScaleMenu(e, region); return; }
   const price = yToPrice(y);
-  const pr = price != null ? rnd(price) : null, mid = lastPrice(), above = pr != null && mid != null && pr > mid;
+  const pr = price != null ? xrnd(price) : null, mid = lastPrice(), above = pr != null && mid != null && pr > mid;
   const items = (S && started() && pr != null) ? (above
     ? [['Sell limit', 'limit', 'short', C.dn], ['Buy stop', 'stop', 'long', C.up]]
     : [['Buy limit', 'limit', 'long', C.up], ['Sell stop', 'stop', 'short', C.dn]]) : [];
@@ -2067,6 +2068,19 @@ function ticket(side, entry) {
 }
 // ---------------- leverage (crypto, isolated margin) ----------------
 function levOn() { return !!(window.Lev && inst && inst.market === 'crypto' && !(settings.chal && settings.chal.status === 'active')); }
+function chalActive() { return !!(settings.chal && settings.chal.status === 'active'); }
+// every market without the crypto leverage slider (and every market in a prop challenge) gets a margin cap
+function capOn() { return !!(window.Lev && Lev.capFor && inst && !levOn()); }
+function curCap() { return Lev.capFor(inst, chalActive()); }
+function capMax(side, entry) {
+  const mid = lastPrice(); if (mid == null) return null;
+  const p = account.pos, eq = account.equity(mid), n = p ? account.notional(p.size, mid) : 0;
+  if (Lev.DAY_MARGIN && Lev.DAY_MARGIN[inst.sym]) {   // real futures: contracts x day margin (+ prop contract limit)
+    const c = Lev.futMaxContracts(eq + (p ? p.size * Lev.DAY_MARGIN[inst.sym] : 0), inst.sym, chalActive() ? settings.chal.size : 0);
+    return Math.max(0, c - (p && p.side === side ? p.size : 0) + (p && p.side !== side ? p.size : 0));
+  }
+  return Lev.capMaxSize(eq, curCap(), account.notional(1, entry), p && p.side === side ? n : 0, p && p.side !== side ? n : 0, inst.step);
+}
 function curLev() { return window.Lev ? Lev.clampLev(settings.lev || 10) : 1; }
 function usedMargin() { const p = account.pos; return levOn() && p ? (p.margin || 0) : 0; }
 function availBal() { return account.balance - usedMargin(); }
@@ -2086,16 +2100,38 @@ function syncLev() {
   p.lev = p.lev || curLev(); p.margin = account.notional(p.size, p.entry) / p.lev; p.liq = Lev.liqPrice(p.side, p.entry, p.lev); p.levKey = key;
 }
 function checkLiquidation(price, time) {
-  const p = account.pos; if (!p || !levOn()) return false;
+  const p = account.pos; if (!p) return false;
+  if (!levOn()) {
+    if (!capOn()) return false;
+    const fm = Lev.DAY_MARGIN && Lev.DAY_MARGIN[inst.sym], cap = curCap(), eq = account.equity(price);
+    if (fm ? !(eq < 0.5 * p.size * fm) : !Lev.stopOut(eq, account.notional(p.size, price), cap)) return false;
+    const ev = account.flatten(xrnd(account.exitPrice(price)), time, 'margin call'), t = ev[0] && ev[0].trade;
+    toast('loss', `Margin call · position closed`, `Equity fell below half the margin needed${fm ? '' : ' at ' + cap + ':1'}${t ? ' · ' + money(t.pnl, true) : ''}`);
+    saveAccount(); updateMarkers(); renderDock(); refresh();
+    return true;
+  }
   syncLev(); if (!Lev.hit(p.side, p.liq, price, price)) return false;
-  const margin = p.margin, ev = account.flatten(rnd(p.liq), time, 'liquidation'), t = ev[0] && ev[0].trade;
-  if (t) { t.pnl = -margin; t.r = null; account.rebalance(); }
+  const margin = p.margin, ev = account.flatten(xrnd(p.liq), time, 'liquidation'), t = ev[0] && ev[0].trade;
+  if (t) { t.pnl = -margin; t.r = null; t.gross = -margin + (t.comm || 0) + (t.funding || 0); t.grossMid = t.gross + (t.spread || 0); account.rebalance(); }   // parts add up: pnl = gross - comm - funding
   toast('loss', `Liquidated · ${money(-margin, true)}`, `${p.side === 'long' ? 'Long' : 'Short'} ${t ? t.size : ''} at ${p.lev}x hit ${px(p.liq)}`);
   saveAccount(); updateMarkers(); renderDock(); refresh();
   return true;
 }
-function levCheck(side, size) {
-  if (!levOn()) return null;
+function levCheck(side, size, entry, sl) {
+  if (!levOn()) {
+    if (!capOn()) return null;
+    const mid = lastPrice(), e = entry != null ? entry : mid; if (e == null) return null;
+    const mx = capMax(side, e); if (mx == null) return null;
+    if (size > mx + 1e-9) {
+      const fm = Lev.DAY_MARGIN && Lev.DAY_MARGIN[inst.sym];
+      return (fm ? `Max ${mx} more contracts ($${fm} day margin each)` : `Max size at ${curCap()}:1 margin is ${mx} ${inst.unit || ''}`.trim()) + (chalActive() ? ' (challenge limit)' : '');
+    }
+    return null;
+  }
+  if (entry != null && sl != null) {
+    const same = account.pos && account.pos.side === side, lev = same && account.pos.lev ? account.pos.lev : curLev();
+    if (Lev.stopPastLiq(side, sl, Lev.liqPrice(side, entry, lev))) return `Stop loss is past the liquidation price (${px(Lev.liqPrice(side, entry, lev))} at ${lev}x)`;
+  }
   const same = account.pos && account.pos.side === side ? account.pos.size : 0;
   const mx = maxOpenSize(side); if (mx == null) return null;
   if (size > mx + 1e-9) return `Max open at ${curLev()}x is ${mx} ${inst.unit || ''}`.trim() + (same ? ' more' : '');
@@ -2104,9 +2140,9 @@ function levCheck(side, size) {
 function marketOrder(side) {
   if (!S) return;
   if (!started()) return toast('warn', 'Press Play first', 'Prices only exist once the clock is running.');
-  const mid = lastPrice(), entry = rnd(side === 'long' ? account.ask(mid) : account.bid(mid));
+  const mid = lastPrice(), entry = xrnd(side === 'long' ? account.ask(mid) : account.bid(mid));
   const t = ticket(side, entry); if (t.error) return toast('error', 'Order not sent', t.error);
-  const le = levCheck(side, t.size); if (le) return toast('error', 'Order not sent', le);
+  const le = levCheck(side, t.size, entry, t.r.sl); if (le) return toast('error', 'Order not sent', le);
   try {
     const ev = account.order(side, t.size, entry, nowT(), { sl: t.r.sl, tp: t.r.tp });
     for (const e of ev) if (e.type === 'open' || e.type === 'add') toast('info', `${side === 'long' ? 'Bought' : 'Sold'} ${t.size} @ ${px(entry)}`, t.r.sl != null || t.r.tp != null ? `SL ${px(t.r.sl)} · TP ${px(t.r.tp)}` : '');
@@ -2116,7 +2152,7 @@ function marketOrder(side) {
 function placePendingFromTicket(side, type, price) {
   if (!S || !started()) return toast('warn', 'Press Play first');
   const t = ticket(side, price); if (t.error) return toast('error', 'Order not placed', t.error);
-  const le = levCheck(side, t.size); if (le) return toast('error', 'Order not placed', le);
+  const le = levCheck(side, t.size, price, t.r.sl); if (le) return toast('error', 'Order not placed', le);
   try { account.placePending(type, side, t.size, price, lastPrice(), nowT(), { sl: t.r.sl, tp: t.r.tp }); saveAccount(); renderDock(); toast('info', `${side === 'long' ? 'Buy' : 'Sell'} ${type} placed`, `${t.size} @ ${px(price)}`); }
   catch (err) { toast('error', 'Order rejected', err.message); }
 }
@@ -2128,13 +2164,13 @@ function ticketOrder(side) {
 }
 function flatten(reason) {
   if (!S || !account.pos) return;
-  const ev = account.flatten(rnd(account.exitPrice(lastPrice())), nowT(), reason); onEvents(ev, true); afterTrade();
+  const ev = account.flatten(xrnd(account.exitPrice(lastPrice())), nowT(), reason); onEvents(ev, true); afterTrade();
 }
 function closeHalf() {
   const p = account.pos; if (!p) return; const q = E.roundStep(p.size / 2, inst.step); if (!(q > 0) || q >= p.size) return flatten('flatten');
-  const ev = account.order(p.side === 'long' ? 'short' : 'long', q, rnd(account.exitPrice(lastPrice())), nowT()); onEvents(ev.filter(e => e.type === 'close'), true); afterTrade();
+  const ev = account.order(p.side === 'long' ? 'short' : 'long', q, xrnd(account.exitPrice(lastPrice())), nowT()); onEvents(ev.filter(e => e.type === 'close'), true); afterTrade();
 }
-function endSessionFlatten() { if (account.pos && S) account.flatten(rnd(account.exitPrice(lastPrice())), nowT(), 'session end'); saveAccount(); }
+function endSessionFlatten() { if (account.pos && S) account.flatten(xrnd(account.exitPrice(lastPrice())), nowT(), 'session end'); saveAccount(); }
 function afterTrade() { saveAccount(); updateMarkers(); renderDock(); refresh(); }
 function updateStops() {
   const p = account.pos; if (!p) return toast('warn', 'No open position');

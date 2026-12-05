@@ -130,13 +130,14 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   // 6. prop challenge
   await pg.click('#moreBtn'); await pg.click('#newBtn');
   await pg.click('#gmPlay'); await pg.click('#gmClass [data-m="indices"]'); await pg.click('#gmMarket [data-s="USA500IDXUSD"]');
-  await pg.click('#gmSession [data-sess="random"]'); await pg.click('#gmMode [data-mode="challenge"]');
+  await pg.click('#gmSession [data-sess="ny"]'); await pg.click('#gmMode [data-mode="challenge"]');
   await pg.click('#gmFirms [data-preset="tradeify50k"]'); await pg.selectOption('#chalSize', '50000'); await shot('challenge-setup');
   pg.once('dialog', d => d.accept()); await pg.click('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden && __rt.settings.chal, null, { timeout: 60000 });
   ok(await pg.evaluate(() => __rt.account.balance === 50000 && __rt.settings.chal.status === 'active'), 'challenge started at $50,000');
-  await pg.evaluate(() => { __rt.skip(2); __rt.ticketAction('size', { value: '3000' }); __rt.marketOrder('long'); });
-  for (let i = 0; i < 60; i++) { if (await pg.evaluate(() => __rt.settings.chal.status !== 'active')) break; await pg.evaluate(() => __rt.skip(3)); }
-  const ch = await pg.evaluate(() => __rt.settings.chal); ok(ch.status === 'failed' && /limit|drawdown/i.test(ch.reason), `challenge fails on a rule break: ${ch.reason}`);
+  await pg.evaluate(() => { __rt.skip(2); const p = __rt.S.forming ? __rt.S.forming.c : __rt.S.last; __rt.ticketAction('size', { value: String(Math.floor(50000 * 20 * 0.95 / (p * __rt.inst.mult))) }); const S = __rt.S; let hi = -Infinity, lo = Infinity; for (let i = S.idx + 1; i < S.bars.length; i++) { hi = Math.max(hi, S.bars[i].h); lo = Math.min(lo, S.bars[i].l); } __rt.marketOrder(p - lo > hi - p ? 'long' : 'short'); });   // largest size the 20:1 cap allows, on the losing side
+  ok(await pg.evaluate(() => !!__rt.account.pos), 'challenge order within the 20:1 cap is accepted');
+  for (let i = 0; i < 400; i++) { if (await pg.evaluate(() => __rt.settings.chal.status !== 'active')) break; await pg.evaluate(() => __rt.skip(3)); }
+  const ch = await pg.evaluate(() => __rt.settings.chal); ok(ch.status === 'failed' && /limit|drawdown/i.test(ch.reason), `challenge fails on a rule break: ${ch.reason} ${JSON.stringify(await pg.evaluate(() => ({ st: __rt.settings.chal.status, bal: __rt.account.balance, pos: __rt.account.pos && __rt.account.pos.size, n: __rt.account.trades.length, last: __rt.account.trades.slice(-1)[0], idx: __rt.S.idx, len: __rt.S.bars.length, ended: __rt.S.ended })))}`);
   ok(await pg.evaluate(() => !__rt.account.pos), 'position closed on rule break'); await shot('challenge-failed');
 
   ok(errs.length === 0, 'no JS errors' + (errs.length ? ': ' + errs.join(' | ') : ''));

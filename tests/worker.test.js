@@ -56,3 +56,14 @@ test('config.js is generated: local-only without secrets, opt-in with them', asy
   const res = await w.default.fetch(new Request('https://a.workers.dev/config.js'), { ASSETS: { fetch: () => { throw new Error('no'); } } });
   assert.equal(res.status, 200); assert.match(res.headers.get('cache-control'), /no-store/);
 });
+
+test('/data/* is proxied to the R2 bucket', async () => {
+  const seen = []; const orig = globalThis.fetch;
+  globalThis.fetch = async (u) => { seen.push(String(u)); return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }); };
+  try {
+    const r = await W.default.fetch(new Request('https://a.workers.dev/data/index.json?x=1'), env);
+    assert.equal(r.status, 200); assert.deepEqual(seen, ['https://data.steadwellsupply.com/index.json?x=1']);
+    const d = await W.default.fetch(new Request('https://a.workers.dev/data/BTCUSDT/2026-01-02.json.gz'), env);
+    assert.match(d.headers.get('cache-control'), /immutable/);
+  } finally { globalThis.fetch = orig; }
+});

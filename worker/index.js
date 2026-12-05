@@ -1,7 +1,7 @@
 // Cloudflare Worker for steadwellsupply.com: serves the committed docs/ build (Static Assets binding ASSETS),
 // adds security headers and cache rules, and reserves /api/* for the coming auth / D1 / Stripe work.
 // Market data stays on R2 at https://data.steadwellsupply.com (unchanged).
-const CONNECT = ["'self'", 'https://data.steadwellsupply.com', 'https://replay-trainer-bigboss4life.aws-us-west-2.turso.io', 'https://api.telegram.org'];
+const CONNECT = ["'self'", 'https://data.steadwellsupply.com', 'https://replay-trainer-bigboss4life.aws-us-west-2.turso.io', 'https://api.telegram.org', 'https://discord.com', 'https://discordapp.com'];
 
 export function csp(nonce) {
   return [
@@ -104,6 +104,16 @@ export function configJs(env) {
 `;
 }
 
+export const DATA_ORIGIN = 'https://data.steadwellsupply.com';
+async function dataProxy(request, url) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('method not allowed', { status: 405 });
+  const res = await fetch(DATA_ORIGIN + url.pathname.slice('/data'.length) + url.search, { method: request.method, cf: { cacheTtl: 3600 } });
+  const h = new Headers(res.headers); h.delete('access-control-allow-origin');
+  h.set('cache-control', res.ok ? (/\/\d{4}-\d{2}-\d{2}\.json\.gz$/.test(url.pathname) ? 'public, max-age=31536000, immutable' : 'public, max-age=300') : 'no-store');
+  h.set('x-content-type-options', 'nosniff');
+  return new Response(res.body, { status: res.status, headers: h });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -111,6 +121,8 @@ export default {
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return api(request, env, url);
     const path = url.pathname === '/' ? '/index.html' : url.pathname;
     if (HTML.has(path)) return page(request, env, path);
+    // docs/data/ is not uploaded as Worker assets (184 MB); the same files live on R2 at data.steadwellsupply.com
+    if (path.startsWith('/data/')) return dataProxy(request, url);
     if (path === '/config.js') return new Response(request.method === 'HEAD' ? null : configJs(env), { headers: secure(new Headers({ 'content-type': 'text/javascript; charset=utf-8' }), csp(null), 'no-store') });
     const res = await env.ASSETS.fetch(request);
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers: secure(new Headers(res.headers), csp(null), res.ok ? cacheControlFor(path) : 'no-store') });

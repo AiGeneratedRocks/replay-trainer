@@ -1,6 +1,5 @@
 // Stage 1: history depth selector, prop presets, fees/funding, gross vs net. Local only: cloud sync is forced off.
 const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs');
-const { choose, openList } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 if (/github\.io/.test(URL)) { console.log('stage1_e2e starts sessions: run it against a local server only'); process.exit(1); }
@@ -28,31 +27,32 @@ async function open(b, vp, qs) {
   ok(await pg.evaluate(() => window.__rt.cloud == null || !window.RT_CLOUD.token), 'cloud sync is off for this test');
   ok(await pg.evaluate(() => window.__rt.DATA_BASE === 'https://data.steadwellsupply.com/'), 'data base is the R2 archive');
 
-  await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.openStartModal(); });
-  await pg.waitForSelector('#marketCards [data-m="crypto"]', { timeout: 15000 });
-  await pg.click('#marketCards [data-m="crypto"]');
-  await pg.waitForTimeout(200);
-  const fromList = await openList(pg, 'rangeFrom');
-  const from = await fromList.getByRole('option').allTextContents();
-  await fromList.getByRole('option', { name: 'Earliest', exact: true }).click();
-  const r = await pg.evaluate(() => ({ depth: document.getElementById('depthList').textContent, info: document.getElementById('rangeInfo').textContent }));
-  ok(from.length >= 3 && from.includes('2025'), 'year range offers the years in the archive: ' + from.filter(Boolean).join(','));
-  ok(/BTC[^y]*\dy/.test(r.depth) && /Crypto \d/.test(r.depth), 'depth list shows years per instrument and market: ' + r.depth.slice(0, 60));
+  await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.setPick({ market: 'crypto' }); });
+  const r = await pg.evaluate(() => {
+    const d = window.__rt.startModalData();
+    return { years: d.years, depth: d.depth.map(x => x.short + ' ' + x.years + 'y').join(' '), summary: d.depthSummary, info: d.rangeInfo };
+  });
+  ok(r.years.length >= 3 && r.years.includes('2025'), 'year range offers the years in the archive: ' + r.years.join(','));
+  ok(/BTC[^y]*\dy/.test(r.depth) && /Crypto \d/.test(r.summary), 'depth list shows years per instrument and market: ' + r.summary.slice(0, 60));
   ok(/instrument-days in range/.test(r.info) && !/\d{4}-\d{2}-\d{2}/.test(r.info), 'range info hides exact dates');
-  await pg.check('#chalOn');
-  const presetList = await openList(pg, 'chalPreset');
-  const names = await presetList.getByRole('option').allTextContents();
+  await pg.evaluate(() => window.__rt.openStartModal());
+  await pg.waitForSelector('#gmPlay', { timeout: 15000 });
+  await pg.click('#gmPlay');
+  await pg.click('#gmClass [data-m="crypto"]');
+  await pg.click('#gmMarket [data-s="BTCUSDT"]');
+  await pg.click('#gmSession [data-sess="random"]');
+  await pg.click('#gmMode [data-mode="challenge"]');
+  const names = await pg.locator('#gmFirms button').allTextContents();
   const presets = await pg.evaluate(() => window.__rt.startModalData().challenge.presets.map(p => p.id));
-  await presetList.getByRole('option', { name: 'Tradeify Select 50K · futures', exact: true }).click();
+  await pg.click('#gmFirms [data-preset="tradeify50k"]');
   ok(['tradeify50k', 'tradeify247', 'hyro', 'breakout', 'custom'].every(k => presets.includes(k)) && names.length === 5, 'five prop presets listed');
   ok(/Target \$3,000\.00 · max drawdown \$2,000\.00 trailing end of day/.test(await pg.textContent('#chalInfo')), 'Tradeify 50K shows $3,000 target / $2,000 EOD trailing');
   await pg.screenshot({ path: `${SHOTS}/stage1-start-modal.png` });
-  await choose(pg, 'chalPreset', 'Custom');
+  await pg.click('#gmFirms [data-preset="custom"]');
   ok(await pg.isVisible('#chalCons'), 'custom shows its own fields incl. consistency');
-  await choose(pg, 'chalPreset', 'Breakout 1-Step Classic 50K · crypto');
-  await choose(pg, 'chalSize', '$50K');
-  await choose(pg, 'rangeFrom', '2025'); await choose(pg, 'rangeTo', '2025');
-  await pg.click('#instChips [data-s="BTCUSDT"]');
+  await pg.click('#gmFirms [data-preset="breakout"]');
+  await pg.selectOption('#chalSize', '50000');
+  await pg.evaluate(() => window.__rt.setPick({ market: 'crypto', sym: 'BTCUSDT', range: { from: '2025', to: '2025' }, gameMode: 'challenge', chalOn: true }));
   await pg.screenshot({ path: `${SHOTS}/stage1-start-breakout.png` });
   await pg.click('#startGo');
   await pg.waitForFunction(() => window.__rt.S && window.__rt.S.bars && window.__rt.S.bars.length, null, { timeout: 30000 });
@@ -81,7 +81,7 @@ async function open(b, vp, qs) {
   await pg.waitForSelector('#sumModal[open]', { timeout: 15000 });
   const sum = await pg.textContent('#costRow');
   ok(/Gross P&L/.test(sum) && /Spread/.test(sum) && /Commission/.test(sum) && /Funding/.test(sum) && /Net P&L/.test(sum), 'session summary shows gross, spread, commission, funding and net');
-  ok(/Session summary/.test(await pg.textContent('#sumModal')), 'manual summary title');
+  ok(/RUN COMPLETE/.test(await pg.textContent('#sumModal')), 'manual summary title');
   ok(!/\d{4}/.test(await pg.textContent('#sumSub')), 'summary hides the calendar year while the session is still running');
   const sumPos = await pg.evaluate(() => window.__rt.account.pos);
   await pg.keyboard.press('b');
@@ -103,14 +103,14 @@ async function open(b, vp, qs) {
   await pg.evaluate(() => { const R = window.__rt; R.S.planEnd = R.S.bars[R.S.idx].t + R.S.tick; R.S.ended = true; R.showSummary(true); });
   await pg.waitForSelector('#sumRecap');
   ok(await pg.isVisible('#sumRecap'), 'recap card button appears after the session ends');
-  ok(/Session complete/.test(await pg.textContent('#sumModal')), 'auto summary title after the session ends');
+  ok(/RUN COMPLETE|Challenge passed|Challenge failed/.test(await pg.textContent('#sumModal')), 'auto summary title after the session ends');
   const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#sumRecap')]);
   const png = `${SHOTS}/stage1-recap-card.png`; await dl.saveAs(png);
   const hd = fs.readFileSync(png); ok(hd.readUInt32BE(16) === 1080 && hd.readUInt32BE(20) === 1920, `recap PNG is 1080x1920 (${dl.suggestedFilename()})`);
   await pg.screenshot({ path: `${SHOTS}/stage1-summary-recap-button.png` });
-  await pg.click('#sumNew');
+  await pg.click('#sumMenu');
   await pg.waitForSelector('#startModal:not([hidden])');
-  ok(await pg.isVisible('#startGo'), 'new session from the summary opens the start dialog');
+  ok(await pg.isVisible('#gmPlay'), 'main menu from the summary opens the start menu');
   await pg.click('#startClose');
   await pg.waitForFunction(() => document.getElementById('startModal').hidden && !document.getElementById('sumModal'));
   await pg.evaluate(() => window.__rt.showSummary(true));
@@ -188,11 +188,17 @@ async function open(b, vp, qs) {
 
   const ph = await open(b, { width: 412, height: 915 });
   await ph.pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.openStartModal(); });
-  await ph.pg.waitForSelector('#chalOn', { timeout: 15000 });
-  await ph.pg.check('#chalOn'); await choose(ph.pg, 'chalPreset', 'HyroTrader One-Step 50K · crypto');
+  await ph.pg.waitForSelector('#gmPlay', { timeout: 15000 });
+  await ph.pg.click('#gmPlay');
+  await ph.pg.click('#gmClass [data-m="crypto"]');
+  await ph.pg.click('#gmMarket [data-s="BTCUSDT"]');
+  await ph.pg.click('#gmSession [data-sess="random"]');
+  await ph.pg.click('#gmMode [data-mode="challenge"]');
+  await ph.pg.click('#gmFirms [data-preset="hyro"]');
   await ph.pg.waitForTimeout(200);
   ok(/Target \$5,000\.00 · max drawdown \$4,000\.00 static · daily \$2,000\.00/.test(await ph.pg.textContent('#chalInfo')), 'phone: HyroTrader 50K numbers');
   await ph.pg.screenshot({ path: `${SHOTS}/stage1-phone-start.png`, fullPage: true });
+  for (let i = 0; i < 6 && await ph.pg.locator('#gmBack').count(); i++) await ph.pg.click('#gmBack');
   await ph.pg.click('#startClose');
   await ph.pg.waitForFunction(() => { const m = document.getElementById('startModal'); return m && m.hidden; });
   ok(await ph.pg.isVisible('#fbBtn'), 'phone: feedback button visible');

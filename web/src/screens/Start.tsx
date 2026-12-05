@@ -1,292 +1,420 @@
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
-import { Button } from '@astryxdesign/core/Button'
-import { CheckboxInput } from '@astryxdesign/core/CheckboxInput'
-import { DateInput } from '@astryxdesign/core/DateInput'
-import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
-import { Grid } from '@astryxdesign/core/Grid'
-import { Icon } from '@astryxdesign/core/Icon'
-import { HStack, Layout, LayoutContent, LayoutFooter, VStack } from '@astryxdesign/core/Layout'
-import { Link } from '@astryxdesign/core/Link'
-import { Selector } from '@astryxdesign/core/Selector'
-import { Text } from '@astryxdesign/core/Text'
+import { useEffect, useState, type ButtonHTMLAttributes } from 'react'
+import { HStack, VStack } from '@astryxdesign/core/Layout'
 import { TextInput } from '@astryxdesign/core/TextInput'
-import { TimeInput } from '@astryxdesign/core/TimeInput'
-import { ToggleButton } from '@astryxdesign/core/ToggleButton'
 
-type IsoDay = NonNullable<ComponentProps<typeof DateInput>['value']>
-type IsoClock = NonNullable<ComponentProps<typeof TimeInput>['value']>
+type Step = 'title' | 'class' | 'market' | 'session' | 'mode' | 'challenge' | 'loading' | 'error'
 
-function isoDay(value: string): IsoDay | undefined {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value as IsoDay : undefined
+const SESSIONS = [
+  { id: 'asia', title: 'Asia', clock: '09:00', zone: 'Asia/Tokyo', place: 'Tokyo', hours: '6h', icon: '🌏' },
+  { id: 'london', title: 'London', clock: '08:00', zone: 'Europe/London', place: 'London', hours: '7h', icon: '🇬🇧' },
+  { id: 'ny', title: 'New York', clock: '09:30', zone: 'America/New_York', place: 'New York', hours: '6.5h', icon: '🗽' },
+  { id: 'random', title: 'Random', clock: '', zone: '', place: '', hours: '', icon: '🎲' },
+] as const
+
+const MODES = [
+  { id: 'free', title: 'Free Play', icon: '▶', detail: 'Random day in your session. Pause and speed up whenever.' },
+  { id: 'strict', title: 'Real-Time', icon: '⏱', detail: 'Hardcore. 1x only. No skipping ahead.' },
+  { id: 'challenge', title: 'Prop Challenge', icon: '🏆', detail: 'Pass a funded-account challenge. This resets the account.' },
+] as const
+
+const STEP_COPY: Record<'class' | 'market' | 'session' | 'mode' | 'challenge', { title: string; sub: string }> = {
+  class: { title: 'Pick a market', sub: 'Crypto, forex, indices, commodities — or surprise me.' },
+  market: { title: 'Pick your market', sub: 'One instrument, or a random name from this class.' },
+  session: { title: 'Which session?', sub: 'The open you want on the clock.' },
+  mode: { title: 'What do you want to do?', sub: 'Free play, real-time, or a funded-account challenge.' },
+  challenge: { title: 'Prop Challenge', sub: 'Pick a firm. Starting resets this account.' },
 }
 
-function isoClock(value: string): IsoClock | undefined {
-  return /^\d{2}:\d{2}$/.test(value) ? value as IsoClock : undefined
+function classIcon(id: string): string {
+  if (id === 'crypto') return '₿'
+  if (id === 'forex') return '💱'
+  if (id === 'indices') return '📈'
+  if (id === 'commodities') return '🛢️'
+  return '🎲'
 }
 
-function readData(): StartModalData | null {
-  return window.__rt?.startModalData?.() ?? null
+function wallTime(zone: string, hh: number, mm: number): Date {
+  const now = new Date()
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+  const [y, m, d] = day.split('-').map(Number)
+  const want = Date.UTC(y, m - 1, d, hh, mm)
+  let utc = want
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit' })
+  for (let i = 0; i < 3; i++) {
+    const parts = fmt.formatToParts(new Date(utc))
+    const get = (t: string) => Number(parts.find((p) => p.type === t)?.value)
+    const got = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'))
+    utc -= got - want
+  }
+  return new Date(utc)
 }
 
-export function Start({ force, onClose }: { force: boolean; onClose: () => void }) {
-  const [data, setData] = useState<StartModalData | null>(readData)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const closeRef = useRef(onClose)
-  closeRef.current = onClose
-  const mounted = useRef(true)
+function sessionLine(id: string): string {
+  const s = SESSIONS.find((x) => x.id === id)
+  if (!s || s.id === 'random') return 'One of the three sessions'
+  const [hh, mm] = s.clock.split(':').map(Number)
+  const yours = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(wallTime(s.zone, hh, mm))
+  return `${s.clock} ${s.place} · ${yours} your time · ${s.hours}`
+}
 
-  useEffect(() => {
-    mounted.current = true
-    const pull = () => {
-      const next = readData()
-      if (next) setData(next)
-    }
-    pull()
-    const onReady = () => pull()
-    const onLegacyClose = () => closeRef.current()
-    window.addEventListener('rt:ready', onReady)
-    window.addEventListener('rt:start-close', onLegacyClose)
-    const timer = window.setInterval(() => { if (!readData()) return; pull(); window.clearInterval(timer) }, 50)
-    return () => {
-      mounted.current = false
-      window.removeEventListener('rt:ready', onReady)
-      window.removeEventListener('rt:start-close', onLegacyClose)
-      window.clearInterval(timer)
-    }
-  }, [])
+function crumb(view: StartModalData, step: Step): string {
+  if (step === 'title') return ''
+  const bits: string[] = []
+  const mk = view.markets.find((m) => m.id === view.pick.market)
+  bits.push(mk ? mk.label : 'Market')
+  if (step !== 'class') {
+    if (view.pick.market === 'any') bits.push('Random')
+    else if (view.pick.sym) {
+      const row = view.instruments.find((i) => i.sym === view.pick.sym)
+      bits.push(row ? row.short : view.pick.sym)
+    } else if (step !== 'market') bits.push('Random')
+  }
+  if (step === 'mode' || step === 'challenge' || step === 'loading' || step === 'error' || (step === 'session' && view.pick.session)) {
+    const sess = { asia: 'Asia', london: 'London', ny: 'New York', random: 'Random' }[view.pick.session]
+    if (sess) bits.push(sess)
+  }
+  if (step === 'challenge' || (view.pick.gameMode === 'challenge' && step !== 'mode' && step !== 'session' && step !== 'market' && step !== 'class')) bits.push('Prop Challenge')
+  else if ((step === 'loading' || step === 'error') && view.pick.gameMode === 'free') bits.push('Free Play')
+  else if ((step === 'loading' || step === 'error') && view.pick.gameMode === 'strict') bits.push('Real-Time')
+  return bits.filter(Boolean).join(' › ')
+}
 
-  useEffect(() => {
-    if (data && data.session.running && !force) closeRef.current()
-  }, [data, force])
+function stepProgress(step: Step, market: string): { n: number; total: number } | null {
+  const chain: Step[] = market === 'any' && step !== 'class'
+    ? ['class', 'session', 'mode', 'challenge']
+    : ['class', 'market', 'session', 'mode', 'challenge']
+  const i = chain.indexOf(step)
+  if (i < 0) return null
+  return { n: i + 1, total: chain.length }
+}
 
-  if (!data || (data.session.running && !force)) return <VStack id="startModal" hidden />
+function MenuCard({
+  hint,
+  icon,
+  title,
+  detail,
+  selected,
+  ...props
+}: {
+  hint?: number
+  icon: string
+  title: string
+  detail?: string
+  selected?: boolean
+} & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" {...props} className={selected ? 'gm-card is-on' : 'gm-card'}>
+      {hint != null ? <span className="gm-key">{hint}</span> : null}
+      <span className="gm-ico" aria-hidden="true">{icon}</span>
+      <span className="gm-name">{title}</span>
+      {detail ? <span className="gm-detail">{detail}</span> : null}
+    </button>
+  )
+}
 
-  const view = data
+function LoadingMarket() {
+  return (
+    <VStack className="gm-stage gm-loading" gap={3} hAlign="center">
+      <span className="gm-spin" aria-hidden="true" />
+      <p className="gm-load">LOADING MARKET…</p>
+    </VStack>
+  )
+}
 
-  function apply(partial: StartPickPatch) {
-    const next = window.__rt?.setPick(partial)
-    if (next && mounted.current) setData(next)
+export function Start({ onClose }: { force: boolean; onClose: () => void }) {
+  const [view, setView] = useState<StartModalData | null>(() => window.__rt?.startModalData() ?? null)
+  const [step, setStep] = useState<Step>('title')
+  const [mode, setMode] = useState<'free' | 'strict' | 'challenge'>('free')
+  const [err, setErr] = useState('')
+  const [backTo, setBackTo] = useState<Step>('mode')
+
+  function apply(patch: StartPickPatch) {
+    const next = window.__rt?.setPick(patch)
+    if (next) setView(next)
+    return next
   }
 
-  async function go() {
-    setError('')
-    setBusy(true)
+  async function launch(patch?: StartPickPatch) {
+    setStep('loading')
+    setErr('')
     try {
-      await window.__rt?.start()
-      closeRef.current()
-    } catch (err) {
-      const failed = err as { cancel?: boolean; message?: string }
-      if (!failed.cancel && mounted.current) setError(failed.message || 'Could not start session')
-    } finally {
-      if (mounted.current) setBusy(false)
+      await window.__rt?.start(patch ? { pick: patch } : undefined)
+      onClose()
+    } catch (e) {
+      const fail = e as { cancel?: boolean; message?: string }
+      if (fail && fail.cancel) { setStep(backTo); return }
+      setErr(fail?.message || 'Could not start that market.')
+      setStep('error')
     }
   }
 
-  const yearFrom = [{ value: 'earliest', label: 'Earliest' }, ...view.years.map((year) => ({ value: year, label: year }))]
-  const yearTo = [{ value: 'latest', label: 'Latest' }, ...view.years.map((year) => ({ value: year, label: year }))]
+  function back() {
+    if (step === 'loading') return
+    if (step === 'title') { onClose(); return }
+    if (step === 'class') setStep('title')
+    else if (step === 'market') setStep('class')
+    else if (step === 'session') setStep(view?.pick.market === 'any' ? 'class' : 'market')
+    else if (step === 'mode') setStep('session')
+    else if (step === 'challenge') setStep('mode')
+    else if (step === 'error') setStep(backTo)
+  }
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement | null
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back(); return }
+      if (e.key === 'Enter') {
+        const active = document.activeElement as HTMLElement | null
+        if (active && active.closest('#startModal') && active.tagName === 'BUTTON') return
+        e.preventDefault()
+        if (step === 'title') document.getElementById('gmPlay')?.click()
+        else document.getElementById('startGo')?.click()
+        return
+      }
+      if (/^[1-9]$/.test(e.key)) {
+        const root = document.querySelector('#gmClass, #gmMarket, #gmSession, #gmMode, #gmFirms')
+        const card = root?.querySelectorAll('button')[Number(e.key) - 1] as HTMLButtonElement | undefined
+        if (card) { e.preventDefault(); card.click() }
+      }
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
+
+  if (!view) {
+    return (
+      <VStack id="startModal" className="gm-root" gap={0} padding={0}>
+        <LoadingMarket />
+      </VStack>
+    )
+  }
+
+  const running = !!view.session.running
+  const showClose = step === 'title' || running
+  const build = (typeof window !== 'undefined' && window.RT_BUILD) || 'dev'
+  const progress = stepProgress(step, view.pick.market)
+  const copy = progress && step !== 'loading' && step !== 'error' && step !== 'title' ? STEP_COPY[step] : null
 
   return (
-    <Dialog
-      id="startModal"
-      isOpen
-      onOpenChange={(open) => { if (!open) onClose() }}
-      purpose="info"
-      width={760}
-      maxHeight="calc(100dvh - var(--spacing-6))"
-    >
-      <Layout
-        header={
-          <DialogHeader
-            title="New practice session"
-            subtitle="A random past weekday, played at real speed. Don't peek at the market."
-            endContent={<Button id="startClose" label="Close" isIconOnly variant="ghost" icon={<Icon icon="close" />} onClick={onClose} />}
-          />
-        }
-        content={
-          <LayoutContent id="startBody" isScrollable>
-            <VStack gap={3}>
-              <Grid id="marketCards" columns={{ minWidth: 150, max: 4 }} gap={2}>
-                {view.markets.map((market) => (
-                  <VStack key={market.id} gap={1}>
-                    <ToggleButton
-                      label={market.label}
-                      data-m={market.id}
-                      size="sm"
-                      isPressed={view.pick.market === market.id}
-                      onPressedChange={() => apply({ market: market.id })}
-                    >
-                      {market.label}
-                    </ToggleButton>
-                    <Text type="supporting" color="secondary">{market.detail}</Text>
-                  </VStack>
-                ))}
-              </Grid>
-              {view.showInstruments ? (
-                <VStack gap={1}>
-                  <Text id="instLabel" type="label" color="secondary">Instrument</Text>
-                  <HStack id="instChips" gap={1} wrap="wrap">
-                    <ToggleButton label="Any" data-s="" size="sm" isPressed={view.pick.sym === ''} onPressedChange={() => apply({ sym: '' })}>Any</ToggleButton>
-                    {view.instruments.map((item) => (
-                      <ToggleButton
-                        key={item.sym}
-                        label={item.short}
-                        data-s={item.sym}
-                        size="sm"
-                        isPressed={view.pick.sym === item.sym}
-                        onPressedChange={() => apply({ sym: item.sym })}
-                      >
-                        {item.short}
-                      </ToggleButton>
-                    ))}
-                  </HStack>
-                </VStack>
-              ) : null}
-              <HStack id="modeSeg" gap={1} wrap="wrap">
-                <ToggleButton label="Random day" data-v="random" size="sm" isPressed={view.pick.mode !== 'date'} onPressedChange={() => apply({ mode: 'random' })}>Random day</ToggleButton>
-                <ToggleButton label="Pick a date" data-v="date" size="sm" isPressed={view.pick.mode === 'date'} onPressedChange={() => apply({ mode: 'date' })}>Pick a date</ToggleButton>
-              </HStack>
-              {view.date.on ? (
-                <VStack id="datePick" gap={2}>
-                  <HStack gap={2} wrap="wrap" vAlign="end">
-                    <DateInput
-                      id="pickDay"
-                      label="Day"
-                      presentation="native"
-                      value={isoDay(view.date.day)}
-                      min={isoDay(view.date.min)}
-                      max={isoDay(view.date.max)}
-                      onChange={(value) => apply({ day: value || '' })}
-                    />
-                    <Selector
-                      id="pickTime"
-                      label="Start time"
-                      size="sm"
-                      value={view.pick.time}
-                      options={view.times}
-                      onChange={(value) => apply({ time: value })}
-                    />
-                    {view.date.showClock ? (
-                      <TimeInput id="pickClock" label="Clock" value={isoClock(view.pick.clock)} onChange={(value) => apply({ clock: value || '' })} />
-                    ) : null}
-                  </HStack>
-                  <Text id="pickInfo" type="supporting" color="secondary">{view.date.info}</Text>
-                </VStack>
-              ) : null}
-              <VStack id="rangeRow" gap={2}>
-                <Text type="label" color="secondary">History depth</Text>
-                <HStack gap={2} wrap="wrap" vAlign="end">
-                  <Selector
-                    id="rangeFrom"
-                    label="From"
-                    size="sm"
-                    value={view.pick.range.from || 'earliest'}
-                    options={yearFrom}
-                    onChange={(value) => apply({ range: { from: value === 'earliest' ? '' : value } })}
-                  />
-                  <Selector
-                    id="rangeTo"
-                    label="To"
-                    size="sm"
-                    value={view.pick.range.to || 'latest'}
-                    options={yearTo}
-                    onChange={(value) => apply({ range: { to: value === 'latest' ? '' : value } })}
-                  />
-                </HStack>
-                <CheckboxInput
-                  id="proxyFill"
-                  label="Fill older futures days from the CFD (approximate)"
-                  value={view.pick.proxyFill}
-                  onChange={(checked) => apply({ proxyFill: checked })}
-                />
-                <Text id="rangeInfo" type="supporting" color="secondary">{view.rangeInfo}</Text>
-                <HStack id="depthList" gap={1} wrap="wrap">
-                  {view.depth.map((item) => (
-                    <Text key={item.sym} type="supporting" color="secondary">{item.short} {item.years}y</Text>
-                  ))}
-                  <Text type="supporting" color="secondary">{view.depthSummary}</Text>
-                </HStack>
-              </VStack>
-              <VStack id="chalBox" gap={2}>
-                <CheckboxInput
-                  id="chalOn"
-                  label="Prop firm challenge"
-                  value={view.pick.chalOn}
-                  onChange={(checked) => apply({ chalOn: checked })}
-                />
-                {view.pick.chalOn ? (
-                  <VStack gap={2}>
-                    <HStack gap={2} wrap="wrap" vAlign="end">
-                      <Selector
-                        id="chalPreset"
-                        label="Firm"
-                        size="sm"
-                        value={view.pick.chalPreset}
-                        options={view.challenge.presets.map((preset) => ({ value: preset.id, label: preset.label }))}
-                        onChange={(value) => apply({ chalPreset: value })}
-                      />
-                      <Selector
-                        id="chalSize"
-                        label="Account"
-                        size="sm"
-                        value={view.challenge.size}
-                        options={view.challenge.sizes}
-                        onChange={(value) => apply({ chalSize: value })}
-                      />
-                    </HStack>
-                    {view.challenge.custom ? (
-                      <HStack id="chalCustom" gap={2} wrap="wrap" vAlign="end">
-                        <TextInput id="chalTarget" label="Profit target %" value={view.pick.custom.target} inputMode="decimal" onChange={(value) => apply({ custom: { target: value } })} />
-                        <TextInput id="chalDaily" label="Daily loss limit %" value={view.pick.custom.daily} inputMode="decimal" onChange={(value) => apply({ custom: { daily: value } })} />
-                        <TextInput id="chalDD" label="Max drawdown %" value={view.pick.custom.dd} inputMode="decimal" onChange={(value) => apply({ custom: { dd: value } })} />
-                        <Selector id="chalDDType" label="Drawdown" size="sm" value={view.pick.custom.ddType} options={view.challenge.ddTypes} onChange={(value) => apply({ custom: { ddType: value } })} />
-                        <TextInput id="chalCons" label="Consistency %" value={view.pick.custom.cons} inputMode="decimal" placeholder="off" onChange={(value) => apply({ custom: { cons: value } })} />
-                      </HStack>
-                    ) : null}
-                    <Text id="chalInfo" type="supporting" color="secondary">
-                      {view.challenge.warn ? <Text weight="bold">{view.challenge.warn} </Text> : null}
-                      {view.challenge.text}
-                      {view.challenge.src ? <> <Link href={view.challenge.src} isExternalLink>Rules</Link></> : null}
-                      {' '}Starting it resets your account.
-                    </Text>
-                  </VStack>
-                ) : null}
-              </VStack>
-              <HStack gap={3} wrap="wrap" vAlign="end">
-                <VStack gap={1}>
-                  <TextInput
-                    id="startBal"
-                    label="Starting balance ($)"
-                    value={view.pick.balance}
-                    inputMode="decimal"
-                    onChange={(value) => apply({ balance: value })}
-                  />
-                  <Text id="balHint" type="supporting" color="secondary">{view.balHint}</Text>
-                </VStack>
-                <VStack gap={0} hAlign="center">
-                  <Text id="playedCount" weight="bold" size="xl" hasTabularNumbers>{String(view.played)}</Text>
-                  <Text type="supporting" color="secondary">sessions played</Text>
-                </VStack>
-              </HStack>
-              {error ? <Text id="startError" weight="semibold">{error}</Text> : null}
+    <VStack id="startModal" className="gm-root" gap={0} padding={0}>
+      {step !== 'loading' ? (
+        <HStack className="gm-bar" hAlign="between" vAlign="center">
+          {step !== 'title' ? (
+            <button type="button" id="gmBack" className="gm-back" onClick={back}>Back <kbd>Esc</kbd></button>
+          ) : null}
+          {progress && copy ? (
+            <VStack className="gm-step" gap={1} hAlign="center">
+              <span className="gm-pill">{`STEP ${progress.n} / ${progress.total}`}</span>
+              <span id="gmCrumb" className="gm-crumb">{crumb(view, step)}</span>
             </VStack>
-          </LayoutContent>
-        }
-        footer={
-          <LayoutFooter hasDivider>
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <VStack gap={0}>
-                <Text id="startNote" type="supporting" color="secondary">{view.startNote}</Text>
-                <Text id="rt-build" type="supporting" color="secondary">Build {window.RT_BUILD || 'dev'}</Text>
-              </VStack>
-              <HStack gap={2}>
-                {view.session.resumable ? <Button id="resumeBtn" label="Resume current" variant="secondary" onClick={onClose} /> : null}
-                <Button id="startGo" label={busy ? 'Picking a session…' : 'Start session'} variant="primary" isDisabled={busy} onClick={() => { void go() }} />
-              </HStack>
+          ) : null}
+          {showClose ? (
+            <button type="button" id="startClose" className="gm-close" onClick={onClose}>Close</button>
+          ) : null}
+        </HStack>
+      ) : null}
+
+      {step === 'title' ? (
+        <VStack className="gm-stage gm-title" gap={4} hAlign="center">
+          <VStack gap={2} hAlign="center" className="gm-hero">
+            <h1 className="gm-logo">REPLAY <span>TRAINER</span></h1>
+            <p className="gm-tag">Real market days. Real speed. Get your reps in.</p>
+          </VStack>
+          <VStack className="gm-actions" gap={2} hAlign="center">
+            <button type="button" id="gmPlay" className="gm-play" onClick={() => setStep('class')}>Play</button>
+            {running ? <button type="button" id="gmContinue" className="gm-secondary" onClick={onClose}>Continue</button> : null}
+            {view.lastSetup ? (
+              <button
+                type="button"
+                id="gmQuick"
+                className="gm-secondary"
+                onClick={() => {
+                  const s = view.lastSetup
+                  if (!s) return
+                  setBackTo(s.gameMode === 'challenge' ? 'challenge' : 'mode')
+                  void launch({
+                    market: s.market,
+                    sym: s.sym,
+                    session: s.session,
+                    gameMode: s.gameMode,
+                    mode: 'random',
+                    chalOn: s.gameMode === 'challenge',
+                    chalPreset: s.chalPreset || undefined,
+                    chalSize: s.chalSize || undefined,
+                  })
+                }}
+              >{`Quick play: ${view.lastSetup.label}`}</button>
+            ) : null}
+          </VStack>
+          <HStack className="gm-links" gap={3} hAlign="center">
+            <button type="button" className="gm-link" onClick={() => { onClose(); window.__rt?.openAnalytics() }}>Stats</button>
+            <button type="button" className="gm-link" onClick={() => window.HOTKEYS?.openHelp()}>Help</button>
+            <button type="button" className="gm-link" onClick={() => window.RTUI?.open('chartSettings')}>Settings</button>
+          </HStack>
+        </VStack>
+      ) : null}
+
+      {copy && step === 'class' ? (
+        <VStack className="gm-stage" gap={3} hAlign="center">
+          <VStack gap={1} hAlign="center" className="gm-head">
+            <h2 className="gm-h">{copy.title}</h2>
+            <p className="gm-sub">{copy.sub}</p>
+          </VStack>
+          <VStack id="gmClass" className="gm-grid" gap={0} padding={0}>
+            {view.markets.map((m, i) => (
+              <MenuCard
+                key={m.id}
+                hint={i < 9 ? i + 1 : undefined}
+                icon={classIcon(m.id)}
+                title={m.label}
+                detail={m.detail}
+                data-m={m.id}
+                onClick={() => {
+                  apply({ market: m.id, sym: '' })
+                  setStep(m.id === 'any' ? 'session' : 'market')
+                }}
+              />
+            ))}
+          </VStack>
+        </VStack>
+      ) : null}
+
+      {copy && step === 'market' ? (
+        <VStack className="gm-stage" gap={3} hAlign="center">
+          <VStack gap={1} hAlign="center" className="gm-head">
+            <h2 className="gm-h">{copy.title}</h2>
+            <p className="gm-sub">{copy.sub}</p>
+          </VStack>
+          <VStack id="gmMarket" className="gm-grid gm-grid-market" gap={0} padding={0}>
+            <MenuCard hint={1} icon="🎲" title="Random market" detail="Surprise me in this class" data-s="" onClick={() => { apply({ sym: '' }); setStep('session') }} />
+            {view.instruments.map((inst, i) => (
+              <MenuCard
+                key={inst.sym}
+                hint={i + 1 < 9 ? i + 2 : undefined}
+                icon={classIcon(view.pick.market)}
+                title={inst.short}
+                detail={inst.name || inst.sym}
+                data-s={inst.sym}
+                onClick={() => { apply({ sym: inst.sym }); setStep('session') }}
+              />
+            ))}
+          </VStack>
+        </VStack>
+      ) : null}
+
+      {copy && step === 'session' ? (
+        <VStack className="gm-stage" gap={3} hAlign="center">
+          <VStack gap={1} hAlign="center" className="gm-head">
+            <h2 className="gm-h">{copy.title}</h2>
+            <p className="gm-sub">{copy.sub}</p>
+          </VStack>
+          <VStack id="gmSession" className="gm-grid" gap={0} padding={0}>
+            {SESSIONS.map((s, i) => (
+              <MenuCard
+                key={s.id}
+                hint={i + 1}
+                icon={s.icon}
+                title={s.title}
+                detail={sessionLine(s.id)}
+                data-sess={s.id}
+                onClick={() => { apply({ session: s.id }); setStep('mode') }}
+              />
+            ))}
+          </VStack>
+        </VStack>
+      ) : null}
+
+      {copy && step === 'mode' ? (
+        <VStack className="gm-stage" gap={3} hAlign="center">
+          <VStack gap={1} hAlign="center" className="gm-head">
+            <h2 className="gm-h">{copy.title}</h2>
+            <p className="gm-sub">{copy.sub}</p>
+          </VStack>
+          <VStack id="gmMode" className="gm-grid" gap={0} padding={0}>
+            {MODES.map((m, i) => (
+              <MenuCard
+                key={m.id}
+                hint={i + 1}
+                icon={m.icon}
+                title={m.title}
+                detail={m.detail}
+                selected={mode === m.id}
+                aria-pressed={mode === m.id}
+                data-mode={m.id}
+                onClick={() => {
+                  setMode(m.id)
+                  if (m.id === 'challenge') {
+                    setBackTo('challenge')
+                    apply({ gameMode: 'challenge', chalOn: true })
+                    setStep('challenge')
+                    return
+                  }
+                  apply({ gameMode: m.id, chalOn: false })
+                }}
+              />
+            ))}
+          </VStack>
+          <button type="button" id="startGo" className="gm-go" onClick={() => { setBackTo('mode'); void launch({ gameMode: mode, chalOn: false, mode: 'random' }) }}>Start ▶</button>
+        </VStack>
+      ) : null}
+
+      {copy && step === 'challenge' ? (
+        <VStack className="gm-stage" gap={3} hAlign="center">
+          <VStack gap={1} hAlign="center" className="gm-head">
+            <h2 className="gm-h">{copy.title}</h2>
+            <p className="gm-sub">{copy.sub}</p>
+          </VStack>
+          <VStack id="gmFirms" className="gm-grid" gap={0} padding={0}>
+            {view.challenge.presets.map((p, i) => (
+              <MenuCard
+                key={p.id}
+                hint={i < 9 ? i + 1 : undefined}
+                icon="🏆"
+                title={p.label}
+                detail={p.note}
+                selected={view.pick.chalPreset === p.id}
+                aria-pressed={view.pick.chalPreset === p.id}
+                data-preset={p.id}
+                onClick={() => apply({ chalPreset: p.id })}
+              />
+            ))}
+          </VStack>
+          <label className="gm-size">
+            <span>Account size</span>
+            <select id="chalSize" value={view.challenge.size} onChange={(e) => apply({ chalSize: e.target.value })}>
+              {view.challenge.sizes.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            </select>
+          </label>
+          {view.challenge.custom ? (
+            <HStack className="gm-custom" gap={2} wrap="wrap" hAlign="center">
+              <TextInput id="chalTarget" label="Profit target %" value={view.pick.custom.target} inputMode="decimal" onChange={(value) => apply({ custom: { target: value } })} />
+              <TextInput id="chalDaily" label="Daily loss limit %" value={view.pick.custom.daily} inputMode="decimal" onChange={(value) => apply({ custom: { daily: value } })} />
+              <TextInput id="chalDD" label="Max drawdown %" value={view.pick.custom.dd} inputMode="decimal" onChange={(value) => apply({ custom: { dd: value } })} />
+              <TextInput id="chalCons" label="Consistency %" value={view.pick.custom.cons} inputMode="decimal" placeholder="off" onChange={(value) => apply({ custom: { cons: value } })} />
             </HStack>
-          </LayoutFooter>
-        }
-      />
-    </Dialog>
+          ) : null}
+          <p id="chalInfo" className="gm-rules">{view.challenge.text}</p>
+          {view.challenge.warn ? <p className="gm-warn">{view.challenge.warn}</p> : null}
+          <button type="button" id="startGo" className="gm-go" onClick={() => { setBackTo('challenge'); void launch({ gameMode: 'challenge', chalOn: true, mode: 'random' }) }}>Start ▶</button>
+        </VStack>
+      ) : null}
+
+      {step === 'loading' ? <LoadingMarket /> : null}
+
+      {step === 'error' ? (
+        <VStack className="gm-stage" gap={3} hAlign="center">
+          <p id="startError" className="gm-err">{err}</p>
+          <button type="button" id="gmRetry" className="gm-go" onClick={() => { setBackTo(mode === 'challenge' ? 'challenge' : 'mode'); void launch() }}>Try again</button>
+        </VStack>
+      ) : null}
+
+      {step === 'title' ? (
+        <HStack className="gm-foot" hAlign="between" vAlign="center">
+          <span className="gm-played">sessions played: <span id="playedCount">{String(view.played)}</span></span>
+          <span id="rt-build">{`Build ${build}`}</span>
+        </HStack>
+      ) : null}
+    </VStack>
   )
 }

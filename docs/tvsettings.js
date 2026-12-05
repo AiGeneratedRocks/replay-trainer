@@ -64,7 +64,7 @@
     if (typeof window.updateIndicators === 'function') window.updateIndicators(true);
   }
   function rsiLevels(I) {
-    const lv = (I && I.rsiLevels && I.rsiLevels.length) ? I.rsiLevels : [36, 46, 56, 65];
+    const lv = (I && I.rsiLevels && I.rsiLevels.length) ? I.rsiLevels : [30, 70];
     const st = (I && I.rsiLevelStyle) || [];
     return lv.map((x, i) => {
       const base = (x && typeof x === 'object')
@@ -558,7 +558,7 @@
         ctlButton('lvlDel:' + i, 'Remove')
       ], null, String(i))).concat([
         row('', [ctlButton('lvlAdd', 'Add level')]),
-        row('', [], 'Add as many as you want (for example RSI 36, 46, 56, 65).')
+        row('', [], 'Add as many as you want (for example RSI 30 and 70).')
       ]), 'lvlList'));
     }
     sections.push(section('Precision', [row('Precision', [ctlSelect('indPrec', I.prec[key] == null ? 'default' : String(I.prec[key]), PREC)])]));

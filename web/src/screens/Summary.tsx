@@ -16,11 +16,11 @@ function toneColor(tone: Tone): 'up' | 'down' | 'primary' {
   return 'primary'
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone: Tone }) {
+function Stat({ label, value, tone, big }: { label: string; value: string; tone: Tone; big?: boolean }) {
   return (
     <VStack gap={1}>
       <Text type="supporting" color="secondary">{label}</Text>
-      <Text weight="bold" size="lg" hasTabularNumbers color={toneColor(tone)}>{value}</Text>
+      <Text weight="bold" size={big ? '3xl' : 'lg'} hasTabularNumbers color={toneColor(tone)}>{value}</Text>
     </VStack>
   )
 }
@@ -38,7 +38,15 @@ export function Summary({ auto, onClose }: { auto: boolean; onClose: () => void 
   const data = window.__rt?.summaryData(auto) ?? null
   if (!data) return null
 
-  function newSession() {
+  function again() {
+    flushSync(() => onClose())
+    const rt = window.__rt
+    if (!rt) return
+    const p = rt.startModalData().pick
+    void rt.start({ pick: { market: p.market, sym: p.sym, session: p.session, gameMode: p.gameMode, mode: 'random', chalOn: p.gameMode === 'challenge' } })
+  }
+
+  function menu() {
     flushSync(() => onClose())
     window.__rt?.openStartModal()
   }
@@ -49,7 +57,7 @@ export function Summary({ auto, onClose }: { auto: boolean; onClose: () => void 
       isOpen
       onOpenChange={(open) => { if (!open) onClose() }}
       purpose="info"
-      width={760}
+      width={960}
       maxHeight="calc(100dvh - var(--spacing-6))"
     >
       <Layout
@@ -62,22 +70,23 @@ export function Summary({ auto, onClose }: { auto: boolean; onClose: () => void 
         }
         content={
           <LayoutContent isScrollable>
-            <VStack gap={2}>
+            <VStack gap={3}>
+              <VStack gap={1}>
+                <Text size="lg" weight="bold" color="secondary">Results</Text>
+                <Text id="sumPnl" size="4xl" weight="bold" hasTabularNumbers color={toneColor(data.pnlTone)}>{data.pnlText}</Text>
+              </VStack>
+              <Grid id="sumTiles" columns={{ minWidth: 140, max: 4 }} gap={2}>
+                {(data.tiles || data.kpis.slice(0, 4)).map((item) => (
+                  <Card key={item.label} variant="muted" padding={3}>
+                    <Stat big label={item.label} value={item.value} tone={item.tone} />
+                  </Card>
+                ))}
+              </Grid>
               <Card variant="muted" padding={2}>
                 <VStack gap={1}>
-                  <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
-                    <Text type="label" color="secondary">Equity curve</Text>
-                    <Text id="sumPnl" size="4xl" weight="bold" hasTabularNumbers color={toneColor(data.pnlTone)}>{data.pnlText}</Text>
-                  </HStack>
+                  <Text type="label" color="secondary">Equity curve</Text>
                   <EquityCurve svg={data.equitySvg} />
                 </VStack>
-              </Card>
-              <Card variant="muted" padding={2}>
-                <Grid columns={{ minWidth: 140, max: 4 }} gap={2}>
-                  {data.kpis.map((item) => (
-                    <Stat key={item.label} label={item.label} value={item.value} tone={item.tone} />
-                  ))}
-                </Grid>
               </Card>
               <Card variant="muted" padding={2}>
                 <Grid id="costRow" columns={{ minWidth: 120, max: 5 }} gap={2}>
@@ -102,8 +111,9 @@ export function Summary({ auto, onClose }: { auto: boolean; onClose: () => void 
                 ) : null}
               </HStack>
               <HStack gap={2} wrap="wrap">
-                <Button id="sumKeep" label="Keep playing" variant="secondary" onClick={onClose} />
-                <Button id="sumNew" label="New session" variant="primary" onClick={newSession} />
+                <Button id="sumKeep" label="Keep playing" variant="ghost" onClick={onClose} />
+                <Button id="sumMenu" label="Main menu" variant="secondary" onClick={menu} />
+                <Button id="sumAgain" label="Play again" variant="primary" onClick={again} />
               </HStack>
             </HStack>
           </LayoutFooter>

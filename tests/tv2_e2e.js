@@ -157,7 +157,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
     await pp.screenshot({ path: `${SHOTS}/tv2-tf-menu-phone.png` });
     ok(await pp.evaluate(() => { const m = document.getElementById('tfMenu'); return m && !m.hidden; }), 'phone: interval menu opens as a sheet');
   }
-  await pp.evaluate(() => { const m = document.getElementById('tfMenu'); if (m) m.hidden = true; if (window.TVUI && TVUI.openPanel) TVUI.openPanel('objects'); });
+  await pp.evaluate(() => { const m = document.getElementById('tfMenu'); if (m) m.hidden = true; const I = window.__rt.settings.ind; I.ma[0].on = true; window.__rt.saveSettings(); if (window.TVUI && TVUI.renderObjects) TVUI.renderObjects(); if (window.TVUI && TVUI.openPanel) TVUI.openPanel('objects'); });
   await pp.waitForSelector('#objTree [data-set-ind="ma0"]');
   await pp.locator('#objTree [data-set-ind="ma0"]').click();
   await pp.waitForSelector('#indicatorSettings[open]', { timeout: 15000 });

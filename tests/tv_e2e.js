@@ -4,7 +4,7 @@
 // site, or it will sync into the shared cloud profile).
 const { chromium } = require('playwright'), assert = require('assert');
 const fs = require('fs');
-const { dismissStart, ensureStart } = require('./start_ui');
+const { dismissStart, playThrough } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 const START = process.env.START_SESSION === '1';
@@ -22,6 +22,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt, null, { timeout: 45000 });
   await dismissStart(pg);
+  await pg.evaluate(() => { document.body.classList.remove('simple'); if (window.TVUI && TVUI.openPanel) TVUI.openPanel('watch'); });
   await pg.waitForTimeout(1200);
 
   const chrome = await pg.evaluate(() => {
@@ -36,7 +37,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
       wlSearch: !!document.getElementById('wlSearch'), ranges: [...document.querySelectorAll('#bbRange button')].map(b => b.dataset.r),
     };
   });
-  ok(chrome.sym && chrome.tfs && chrome.ctypeBtn && chrome.indBtn && chrome.tplBtn, 'top bar: symbol, TFs, chart type, indicators, templates');
+  ok(chrome.sym && chrome.tfs && chrome.ctypeBtn && chrome.indBtn && !chrome.tplBtn, 'top bar: symbol, TFs, chart type, indicators; templates stay out of the bar');
   ok(chrome.rrail && chrome.rpanel && chrome.wlSearch, 'right rail + watchlist panel open');
   ok(chrome.bottombar && chrome.bbLog && chrome.bbPct && chrome.bbAuto, 'bottom bar with log / % / auto');
   ok(chrome.hasTrend && chrome.hasRay && chrome.hasHline && chrome.hasFib && chrome.hasPos && chrome.hasMagnet, 'left toolbar has TV drawing tools + magnet');
@@ -50,11 +51,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
   ok(sug.some(s => /BTC/i.test(s)), 'symbol search finds BTC among all assets: ' + sug.slice(0, 6).join(','));
   await pg.keyboard.press('Escape');
 
-  await pg.click('#tplBtn');
-  await pg.waitForSelector('#tplMenu:not([hidden]) button');
-  const tpls = await pg.evaluate(() => [...document.querySelectorAll('#tplMenu button[data-id]')].map(b => b.dataset.id));
-  ok(tpls.includes('bnc-regime') && tpls.includes('bnc-ema') && tpls.includes('naked-all'), 'BNC templates listed: ' + tpls.join(','));
-  await pg.keyboard.press('Escape');
+  const clean = await pg.evaluate(() => { const I = window.__rt.settings.ind; return I.pack === 'clean1' && !I.ma.some(m => m.on) && !I.rsi && !I.macd && !I.keltner; });
+  ok(clean, 'chart opens with every indicator off');
 
   await pg.click('#ctypeBtn');
   await pg.waitForSelector('#ctypeMenu:not([hidden]) button');
@@ -75,12 +73,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pg.keyboard.press('Escape');
 
   if (START) {
-    await ensureStart(pg);
-    await pg.waitForSelector('#startModal:not([hidden])');
-    await pg.click('#marketCards [data-m="futures"]');
-    await pg.click('#instChips [data-s="ES=F"]');
-    await pg.click('#startGo');
-    await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
+    await playThrough(pg, { market: 'indices', sym: 'ES=F', session: 'ny', mode: 'free' });
     await pg.waitForTimeout(800);
     // Alt+H places a horizontal line after a click
     await pg.keyboard.press('Alt+KeyH');

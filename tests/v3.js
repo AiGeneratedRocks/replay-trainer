@@ -1,7 +1,7 @@
 // v3 features: date picker, indicators + panes, drawing tools, costs, dual layout, journal + analytics, prop challenge.
 //   URL=... SHOTS=screenshots PREFIX=v3- NODE_PATH=... node tests/v3.js
 const { chromium } = require('playwright'), assert = require('assert');
-const { ensureStart, choose } = require('./start_ui');
+const { ensureStart } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777/', SHOTS = process.env.SHOTS || 'screenshots', P = process.env.PREFIX || 'v3-';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 (async () => {
@@ -17,9 +17,8 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
   // 1. pick a specific date (old day, proves history depth reaches the app)
   const eu = idx.find(i => i.sym === 'EURUSD'), day = eu.days.find(d => d >= eu.days[0] && new Date(d + 'T12:00:00Z').getUTCDay() === 3);
-  await pg.click('#modeSeg [data-v="date"]'); await pg.click('#marketCards [data-m="forex"]'); await pg.click('#instChips [data-s="EURUSD"]');
-  await pg.fill('#pickDay', day); await choose(pg, 'pickTime', 'London 08:00'); await shot('date-picker');
-  await pg.click('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
+  await pg.evaluate(async (d) => { await window.__rt.start({ pick: { market: 'forex', sym: 'EURUSD', mode: 'date', day: d, time: 'london', session: '' } }); }, day);
+  await shot('date-picker');
   const s0 = await pg.evaluate(() => ({ start: __rt.S.start, label: __rt.S.label, id: __rt.S.id }));
   ok(new Date(s0.start * 1000).toISOString().slice(0, 10) === day && s0.label === 'London open', `started EURUSD on chosen date ${day} at London open`);
 
@@ -27,13 +26,14 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   await pg.evaluate(() => __rt.skip(90));
   await pg.click('#indBtn'); await pg.waitForSelector('#indDialog.on');
   await pg.check('#indDialog [data-k="rsi"]'); await pg.check('#indDialog [data-k="macd"]'); await pg.check('#indDialog [data-k="bb"]'); await pg.check('#indDialog [data-k="levels"]');
+  await pg.check('#indDialog [data-ma="0"]');
   await pg.keyboard.press('Escape');
   await pg.click('#obBtn'); await pg.waitForSelector('#objTree [data-set-ind="ma0"]');
   await pg.click('#objTree [data-set-ind="ma0"]'); await pg.waitForSelector('#indicatorSettings[open] #_len');
   await pg.fill('#_len', '12'); await pg.locator('#_len').press('Enter');
   await pg.waitForTimeout(300);
   const ind = await pg.evaluate(() => ({ panes: __rt.chart.panes().length, ma0: __rt.settings.ind.ma[0].len, rsi: __rt.settings.ind.rsi, macd: __rt.settings.ind.macd }));
-  ok(ind.rsi && ind.macd && ind.panes >= 4 && ind.ma0 === 12, `RSI + MACD in their own panes (${ind.panes} panes), EMA length editable (${ind.ma0})`);
+  ok(ind.rsi && ind.macd && ind.panes >= 3 && ind.ma0 === 12, `RSI + MACD in their own panes (${ind.panes} panes), EMA length editable (${ind.ma0})`);
   const posBefore = await pg.evaluate(() => window.__rt.account.pos);
   await pg.focus('#_len'); await pg.keyboard.press('Shift+B');
   ok(await pg.evaluate(p => JSON.stringify(window.__rt.account.pos) === JSON.stringify(p), posBefore), 'a key in indicator settings does not place a trade');
@@ -128,8 +128,10 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   ok(lossRows.length >= 0 && lossRows.every(t => t.startsWith('-') || t === '$0.00'), `history filter: losses only (${lossRows.length})`);
 
   // 6. prop challenge
-  await pg.click('#moreBtn'); await pg.click('#newBtn'); await pg.click('#modeSeg [data-v="random"]'); await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="USA500IDXUSD"]');
-  await pg.check('#chalOn'); await choose(pg, 'chalPreset', 'Tradeify Select 50K · futures'); await choose(pg, 'chalSize', '$50K'); await shot('challenge-setup');
+  await pg.click('#moreBtn'); await pg.click('#newBtn');
+  await pg.click('#gmPlay'); await pg.click('#gmClass [data-m="indices"]'); await pg.click('#gmMarket [data-s="USA500IDXUSD"]');
+  await pg.click('#gmSession [data-sess="random"]'); await pg.click('#gmMode [data-mode="challenge"]');
+  await pg.click('#gmFirms [data-preset="tradeify50k"]'); await pg.selectOption('#chalSize', '50000'); await shot('challenge-setup');
   pg.once('dialog', d => d.accept()); await pg.click('#startGo'); await pg.waitForFunction(() => __rt.S && document.getElementById('startModal').hidden && __rt.settings.chal, null, { timeout: 60000 });
   ok(await pg.evaluate(() => __rt.account.balance === 50000 && __rt.settings.chal.status === 'active'), 'challenge started at $50,000');
   await pg.evaluate(() => { __rt.skip(2); __rt.ticketAction('size', { value: '3000' }); __rt.marketOrder('long'); });

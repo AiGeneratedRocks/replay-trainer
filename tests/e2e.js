@@ -1,7 +1,7 @@
 // Headless browser test + screenshots. Server must be running.
 //   NODE_PATH=/path/to/node_modules node tests/e2e.js      (URL=... SHOTS=dir optional)
 const { chromium } = require('playwright'), assert = require('assert');
-const { ensureStart } = require('./start_ui');
+const { ensureStart, playThrough } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777', SHOTS = process.env.SHOTS || 'screenshots';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 
@@ -25,8 +25,7 @@ async function pickTool(pg, name) {
   // 1. start modal
   await ensureStart(pg);
   await pg.waitForSelector('#startModal:not([hidden])'); await pg.waitForTimeout(600); await pg.screenshot({ path: `${SHOTS}/${process.env.PREFIX || ""}01-start-modal.png` });
-  await pg.click('#marketCards [data-m="futures"]'); await pg.click('#instChips [data-s="ES=F"]'); await pg.click('#startGo');
-  await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
+  await playThrough(pg, { market: 'indices', sym: 'ES=F', session: 'ny', mode: 'free' });
   const info = await pg.evaluate(() => ({ sym: __rt.S.sym, hist: __rt.S.hist.length, bars: __rt.S.bars.length }));
   ok(info.sym === 'ES=F' && info.hist > 300, `session started ${JSON.stringify(info)}`);
   ok(await pg.evaluate(() => {
@@ -164,8 +163,7 @@ async function pickTool(pg, name) {
 
   // 14. other markets start (crypto, forex), played counter
   for (const [m, s] of [['crypto', 'BTCUSDT'], ['forex', 'EURUSD']]) {
-    await pg.click('#moreBtn'); await pg.click('#newBtn'); await pg.click(`#marketCards [data-m="${m}"]`); await pg.click(`#instChips [data-s="${s}"]`); await pg.click('#startGo');
-    await pg.waitForFunction(x => window.__rt.S.sym === x && document.getElementById('startModal').hidden, s, { timeout: 60000 });
+    await playThrough(pg, { market: m, sym: s, session: 'random', mode: 'free' });
     await play(); await pg.waitForTimeout(1300); await play();
     ok((await pg.evaluate(() => __rt.S.tick)) >= 1, `${s} session plays`);
   }

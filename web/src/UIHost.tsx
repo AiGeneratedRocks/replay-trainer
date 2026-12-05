@@ -64,6 +64,11 @@ export function UIHost() {
     setIndicator(null)
     setDrawing(null)
   }), [])
+  useEffect(() => {
+    const close = () => setStart(null)
+    window.addEventListener('rt:start-close', close)
+    return () => window.removeEventListener('rt:start-close', close)
+  }, [])
   const startSlot = start
     ? <Start key={start.n} force={start.force} onClose={() => setStart(null)} />
     : <VStack id="startModal" hidden />

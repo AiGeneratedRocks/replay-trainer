@@ -51,6 +51,7 @@ interface SummaryData {
   pnlText: string
   pnlTone: SummaryTone
   equitySvg: string
+  tiles?: SummaryStat[]
   kpis: SummaryStat[]
   costs: SummaryStat[]
   raw: {
@@ -64,6 +65,7 @@ interface SummaryData {
     maxDDPct: number
     best: number
     worst: number
+    bestStreak?: number
     gross: number
     spread: number
     comm: number
@@ -181,6 +183,7 @@ interface StartMarket {
 interface StartInstrument {
   sym: string
   short: string
+  name?: string
 }
 
 interface StartDepth {
@@ -209,10 +212,22 @@ interface StartCustom {
   cons: string
 }
 
+interface StartLastSetup {
+  market: string
+  sym: string
+  session: string
+  gameMode: string
+  chalPreset: string
+  chalSize: string
+  label: string
+}
+
 interface StartPick {
   market: string
   sym: string
   mode: string
+  session: string
+  gameMode: string
   range: { from: string; to: string }
   chalOn: boolean
   chalPreset: string
@@ -229,6 +244,8 @@ interface StartPickPatch {
   market?: string
   sym?: string
   mode?: string
+  session?: string
+  gameMode?: string
   range?: { from?: string; to?: string }
   chalOn?: boolean
   chalPreset?: string
@@ -263,6 +280,7 @@ interface StartModalData {
   }
   pick: StartPick
   session: { running: boolean; resumable: boolean }
+  lastSetup: StartLastSetup | null
   played: number
   balHint: string
   startNote: string
@@ -444,4 +462,5 @@ interface Window {
   RT_FEEDBACK?: RtFeedback
   RT_BUILD?: string
   TVSET?: TvSetApi
+  HOTKEYS?: { openHelp: () => void }
 }

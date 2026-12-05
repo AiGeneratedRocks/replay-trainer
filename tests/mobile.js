@@ -1,7 +1,7 @@
 // Phone test (Galaxy S26 Ultra-like 412x915, touch) against local or live URL.
 //   URL=https://.../ SHOTS=screenshots PREFIX=live- NODE_PATH=... node tests/mobile.js
 const { chromium, devices } = require('playwright'), assert = require('assert');
-const { ensureStart } = require('./start_ui');
+const { ensureStart, playThrough } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777/', SHOTS = process.env.SHOTS || 'screenshots', P = process.env.PREFIX || '';
 const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
 (async () => {
@@ -15,8 +15,7 @@ const ok = (c, m) => { assert.ok(c, m); console.log('PASS', m); };
   ok(await pg.evaluate(() => document.body.classList.contains('mobile')), 'mobile layout active');
   await ensureStart(pg, true);
   await pg.waitForSelector('#startModal:not([hidden])'); await pg.waitForTimeout(600); await pg.screenshot({ path: `${SHOTS}/${P}m1-start.png` });
-  await pg.tap('#marketCards [data-m="futures"]'); await pg.tap('#instChips [data-s="ES=F"]'); await pg.tap('#startGo');
-  await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
+  await playThrough(pg, { market: 'indices', sym: 'ES=F', session: 'ny', mode: 'free', tap: true });
   await pg.tap('#pauseBtn'); await pg.waitForTimeout(2500);
   const ticks = await pg.evaluate(() => __rt.S.idx * 60 + __rt.S.tick); ok(ticks >= 2, `plays on phone (${ticks} ticks in 2.5s)`);
   // quick trade bar: tap BUY

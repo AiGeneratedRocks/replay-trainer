@@ -38,7 +38,7 @@
   // ---------- templates ----------
   function renderTplBtn() {
     const st = loadTpl(), t = TPL.find(st, st.current);
-    const lbl = $('tplLbl'); if (lbl) lbl.textContent = t ? t.name.replace(/^BNC \d+ – /, '') : 'Templates';
+    const lbl = $('tplLbl'); if (lbl) lbl.textContent = t ? t.name : 'Templates';
   }
   function openTplMenu(anchor) {
     closeMenus();
@@ -374,8 +374,8 @@
 
   function bind(h) {
     host = h;
-    document.body.classList.add('rp-on'); // watchlist open by default, like TV
     renderTplBtn(); renderWatch(); renderAlerts(); renderObjects(); syncToggles();
+    if (!document.body.classList.contains('simple')) document.body.classList.add('rp-on');
     const cur = (host.getSettings().look.ctype || 'candles'); const t = CTYPE.find(x => x.id === cur); if (t) $('ctypeLbl').textContent = t.name;
     $('tplBtn').onclick = ev => { ev.stopPropagation(); $('tplMenu').hidden ? openTplMenu($('tplBtn')) : closeMenus(); };
     $('ctypeBtn').onclick = ev => { ev.stopPropagation(); $('ctypeMenu').hidden ? openCtype($('ctypeBtn')) : closeMenus(); };
@@ -410,7 +410,7 @@
       closeMenus();
     });
     setInterval(() => { if (document.body.classList.contains('rp-on') && !$('rpWatch').hidden) refreshQuotes(); syncToggles(); }, 15000);
-    openPanel('watch');
+    if (!document.body.classList.contains('simple')) openPanel('watch');
   }
 
   function addCurrentToWatch() {

@@ -2,7 +2,8 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const TVSET = require('../docs/tvsettings.js');
 
-it('rsi levels start at 36/46/56/65 and can add or remove without a cap', () => {
+it('rsi levels default to 30/70 and can add or remove without a cap', () => {
+  assert.deepEqual(TVSET.rsiLevels({}).map(x => x.v), [30, 70]);
   const I = { rsiLevels: [36, 46, 56, 65] };
   let lv = TVSET.rsiLevels(I);
   assert.deepEqual(lv.map(x => x.v), [36, 46, 56, 65]);

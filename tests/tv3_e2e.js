@@ -19,6 +19,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && window.TVLAY, null, { timeout: 45000 });
   await dismissStart(pg);
+  await pg.evaluate(() => document.body.classList.remove('simple'));
   await pg.waitForTimeout(800);
   const prevTicket = await pg.evaluate(() => { const s = window.__rt.settings || {}; return { side: !!s.side, ticketPos: s.ticketPos || null }; });
   await pg.evaluate(() => { if (window.__rt.closeTicket) window.__rt.closeTicket(); });

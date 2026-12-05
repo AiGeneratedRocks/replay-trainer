@@ -22,14 +22,14 @@ async function run(b, name, vp, mobile) {
   await pg.goto(URL, { waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt && window.__rt.openStartModal, null, { timeout: 45000 });
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.openStartModal(); });
-  await pg.waitForSelector('#marketCards [data-m="crypto"]', { timeout: 15000 });
-  // DOM click, not a touch tap: a phone tap drops a text callout and sometimes scrolls the sheet.
-  await pg.evaluate(() => document.querySelector('#marketCards [data-m="crypto"]').click());
-  await pg.evaluate(() => document.querySelector('#instChips [data-s="BTCUSDT"]').click());
-  // A phone tap during the modal's open animation sometimes scrolls the sheet. Pin it so the shot is the top of the form.
-  await shot('01-start', () => pg.evaluate(() => { const b = document.getElementById('startBody'); if (b) b.scrollTop = 0; }));
-  // Old pages have no RTUI. The new loader's ready flag means React's module-load draws are finished.
+  await pg.waitForSelector('#gmPlay', { timeout: 15000 });
+  await pg.click('#gmPlay');
+  await pg.click('#gmClass [data-m="crypto"]');
+  await pg.click('#gmMarket [data-s="BTCUSDT"]');
+  await shot('01-start', () => pg.evaluate(() => { const b = document.getElementById('startModal'); if (b) b.scrollTop = 0; }));
   await pg.waitForFunction(() => !window.RTUI || window.RTUI.ready, null, { timeout: 30000 });
+  await pg.click('#gmSession [data-sess="random"]');
+  await pg.click('#gmMode [data-mode="free"]');
   await pg.evaluate(() => window.__seed(42));
   await pg.click('#startGo');
   await pg.waitForFunction(() => window.__rt.S && document.getElementById('startModal').hidden, null, { timeout: 60000 });
@@ -50,7 +50,7 @@ async function run(b, name, vp, mobile) {
   // Indicator settings exist only on the React build. The old tree has no matching shot.
   const reactUi = await pg.evaluate(() => !!(window.RTUI && window.RTUI.ready));
   if (reactUi) {
-    await pg.evaluate(() => { if (window.TVUI && TVUI.openPanel) TVUI.openPanel('objects'); });
+    await pg.evaluate(() => { const I = window.__rt.settings.ind; I.ma[0].on = true; window.__rt.saveSettings(); if (window.TVUI && TVUI.renderObjects) TVUI.renderObjects(); if (window.TVUI && TVUI.openPanel) TVUI.openPanel('objects'); });
     await pg.waitForSelector('#objTree [data-set-ind="ma0"]', { timeout: 5000 });
     await pg.evaluate(() => { const b = document.querySelector('#objTree [data-set-ind="ma0"]'); if (b) b.click(); });
     await pg.waitForSelector('#indicatorSettings[open]', { timeout: 15000 });

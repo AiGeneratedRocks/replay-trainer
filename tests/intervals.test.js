@@ -20,7 +20,7 @@ test('TV interval sections and labels match Supercharts', () => {
   assert.equal(I.name(3 * I.MONTH), '3M');
 });
 
-test('BNC custom intervals parse and aggregate from 1-minute bars', () => {
+test('custom intervals parse and aggregate from 1-minute bars', () => {
   for (const [txt, sec] of [['9m', 540], ['27m', 1620], ['81m', 4860], ['3h', 10800], ['9h', 32400], ['3D', 259200]]) {
     assert.equal(E.parseTf(txt), sec, txt);
   }

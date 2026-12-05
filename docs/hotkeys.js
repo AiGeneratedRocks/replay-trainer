@@ -300,8 +300,13 @@
     return k.length === 1 ? k.toLowerCase() : k;
   }
 
+  function startMenuOpen() {
+    const m = typeof document !== 'undefined' && document.getElementById('startModal');
+    return !!(m && !m.hidden);
+  }
   function handle(e) {
     if (!host) return false;
+    if (startMenuOpen()) return false;
     const k = e.key;
     const mod = !!(e.ctrlKey || e.metaKey);
     const alt = !!e.altKey;

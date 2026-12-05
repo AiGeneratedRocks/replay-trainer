@@ -718,3 +718,194 @@ body.mobile .costrow{grid-template-columns:repeat(2,1fr)}
 #fbBtn:hover{opacity:1;color:var(--tx);border-color:var(--acc)}
 body.mobile #fbBtn{bottom:178px;left:8px;font-size:10.5px;padding:3px 8px;opacity:.6}
 body.mobile #fbBtn .fb-l{display:none}
+
+/* Game menu: full-screen console layout. Cards are plain buttons so Astryx does not paint a cut-label tooltip. */
+#startModal:not([hidden]){
+  position:fixed;inset:0;z-index:80;display:flex !important;flex-direction:column !important;align-items:center !important;
+  justify-content:flex-start !important;gap:0 !important;width:auto !important;height:auto !important;min-height:100% !important;
+  padding:22px 28px 16px !important;overflow:hidden !important;color:var(--tx) !important;
+  background-color:var(--bg0) !important;
+  background-image:
+    radial-gradient(ellipse 72% 58% at 50% 38%, color-mix(in srgb, var(--acc) 18%, transparent), transparent 64%),
+    radial-gradient(ellipse 90% 55% at 50% 115%, color-mix(in srgb, var(--bg2) 80%, transparent), transparent 58%) !important;
+  background-repeat:no-repeat !important;
+}
+#startModal:not([hidden])::before{
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.55;
+  mask-image:radial-gradient(ellipse 48% 46% at 50% 42%, transparent 0%, black 74%);
+  background-image:
+    repeating-linear-gradient(90deg, transparent 0 79px, color-mix(in srgb, var(--bd2) 80%, transparent) 79px 80px),
+    repeating-linear-gradient(0deg, transparent 0 39px, color-mix(in srgb, var(--bd2) 65%, transparent) 39px 40px),
+    linear-gradient(var(--up), var(--up)), linear-gradient(var(--up), var(--up)),
+    linear-gradient(var(--dn), var(--dn)), linear-gradient(var(--dn), var(--dn)),
+    linear-gradient(var(--up), var(--up)), linear-gradient(var(--up), var(--up)),
+    linear-gradient(var(--dn), var(--dn)), linear-gradient(var(--dn), var(--dn)),
+    linear-gradient(var(--up), var(--up)), linear-gradient(var(--up), var(--up)),
+    linear-gradient(var(--dn), var(--dn)), linear-gradient(var(--dn), var(--dn));
+  background-repeat:repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-size:auto, auto, 2px 78px, 11px 30px, 2px 64px, 11px 26px, 2px 88px, 11px 34px, 2px 58px, 11px 22px, 2px 72px, 11px 28px, 2px 60px, 11px 24px;
+  background-position:
+    0 0, 0 0,
+    6% 16%, calc(6% - 4px) 26%,
+    11% 58%, calc(11% - 4px) 66%,
+    90% 14%, calc(90% - 4px) 22%,
+    84% 62%, calc(84% - 4px) 70%,
+    17% 78%, calc(17% - 4px) 84%,
+    94% 46%, calc(94% - 4px) 52%;
+}
+#startModal:not([hidden]) > *{position:relative;z-index:1}
+#startModal .gm-bar{
+  display:grid !important;grid-template-columns:1fr auto 1fr !important;align-items:center !important;
+  width:100% !important;max-width:none !important;flex:none !important;gap:12px !important;min-height:52px !important;margin:0 !important;
+}
+#startModal .gm-back{grid-column:1;justify-self:start}
+#startModal .gm-step{grid-column:2;justify-self:center;display:flex !important;flex-direction:column !important;align-items:center !important;gap:6px !important;text-align:center;min-width:0}
+#startModal .gm-close{grid-column:3;justify-self:end}
+#startModal .gm-back,#startModal .gm-close{
+  display:inline-flex !important;align-items:center;gap:8px;height:auto !important;min-height:40px !important;
+  padding:8px 14px !important;border-radius:12px !important;border:1px solid var(--bd) !important;
+  background:color-mix(in srgb, var(--bg1) 82%, transparent) !important;color:var(--tx) !important;
+  font-size:15px !important;font-weight:700 !important;letter-spacing:.02em;cursor:pointer;white-space:nowrap;
+}
+#startModal .gm-back kbd{font-size:11px;color:var(--mut);background:var(--bg2);white-space:nowrap}
+#startModal .gm-back:hover,#startModal .gm-close:hover,#startModal .gm-back:focus-visible,#startModal .gm-close:focus-visible{border-color:var(--acc) !important;color:var(--tx) !important}
+#startModal .gm-pill{
+  display:inline-block;padding:5px 14px;border-radius:999px;border:1px solid color-mix(in srgb, var(--acc) 50%, var(--bd));
+  background:color-mix(in srgb, var(--acc) 14%, var(--bg1));color:var(--acc);font-size:12px;font-weight:800;letter-spacing:.16em;
+}
+#startModal .gm-crumb{display:block;max-width:560px;color:var(--mut);font-size:14px;font-weight:600;line-height:1.35}
+#startModal .gm-stage{
+  flex:1 1 auto !important;min-height:0 !important;width:min(1100px, 100%) !important;max-width:1100px !important;
+  display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:safe center !important;
+  gap:22px !important;margin:0 !important;padding:8px 0 12px !important;overflow:auto !important;text-align:center;
+}
+#startModal .gm-hero,#startModal .gm-head,#startModal .gm-actions{
+  display:flex !important;flex-direction:column !important;align-items:center !important;width:100% !important;gap:10px !important;margin:0 !important;
+}
+#startModal .gm-hero{gap:8px !important}
+#startModal .gm-logo{
+  margin:0;font-size:76px;font-weight:800;letter-spacing:-.045em;line-height:.92;color:var(--tx);text-align:center;
+}
+#startModal .gm-logo span{color:var(--acc)}
+#startModal .gm-tag{margin:0;font-size:18px;line-height:1.4;color:var(--mut);font-weight:500}
+#startModal .gm-actions{width:min(320px, 100%) !important;gap:12px !important}
+#startModal .gm-play,#startModal .gm-go{
+  display:inline-flex !important;align-items:center;justify-content:center;width:min(320px, 100%);height:80px;min-height:80px !important;
+  padding:0 28px !important;border:0 !important;border-radius:16px !important;cursor:pointer;
+  background:var(--acc) !important;color:white !important;font-size:26px !important;font-weight:800 !important;
+  letter-spacing:.14em;text-transform:uppercase;line-height:1;
+  box-shadow:0 0 0 1px color-mix(in srgb, var(--acc) 70%, white), 0 12px 40px color-mix(in srgb, var(--acc) 48%, transparent) !important;
+}
+#startModal .gm-play:hover,#startModal .gm-go:hover,#startModal .gm-play:focus-visible,#startModal .gm-go:focus-visible{transform:scale(1.04)}
+#startModal .gm-play:active,#startModal .gm-go:active{transform:scale(.98) !important}
+#startModal .gm-secondary{
+  display:flex !important;align-items:center;justify-content:center;width:100%;min-height:64px !important;height:auto !important;
+  padding:12px 18px !important;border-radius:14px !important;border:1px solid var(--bd2) !important;
+  background:color-mix(in srgb, var(--bg1) 88%, transparent) !important;color:var(--tx) !important;
+  font-size:18px !important;font-weight:700 !important;line-height:1.25;text-align:center;cursor:pointer;white-space:normal;
+}
+#startModal .gm-secondary:hover,#startModal .gm-secondary:focus-visible{border-color:var(--acc) !important;box-shadow:0 0 22px color-mix(in srgb, var(--acc) 28%, transparent)}
+#startModal .gm-links{display:flex !important;flex-direction:row !important;justify-content:center !important;gap:22px !important;flex-wrap:wrap !important;width:auto !important}
+#startModal .gm-link{
+  background:none !important;border:0 !important;padding:4px 2px !important;min-height:0 !important;height:auto !important;
+  color:var(--mut) !important;font-size:14px !important;font-weight:650 !important;text-decoration:underline;text-underline-offset:4px;cursor:pointer;
+}
+#startModal .gm-link:hover,#startModal .gm-link:focus-visible{color:var(--tx) !important}
+#startModal .gm-foot{
+  display:flex !important;flex-direction:row !important;justify-content:space-between !important;align-items:center !important;
+  width:100% !important;max-width:none !important;flex:none !important;gap:16px !important;margin:0 !important;padding-top:8px !important;
+  color:var(--mut);font-size:12px;font-weight:600;letter-spacing:.04em;
+}
+#startModal .gm-h{margin:0;font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1.05;color:var(--tx)}
+#startModal .gm-sub{margin:0;font-size:16px;line-height:1.4;color:var(--mut);font-weight:500}
+#startModal .gm-grid{
+  display:flex !important;flex-direction:row !important;flex-wrap:wrap !important;justify-content:center !important;
+  align-items:stretch !important;gap:16px !important;width:100% !important;margin:0 !important;padding:0 !important;
+}
+#startModal #gmMarket{gap:12px !important}
+#startModal .gm-card{
+  position:relative !important;display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;
+  gap:6px !important;width:auto !important;max-width:none !important;min-width:0 !important;min-height:168px !important;height:auto !important;
+  margin:0 !important;padding:28px 16px 16px !important;border-radius:18px !important;border:1px solid var(--bd) !important;
+  flex:1 1 180px !important;width:180px !important;max-width:calc((100% - 64px) / 5) !important;
+  background-color:var(--bg1) !important;background-image:linear-gradient(color-mix(in srgb, var(--bg2) 55%, transparent), transparent) !important;
+  color:var(--tx) !important;text-align:center !important;cursor:pointer;flex:none !important;
+  box-shadow:0 10px 28px color-mix(in srgb, black 28%, transparent);
+}
+#startModal #gmMarket .gm-card{min-height:124px !important;padding:22px 12px 12px !important;border-radius:14px !important;max-width:calc((100% - 48px) / 5) !important}
+#startModal #gmSession .gm-card{max-width:calc((100% - 48px) / 4) !important}
+#startModal #gmMode .gm-card{flex-basis:260px !important;max-width:340px !important}
+#startModal .gm-card:hover,#startModal .gm-card:focus-visible{
+  border-color:var(--acc) !important;transform:translateY(-6px);
+  box-shadow:0 16px 36px color-mix(in srgb, var(--acc) 34%, transparent), 0 0 0 1px var(--acc) !important;
+}
+#startModal .gm-card.is-on{
+  border-color:var(--acc) !important;background-color:color-mix(in srgb, var(--acc) 16%, var(--bg1)) !important;
+  box-shadow:0 0 28px color-mix(in srgb, var(--acc) 38%, transparent) !important;
+}
+#startModal .gm-card.is-on:hover,#startModal .gm-card.is-on:focus-visible{
+  transform:translateY(-6px);
+  box-shadow:0 16px 36px color-mix(in srgb, var(--acc) 42%, transparent), 0 0 0 1px var(--acc) !important;
+}
+#startModal .gm-card:active{transform:translateY(-2px) !important}
+#startModal .gm-key{
+  position:absolute;top:10px;right:10px;min-width:22px;height:22px;padding:0 6px;border-radius:7px;
+  display:inline-flex;align-items:center;justify-content:center;background:var(--bg2);border:1px solid var(--bd2);
+  color:var(--mut);font-size:12px;font-weight:800;line-height:1;
+}
+#startModal .gm-ico{font-size:32px;line-height:1}
+#startModal #gmMarket .gm-ico{font-size:26px}
+#startModal .gm-name{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.15;color:var(--tx)}
+#startModal #gmMarket .gm-name{font-size:20px}
+#startModal .gm-detail{font-size:13px;line-height:1.35;color:var(--mut);font-weight:500;max-width:28ch}
+#startModal #gmMarket .gm-detail{font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#startModal .gm-size{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--mut);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+#startModal select{background:var(--bg2);color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:10px 14px;min-width:200px;min-height:48px;font-size:18px;font-weight:700}
+#startModal select:focus{border-color:var(--acc);box-shadow:0 0 0 3px color-mix(in srgb, var(--acc) 35%, transparent)}
+#startModal .gm-custom{display:grid !important;grid-template-columns:repeat(4, minmax(0, 1fr)) !important;gap:12px !important;width:min(920px, 100%) !important;text-align:left}
+#startModal .gm-rules{
+  width:min(760px, 100%);margin:0;padding:16px 18px;border-radius:14px;border:1px solid var(--bd);
+  background:color-mix(in srgb, var(--bg1) 90%, transparent);color:var(--tx);font-size:15px;line-height:1.5;font-weight:500;text-align:left;
+}
+#startModal .gm-warn{margin:0;width:min(760px, 100%);color:var(--dn);font-size:15px;font-weight:650;line-height:1.4;text-align:left}
+#startModal .gm-err{margin:0;max-width:36ch;color:var(--dn);font-size:28px;font-weight:800;line-height:1.25}
+#startModal .gm-loading{gap:18px !important}
+#startModal .gm-spin{
+  width:56px;height:56px;border-radius:50%;border:3px solid var(--bd2);border-top-color:var(--acc);
+  animation:gm-spin .8s linear infinite;
+}
+#startModal .gm-load{margin:0;font-size:28px;font-weight:800;letter-spacing:.16em;color:var(--tx);animation:gm-pulse 1.4s ease-in-out infinite}
+@keyframes gm-spin{to{transform:rotate(360deg)}}
+@keyframes gm-pulse{50%{opacity:.45}}
+#startModal button:focus-visible,#startModal select:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+#startModal .gm-card:focus-visible{outline:none}
+body.mobile #startModal:not([hidden]),body.phone #startModal:not([hidden]){padding:14px 14px 18px !important;overflow:auto !important}
+body.mobile #startModal .gm-stage,body.phone #startModal .gm-stage{justify-content:flex-start !important;overflow:visible !important;padding:8px 0 16px !important}
+body.mobile #startModal .gm-stage.gm-title,body.phone #startModal .gm-stage.gm-title{justify-content:safe center !important;flex:1 1 auto !important}
+body.mobile #startModal .gm-bar,body.phone #startModal .gm-bar{display:flex !important;flex-direction:column !important;align-items:center !important;gap:8px !important}
+body.mobile #startModal .gm-back,body.phone #startModal .gm-back{align-self:flex-start}
+body.mobile #startModal .gm-logo,body.phone #startModal .gm-logo{font-size:40px;white-space:normal}
+body.mobile #startModal .gm-h,body.phone #startModal .gm-h{font-size:28px}
+body.mobile #startModal .gm-play,body.mobile #startModal .gm-go,body.phone #startModal .gm-play,body.phone #startModal .gm-go{height:64px;min-height:64px !important;font-size:20px !important;letter-spacing:.08em}
+body.mobile #startModal .gm-grid,body.phone #startModal .gm-grid,body.mobile #startModal #gmMarket,body.phone #startModal #gmMarket{grid-template-columns:1fr !important}
+body.mobile #startModal .gm-card,body.phone #startModal .gm-card{min-height:96px !important;padding:16px 14px 12px !important;flex:1 1 100% !important;width:100% !important;max-width:none !important}
+body.mobile #startModal #gmMarket .gm-card,body.phone #startModal #gmMarket .gm-card{min-height:88px !important;max-width:none !important}
+body.mobile #startModal .gm-name,body.phone #startModal .gm-name{font-size:20px}
+body.mobile #startModal .gm-custom,body.phone #startModal .gm-custom{grid-template-columns:1fr 1fr !important}
+body.mobile #startModal .gm-bar,body.phone #startModal .gm-bar{min-height:0 !important}
+@media (prefers-reduced-motion:reduce){
+  #startModal .gm-spin,#startModal .gm-load{animation:none}
+  #startModal .gm-card,#startModal .gm-play,#startModal .gm-go{transition:none}
+}
+#hud{display:none}
+body.simple:not(.mobile).live #hud{position:absolute;left:12px;right:12px;bottom:12px;z-index:6;display:flex;align-items:center;gap:10px;pointer-events:none}
+body.simple:not(.mobile).live #hud button,body.simple:not(.mobile).live #hud span{pointer-events:auto}
+#hud button{min-height:48px;min-width:88px;border-radius:10px;font-weight:800;font-size:16px;letter-spacing:.04em}
+#hudSell{background:var(--dn);color:#fff}
+#hudBuy{background:var(--up);color:#04140c}
+#hudClose,#hudEnd{background:var(--bg2);color:var(--tx);border:1px solid var(--bd)}
+#hud span{color:var(--tx);font-size:13px;background:var(--bg1);border:1px solid var(--bd);border-radius:10px;padding:8px 12px}
+#hud b{font-size:16px}
+#tplBtn,body.mobile #topbar #tplBtn{display:none !important}
+body.simple:not(.mobile) #cmpBtn,body.simple:not(.mobile) #alertBtn,body.simple:not(.mobile) #undoBtn,body.simple:not(.mobile) #redoBtn,body.simple:not(.mobile) #layoutBtn,body.simple:not(.mobile) #fullBtn,body.simple:not(.mobile) #shotBtn,body.simple:not(.mobile) #bottombar{display:none !important}
+body.simple:not(.mobile) #topbar #anaBtn,body.simple:not(.mobile) #topbar #helpBtn{display:inline-flex !important}

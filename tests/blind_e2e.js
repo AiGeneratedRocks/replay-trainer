@@ -1,6 +1,7 @@
 // Blind replay: a practice session must not show the calendar date until it ends.
 // Local only: cloud sync is forced off.
 const { chromium } = require('playwright'), assert = require('assert'), fs = require('fs');
+const { playThrough } = require('./start_ui');
 const URL = process.env.URL || 'http://localhost:8777';
 const SHOTS = process.env.SHOTS || 'screenshots';
 if (/github\.io/.test(URL)) { console.log('blind_e2e starts sessions: run it against a local server only'); process.exit(1); }
@@ -35,9 +36,9 @@ async function open(b, vp) {
 
 async function startRandom(pg) {
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); });
-  const dialog = await pg.waitForSelector('#startGo', { state: 'visible', timeout: 8000 }).then(() => true).catch(() => false);
-  if (dialog) await pg.click('#startGo');
-  else await pg.click('#goBtn');
+  const menu = await pg.locator('#startModal:not([hidden])').count();
+  if (menu) await playThrough(pg, { market: 'any', session: 'random', mode: 'free' });
+  else await pg.evaluate(() => window.__rt.start({ pick: { market: 'any', sym: '', mode: 'random', session: '' } }));
   await pg.waitForFunction(() => {
     const S = window.__rt && window.__rt.S;
     return S && !S.live && !S.ended && S.bars && S.bars.length > 30;

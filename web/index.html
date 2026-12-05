@@ -162,6 +162,14 @@
         <div id="approxNote" hidden></div>
         <div id="chart2wrap"><div id="c2Lbl"></div><div id="chart2"></div></div>
         <div id="legend"></div>
+        <div id="hud">
+          <button type="button" id="hudSell" title="Sell (Shift+S)">SELL</button>
+          <button type="button" id="hudBuy" title="Buy (Shift+B)">BUY</button>
+          <button type="button" id="hudClose" title="Close position (Shift+X)">CLOSE</button>
+          <span>Open <b id="hudPnl">—</b></span>
+          <span>Session <b id="hudSess">—</b></span>
+          <button type="button" id="hudEnd" title="End this run">END RUN</button>
+        </div>
         <svg id="drawsvg"></svg>
         <div id="overlay"></div>
         <div id="gate"><div class="gatebox"><p class="gate-kicker">Real speed. No fast forward.</p><button id="goBtn" class="btn primary big">Go</button><button id="liveGoBtn" class="btn big live-go"><span class="dot"></span> Go Live · 76 h</button><p class="gate-note">Go opens a past day. Go Live runs the last 76 hours on the clock.</p></div></div>
@@ -193,7 +201,6 @@
             <button data-tab="positions" class="on">Positions <em id="cntPos">0</em></button>
             <button data-tab="orders">Orders <em id="cntOrd">0</em></button>
             <button data-tab="history">History <em id="cntHist">0</em></button>
-            <button data-tab="naked">Naked</button>
             <button data-tab="stats">Stats / Journal</button>
           </div>
           <div class="grow"></div>

@@ -964,12 +964,12 @@ html.light .seg button.on, body.theme-light .seg button.on { color: var(--tx); b
   box-shadow:0 0 0 4px color-mix(in srgb, var(--bg0) 40%, transparent);
 }
 #startModal .gm-theme-opt{
-  min-width:84px;padding:8px 16px;border-radius:999px;border:0;background:transparent;
-  color:var(--mut);font-weight:700;font-size:13px;letter-spacing:.02em;
+  min-width:84px;padding:8px 16px;border-radius:999px;border:0;background:transparent !important;
+  color:var(--mut) !important;font-weight:700;font-size:13px;letter-spacing:.02em;
 }
-#startModal .gm-theme-opt:hover,#startModal .gm-theme-opt:focus-visible{color:var(--tx)}
+#startModal .gm-theme-opt:hover,#startModal .gm-theme-opt:focus-visible{color:var(--tx) !important}
 html:not(.light) #startModal .gm-theme-opt[data-theme="dark"],
 html.light #startModal .gm-theme-opt[data-theme="light"],
 #startModal .gm-theme-opt.on{
-  background:var(--acc);color:#fff;
+  background:var(--acc) !important;color:#fff !important;
 }

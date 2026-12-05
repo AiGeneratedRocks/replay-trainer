@@ -44,7 +44,7 @@ export function ticketCriticalCss(): string {
 #ticket-root #ordType{display:flex;width:100%}
 #ticket-root #ordType [role="radio"]{flex:1}
 #ticket-root [role="radio"]{display:flex;align-items:center;justify-content:center;height:auto;min-height:26px;padding:4px 8px;border-radius:6px;background:transparent;color:var(--mut);font-weight:600;font-size:12px;line-height:1.2}
-#ticket-root [role="radio"][aria-checked="true"],#ticket-root [role="radio"][data-selected="selected"]{background:var(--bg3);color:#fff}
+#ticket-root [role="radio"][aria-checked="true"],#ticket-root [role="radio"][data-selected="selected"]{background:var(--bg3);color:var(--tx)}
 #ticket-root [role="radio"][aria-disabled="true"]{opacity:.4}
 #ticket-root #sell,#ticket-root #buy{display:flex;flex:1 1 0;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:52px;height:auto;padding:8px 8px 10px;border-radius:9px;color:#fff;overflow:visible}
 #ticket-root #sell{background:var(--dn)}
@@ -70,7 +70,7 @@ export function ticketCriticalCss(): string {
 #ticket-root [role="status"]{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (hover:hover){
   #ticket-root [role="radio"]:hover{color:var(--tx)}
-  #ticket-root [role="radio"][aria-checked="true"]:hover{color:#fff}
+  #ticket-root [role="radio"][aria-checked="true"]:hover{color:var(--tx)}
   #ticket-root #sell:hover,#ticket-root #buy:hover{filter:brightness(1.08)}
   #ticket-root #flat:hover,#ticket-root #setstops:hover,#ticket-root #lpNow:hover,#ticket-root #presets button:hover{border-color:var(--bd2);color:var(--tx)}
   #ticket-root #presets button[data-variant="primary"]:hover{color:var(--acc)}

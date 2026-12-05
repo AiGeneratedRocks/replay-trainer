@@ -367,6 +367,8 @@ interface TicketState {
 
 /** Legacy app API from docs/app.js (`window.__rt = { ... }`). */
 interface RtApi {
+  setTheme: (name: 'light' | 'dark') => void
+  themeName: () => 'light' | 'dark'
   readonly chart: unknown
   readonly S: unknown
   openStartModal: (force?: boolean) => void

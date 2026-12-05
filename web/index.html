@@ -1,7 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Replay Trainer</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#0d121c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#131722">
+<script>
+(function(){try{var s=JSON.parse(localStorage.getItem('rt.settings')||'{}');if(s&&s.theme==='light'){document.documentElement.classList.add('light');document.documentElement.style.colorScheme='light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content='#ffffff';}}catch(e){}})();
+</script><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Replay">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 </head>
@@ -34,6 +37,7 @@
     <button class="icon-btn" id="mToolBtn" title="Drawing tools &amp; indicators"><i data-icon="ruler"></i></button>
     <button class="icon-btn phone-only" id="wlRailBtn" title="Watchlist"><i data-icon="list"></i></button>
     <button class="icon-btn" id="anaBtn" title="Analytics &amp; journal (A)"><i data-icon="chart-column"></i></button>
+    <button class="icon-btn" id="themeBtn" title="Switch to light mode" aria-pressed="false"><i data-icon="palette"></i></button>
     <button class="icon-btn" id="helpBtn" title="Keyboard shortcuts (?)"><i data-icon="keyboard"></i></button>
     <button class="icon-btn" id="moreBtn" title="Menu">···</button>
     <div class="clockbox desk-hide"><div id="clock">--:--:--</div><div id="clockDate">no session</div></div>

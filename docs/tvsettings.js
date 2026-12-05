@@ -767,23 +767,31 @@
   function applyChartOptions(chart, look) {
     if (!chart || !look) return;
     const L = mergeLook(look);
+    const ink = (() => {
+      if (L.themeText) return L.themeText;
+      const h = hex(L.bg || '#131722', '#131722').slice(1);
+      const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6 ? '#131722' : '#d1d4dc';
+    })();
+    const bd = L.gridVColor || (ink === '#131722' ? '#e0e3eb' : '#2a2e39');
+    const labelBg = ink === '#131722' ? '#f0f3fa' : '#363a45';
     const bg = L.bgGrad
       ? { type: 'gradient', topColor: L.bg || '#131722', bottomColor: L.bg2 || '#131722' }
       : { type: 'solid', color: L.bg || '#131722' };
     const mode = L.scale === 'pct' ? 2 : L.scale === 'index' ? 3 : (L.scale === 'log' || (L.log && L.scale !== 'regular')) ? 1 : 0;
     try {
       chart.applyOptions({
-        layout: { background: bg, textColor: '#d1d4dc', fontFamily: 'Trebuchet MS, sans-serif', fontSize: L.fontSize || 11, attributionLogo: false },
+        layout: { background: bg, textColor: ink, fontFamily: 'Trebuchet MS, sans-serif', fontSize: L.fontSize || 11, attributionLogo: false },
         grid: {
-          vertLines: { visible: L.grid !== false && L.gridVert !== false, color: L.gridVColor || '#2a2e39' },
-          horzLines: { visible: L.grid !== false && L.gridHorz !== false, color: L.gridHColor || '#2a2e39' }
+          vertLines: { visible: L.grid !== false && L.gridVert !== false, color: L.gridVColor || bd },
+          horzLines: { visible: L.grid !== false && L.gridHorz !== false, color: L.gridHColor || bd }
         },
         crosshair: {
-          vertLine: { color: L.crossColor || '#758696', style: L.crossStyle || 0, width: L.crossWidth || 1, labelBackgroundColor: '#363a45' },
-          horzLine: { color: L.crossColor || '#758696', style: L.crossStyle || 0, width: L.crossWidth || 1, labelBackgroundColor: '#363a45' }
+          vertLine: { color: L.crossColor || '#758696', style: L.crossStyle || 0, width: L.crossWidth || 1, labelBackgroundColor: labelBg },
+          horzLine: { color: L.crossColor || '#758696', style: L.crossStyle || 0, width: L.crossWidth || 1, labelBackgroundColor: labelBg }
         },
-        timeScale: { borderColor: '#2a2e39', timeVisible: true, secondsVisible: true, rightOffset: L.rightOffset == null ? 12 : L.rightOffset },
-        rightPriceScale: { borderColor: '#2a2e39',
+        timeScale: { borderColor: bd, timeVisible: true, secondsVisible: true, rightOffset: L.rightOffset == null ? 12 : L.rightOffset },
+        rightPriceScale: { borderColor: bd,
           visible: L.scaleSide !== 'left' && L.scaleSide !== 'hidden',
           mode, invertScale: !!L.invert, alignLabels: true,
           scaleMargins: { top: (L.marginTop == null ? 10 : L.marginTop) / 100, bottom: (L.marginBottom == null ? 16 : L.marginBottom) / 100 }

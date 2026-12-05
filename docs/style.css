@@ -731,27 +731,12 @@ body.mobile #fbBtn .fb-l{display:none}
   background-repeat:no-repeat !important;
 }
 #startModal:not([hidden])::before{
-  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.55;
-  mask-image:radial-gradient(ellipse 48% 46% at 50% 42%, transparent 0%, black 74%);
+  content:"";position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.45;
+  mask-image:radial-gradient(ellipse 72% 68% at 50% 42%, black 10%, transparent 78%);
   background-image:
-    repeating-linear-gradient(90deg, transparent 0 79px, color-mix(in srgb, var(--bd2) 80%, transparent) 79px 80px),
-    repeating-linear-gradient(0deg, transparent 0 39px, color-mix(in srgb, var(--bd2) 65%, transparent) 39px 40px),
-    linear-gradient(var(--up), var(--up)), linear-gradient(var(--up), var(--up)),
-    linear-gradient(var(--dn), var(--dn)), linear-gradient(var(--dn), var(--dn)),
-    linear-gradient(var(--up), var(--up)), linear-gradient(var(--up), var(--up)),
-    linear-gradient(var(--dn), var(--dn)), linear-gradient(var(--dn), var(--dn)),
-    linear-gradient(var(--up), var(--up)), linear-gradient(var(--up), var(--up)),
-    linear-gradient(var(--dn), var(--dn)), linear-gradient(var(--dn), var(--dn));
-  background-repeat:repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
-  background-size:auto, auto, 2px 78px, 11px 30px, 2px 64px, 11px 26px, 2px 88px, 11px 34px, 2px 58px, 11px 22px, 2px 72px, 11px 28px, 2px 60px, 11px 24px;
-  background-position:
-    0 0, 0 0,
-    6% 16%, calc(6% - 4px) 26%,
-    11% 58%, calc(11% - 4px) 66%,
-    90% 14%, calc(90% - 4px) 22%,
-    84% 62%, calc(84% - 4px) 70%,
-    17% 78%, calc(17% - 4px) 84%,
-    94% 46%, calc(94% - 4px) 52%;
+    repeating-linear-gradient(90deg, transparent 0 79px, color-mix(in srgb, var(--bd) 80%, transparent) 79px 80px),
+    repeating-linear-gradient(0deg, transparent 0 39px, color-mix(in srgb, var(--bd) 65%, transparent) 39px 40px);
+  background-repeat:repeat;
 }
 #startModal:not([hidden]) > *{position:relative;z-index:1}
 #startModal .gm-bar{
@@ -899,7 +884,7 @@ body.mobile #startModal .gm-bar,body.phone #startModal .gm-bar{min-height:0 !imp
 }
 #tplBtn,body.mobile #topbar #tplBtn{display:none !important}
 body.simple:not(.mobile) #cmpBtn,body.simple:not(.mobile) #alertBtn,body.simple:not(.mobile) #undoBtn,body.simple:not(.mobile) #redoBtn,body.simple:not(.mobile) #layoutBtn,body.simple:not(.mobile) #fullBtn,body.simple:not(.mobile) #shotBtn,body.simple:not(.mobile) #bottombar{display:none !important}
-body.simple:not(.mobile) #topbar #anaBtn,body.simple:not(.mobile) #topbar #helpBtn{display:inline-flex !important}
+body.simple:not(.mobile) #topbar #anaBtn,body.simple:not(.mobile) #topbar #helpBtn,body.simple:not(.mobile) #topbar #themeBtn{display:inline-flex !important}
 
 /* order panel: docked on the right on desktop, exchange style */
 body.simple:not(.mobile).ticket-on #side{position:relative;left:auto !important;top:auto !important;right:auto;width:320px;max-height:none;height:auto;align-self:stretch;border-radius:0;border-width:0 0 0 1px;box-shadow:none;z-index:5}
@@ -927,3 +912,64 @@ body.simple:not(.mobile) #toasts{left:50%;right:auto !important;transform:transl
 #indDialog .st-in input[type=number],#indDialog .st-in select{width:72px;background:var(--bg2);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:4px}
 #indDialog .st-in input[type=color]{width:40px;height:26px;padding:0;border:0;background:none}
 body.mobile #legend .st-leg{pointer-events:none}
+
+
+/* Light / dark theme. Dark is the default (last :root above). */
+html.light, body.theme-light {
+  --bg0:#f4f6fa; --bg1:#ffffff; --bg2:#eef1f6; --bg3:#e4e8f0;
+  --bd:#d8dee8; --bd2:#c5cdd8;
+  --tx:#131722; --mut:#5c677a; --dim:#8a93a3;
+  --up:#089981; --dn:#f23645; --acc:#2962ff; --warn:#b8860b;
+  color-scheme: light;
+}
+html.light body, body.theme-light { background: var(--bg0); color: var(--tx); }
+html.light #topbar, body.theme-light #topbar,
+html.light #bottombar, body.theme-light #bottombar,
+html.light #tools, body.theme-light #tools,
+html.light #rrail, body.theme-light #rrail {
+  background: var(--bg1) !important;
+  border-color: var(--bd) !important;
+  color: var(--tx) !important;
+}
+html.light #legend, body.theme-light #legend { color: var(--tx); }
+html.light #bbClock, body.theme-light #bbClock { color: var(--tx); }
+html.light .pane-max-btn, body.theme-light .pane-max-btn {
+  background: color-mix(in srgb, var(--bg1) 85%, transparent); color: var(--tx); border-color: var(--bd);
+}
+html.light #replayBar, body.theme-light #replayBar { background: var(--bg1); color: var(--tx); border-color: var(--bd); }
+html.light #replayBar .rbl, body.theme-light #replayBar .rbl { color: var(--mut); }
+html.light .cpane, body.theme-light .cpane { background: var(--bg0); }
+html.light #layoutMenu, body.theme-light #layoutMenu,
+html.light #ctxmenu, body.theme-light #ctxmenu,
+html.light #indDialog, body.theme-light #indDialog,
+html.light .pop, body.theme-light .pop,
+html.light #pop, body.theme-light #pop {
+  background: var(--bg1) !important; color: var(--tx) !important; border-color: var(--bd) !important;
+}
+html.light input, html.light select, html.light textarea,
+body.theme-light input, body.theme-light select, body.theme-light textarea {
+  background: var(--bg2); color: var(--tx); border-color: var(--bd);
+}
+html.light .btn, body.theme-light .btn { background: var(--bg2); border-color: var(--bd); color: var(--tx); }
+html.light .btn:hover:not(:disabled), body.theme-light .btn:hover:not(:disabled) { background: var(--bg3); border-color: var(--bd2); }
+html.light .icon-btn:hover:not(:disabled), body.theme-light .icon-btn:hover:not(:disabled) { background: var(--bg3); color: var(--tx); }
+html.light kbd, body.theme-light kbd { background: var(--bg3); border-color: var(--bd2); color: var(--tx); }
+html.light #toasts .toast, body.theme-light #toasts .toast { background: var(--bg1); color: var(--tx); border-color: var(--bd); }
+html.light .seg button.on, body.theme-light .seg button.on { color: var(--tx); background: var(--bg3); }
+
+/* Title-screen theme switch */
+#startModal .gm-theme{
+  display:inline-flex;align-items:center;gap:0;padding:3px;border-radius:999px;
+  border:1px solid var(--bd2);background:color-mix(in srgb, var(--bg1) 70%, transparent);
+  box-shadow:0 0 0 4px color-mix(in srgb, var(--bg0) 40%, transparent);
+}
+#startModal .gm-theme-opt{
+  min-width:84px;padding:8px 16px;border-radius:999px;border:0;background:transparent;
+  color:var(--mut);font-weight:700;font-size:13px;letter-spacing:.02em;
+}
+#startModal .gm-theme-opt:hover,#startModal .gm-theme-opt:focus-visible{color:var(--tx)}
+html:not(.light) #startModal .gm-theme-opt[data-theme="dark"],
+html.light #startModal .gm-theme-opt[data-theme="light"],
+#startModal .gm-theme-opt.on{
+  background:var(--acc);color:#fff;
+}

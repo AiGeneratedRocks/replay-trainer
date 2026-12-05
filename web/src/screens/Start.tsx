@@ -21,7 +21,7 @@ const STEP_COPY: Record<'class' | 'market' | 'session' | 'mode' | 'challenge', {
   class: { title: 'Pick a market', sub: 'Crypto, forex, indices, commodities — or surprise me.' },
   market: { title: 'Pick your market', sub: 'One market, or a random name from this class.' },
   session: { title: 'Which session?', sub: 'The open you want on the clock.' },
-  mode: { title: 'What do you want to do?', sub: 'Free play, real-time, or a funded-account challenge.' },
+  mode: { title: 'Pick your game mode', sub: 'Free play, real-time, or a funded-account challenge.' },
   challenge: { title: 'Prop Challenge', sub: 'Pick a firm. Starting resets this account.' },
 }
 
@@ -247,6 +247,10 @@ export function Start({ onClose }: { force: boolean; onClose: () => void }) {
               >{`Quick play: ${view.lastSetup.label}`}</button>
             ) : null}
           </VStack>
+          <div id="gmTheme" className="gm-theme" role="radiogroup" aria-label="Colour theme">
+            <button type="button" data-theme="dark" className="gm-theme-opt" onClick={() => window.__rt?.setTheme('dark')}>Dark</button>
+            <button type="button" data-theme="light" className="gm-theme-opt" onClick={() => window.__rt?.setTheme('light')}>Light</button>
+          </div>
           <HStack className="gm-links" gap={3} hAlign="center">
             <button type="button" className="gm-link" onClick={() => { onClose(); window.__rt?.openAnalytics() }}>Stats</button>
             <button type="button" className="gm-link" onClick={() => window.HOTKEYS?.openHelp()}>Help</button>

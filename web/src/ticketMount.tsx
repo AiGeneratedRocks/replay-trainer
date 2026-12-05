@@ -1,8 +1,7 @@
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
-import { Theme } from '@astryxdesign/core/theme'
 import { Ticket } from './screens/Ticket'
-import { replayTheme } from './theme'
+import { ThemeRoot } from './ThemeRoot'
 
 let started = false
 
@@ -42,9 +41,9 @@ export function mountTicket(): void {
   const root = createRoot(host)
   flushSync(() => {
     root.render(
-      <Theme theme={replayTheme} mode="dark">
+      <ThemeRoot>
         <Ticket />
-      </Theme>,
+      </ThemeRoot>,
     )
   })
   restoreFocus(caret)

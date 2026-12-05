@@ -78,6 +78,7 @@ const freshDevice = !Object.keys(savedSettings).length;
 if (!savedSettings.ind || savedSettings.ind.pack !== 'clean1') { settings.ind = JSON.parse(JSON.stringify(CLEAN_IND)); settings.ts = freshDevice ? 0 : Date.now(); }
 if (settings.tab === 'naked') settings.tab = 'positions';
 if (!settings.look.logTouched) settings.look.log = true;
+if (settings.theme !== 'light' && settings.theme !== 'dark') settings.theme = 'dark';
 settings.ticketPos = settings.ticketPos || null;
 LS.set('settings', settings);
 const account = new E.Account(LS.get('account', null));
@@ -93,12 +94,60 @@ function stamp(name, obj, shared) {
   if (lastJ[name] !== undefined && lastJ[name] !== j) obj.ts = Date.now();
   lastJ[name] = j;
 }
-const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, tfFav: o.tfFav, tfFavV: o.tfFavV, tfMenu: o.tfMenu, side: o.side, ticketPos: o.ticketPos, layoutMode: o.layoutMode, sync: o.sync, compare: o.compare, panes: o.panes, ord: o.ord, ind: o.ind, look: o.look, costs: o.costs, chal: o.chal, tzPinned: LS.get('tzPinned', false) });
+const sharedSettings = o => ({ tz: o.tz, speed: o.speed, strict: o.strict, tf: o.tf, tfFav: o.tfFav, tfFavV: o.tfFavV, tfMenu: o.tfMenu, side: o.side, ticketPos: o.ticketPos, layoutMode: o.layoutMode, sync: o.sync, compare: o.compare, panes: o.panes, ord: o.ord, ind: o.ind, look: o.look, costs: o.costs, chal: o.chal, theme: o.theme, tzPinned: LS.get('tzPinned', false) });
 const sharedAccount = a => ({ epoch: a.epoch, startBalance: a.startBalance, pos: a.pos, pending: a.pending, nextOrderId: a.nextOrderId, n: a.trades.length });
 const sharedPlain = r => { const c = Object.assign({}, r); delete c.ts; return c; };
 let cloud = { touch() {}, syncNow: async () => false, flush() {}, enabled: false };
 const touchSync = () => cloud.touch();
 const saveSettings = () => { stamp('settings', settings, sharedSettings); LS.set('settings', settings); touchSync(); };
+
+const THEME_PAL = {
+  dark:  { bg: '#131722', bg2: '#131722', grid: '#2a2e39', text: '#d1d4dc', cross: '#758696', border: '#2a2e39', meta: '#131722' },
+  light: { bg: '#ffffff', bg2: '#ffffff', grid: '#e0e3eb', text: '#131722', cross: '#9598a1', border: '#e0e3eb', meta: '#ffffff' }
+};
+function themeName() { return settings.theme === 'light' ? 'light' : 'dark'; }
+function themeColor(c) {
+  if (!c || settings.theme !== 'light') return c;
+  const m = String(c).match(/#([0-9a-fA-F]{6})/);
+  if (!m) return c;
+  const n = parseInt(m[1], 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  if (lum < 0.82) return c;
+  const k = 0.45;
+  const hex = x => ('0' + Math.round(x * k).toString(16)).slice(-2);
+  return '#' + hex(r) + hex(g) + hex(b) + (String(c).length > 7 ? String(c).slice(7) : '');
+}
+function stockThemeColor(v, a, b) {
+  if (v == null || v === '') return true;
+  const x = String(v).toLowerCase();
+  return x === String(a).toLowerCase() || x === String(b).toLowerCase();
+}
+function applyTheme(persist) {
+  const t = themeName(), pal = THEME_PAL[t], other = THEME_PAL[t === 'light' ? 'dark' : 'light'];
+  document.documentElement.classList.toggle('light', t === 'light');
+  document.documentElement.style.colorScheme = t;
+  document.body.classList.toggle('theme-light', t === 'light');
+  document.body.classList.toggle('theme-dark', t !== 'light');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = pal.meta;
+  document.querySelectorAll('[data-theme]').forEach(el => el.setAttribute('data-theme', t));
+  const L = settings.look || (settings.look = {});
+  if (stockThemeColor(L.bg, other.bg, pal.bg) || stockThemeColor(L.bg, '#080b12', '#0b0e14') || stockThemeColor(L.bg, '#000000', '#f5f7fb')) { L.bg = pal.bg; L.bg2 = pal.bg2; }
+  if (stockThemeColor(L.gridVColor, other.grid, pal.grid) || stockThemeColor(L.gridVColor, '#111826', '#f0f3fa')) L.gridVColor = pal.grid;
+  if (stockThemeColor(L.gridHColor, other.grid, pal.grid) || stockThemeColor(L.gridHColor, '#111826', '#f0f3fa')) L.gridHColor = pal.grid;
+  if (stockThemeColor(L.crossColor, other.cross, pal.cross) || stockThemeColor(L.crossColor, '#4c5a7a', pal.cross)) L.crossColor = pal.cross;
+  L.themeText = pal.text;
+  const light = t === 'light';
+  const tb = document.getElementById('themeBtn');
+  if (tb) { tb.setAttribute('aria-pressed', String(light)); tb.title = light ? 'Switch to dark mode' : 'Switch to light mode'; tb.classList.toggle('on', light); }
+  document.querySelectorAll('#gmTheme [data-theme]').forEach(el => el.classList.toggle('on', el.getAttribute('data-theme') === t));
+  try { window.dispatchEvent(new CustomEvent('rt-theme', { detail: t })); } catch (e) {}
+  if (typeof applyLook === 'function' && chart) applyLook();
+  if (typeof buildIndicatorSeries === 'function' && chart) { buildIndicatorSeries(); if (typeof updateIndicators === 'function') updateIndicators(true); }
+  if (persist !== false) saveSettings();
+}
+function setTheme(name) { settings.theme = name === 'light' ? 'light' : 'dark'; applyTheme(true); }
+
 const saveAccount = () => { journalWatch(); stamp('account', account, sharedAccount); LS.set('account', account.toJSON()); touchSync(); };
 
 // drawings are kept per instrument: LS 'draw' = { v:2, by: { SYM: { h, tl, rect, fib, pos } }, ts }
@@ -660,7 +709,7 @@ function buildIndicatorSeries() {
   if (window.IndLib) { let pane = panes.length + 1;
     for (const st of studies()) { const m = IndLib.BY[st.id]; if (!m || st.hidden) continue; const p = m.pane ? pane++ : 0;
       m.plots.forEach((pl, j) => { const id = 'st_' + st.uid + '_' + pl.key, color = (st.colors && st.colors[pl.key]) || pl.color, title = j === 0 && m.pane ? IndLib.label(st) : '';
-        const opt = Object.assign({}, base, { color, title: j === 0 ? IndLib.label(st) : title, lastValueVisible: !!m.pane, lineWidth: 1.5, lineVisible: pl.style !== 'dots', pointMarkersVisible: pl.style === 'dots', pointMarkersRadius: 1.5 });
+        const opt = Object.assign({}, base, { color: themeColor(color), title: j === 0 ? IndLib.label(st) : title, lastValueVisible: !!m.pane, lineWidth: 1.5, lineVisible: pl.style !== 'dots', pointMarkersVisible: pl.style === 'dots', pointMarkersRadius: 1.5 });
         if (p === 0) opt.autoscaleInfoProvider = () => null;   // overlays must not stretch the candle scale
         if (pl.style === 'hist' || pl.style === 'volhist') indS[id] = chart.addSeries(L.HistogramSeries, opt, p);
         else indS[id] = chart.addSeries(L.LineSeries, opt, p);
@@ -796,7 +845,7 @@ function applyLook() {
   if (chart2) { series2.applyOptions({ upColor: L.up, downColor: L.dn, wickUpColor: L.up, wickDownColor: L.dn }); chart2.applyOptions({ grid: { vertLines: { visible: L.grid }, horzLines: { visible: L.grid } } }); try { chart2.priceScale('right').applyOptions({ mode: scaleMode() }); } catch (e) {} }
   updateChart2(true);
   if (window.TVUI && TVUI.toggleLog) try { /* sync bottom toggles */ const ev = document.getElementById('bbLog'); if (ev) ev.classList.toggle('on', !!L.log); const pct = document.getElementById('bbPct'); if (pct) pct.classList.toggle('on', L.scale === 'pct'); } catch (e) {}
-  if (window.TVSET) TVSET.applyChartOptions(chart, L);
+  if (window.TVSET) { TVSET.applyChartOptions(chart, L); if (chart2) TVSET.applyChartOptions(chart2, L); }
 }
 let chart2 = null, series2 = null, c2Lines = [], c2Last = 0;
 function ensureChart2() {
@@ -2359,8 +2408,16 @@ function ticketBridge() {
 function migrateLookBg() {
   const L = settings.look || (settings.look = {});
   const before = [L.bg, L.bg2, L.up, L.dn, L.gridVColor, L.gridHColor, L.crossColor].join();
-  const oldBg = !L.bg || ['#080b12', '#000000', '#111112', '#0b0e14', '#ffffff', '#fff'].includes(String(L.bg).toLowerCase());
-  if (oldBg) { L.bg = '#131722'; L.bg2 = '#131722'; }
+  if (settings.theme === 'light') {
+    const stockDark = !L.bg || ['#080b12', '#000000', '#111112', '#0b0e14', '#131722'].includes(String(L.bg).toLowerCase());
+    if (stockDark) { L.bg = '#ffffff'; L.bg2 = '#ffffff'; }
+    if (!L.gridVColor || ['#111826', '#2a2e39'].includes(L.gridVColor)) L.gridVColor = '#e0e3eb';
+    if (!L.gridHColor || ['#111826', '#2a2e39'].includes(L.gridHColor)) L.gridHColor = '#e0e3eb';
+    if (!L.crossColor || ['#4c5a7a', '#758696'].includes(L.crossColor)) L.crossColor = '#9598a1';
+  } else {
+    const oldBg = !L.bg || ['#080b12', '#000000', '#111112', '#0b0e14'].includes(String(L.bg).toLowerCase());
+    if (oldBg) { L.bg = '#131722'; L.bg2 = '#131722'; }
+  }
   if (!L.up || L.up === '#2ebd85' || L.up === '#26a756') L.up = '#089981';
   if (!L.dn || L.dn === '#f6465d' || L.dn === '#f5394f') L.dn = '#f23645';
   if (!L.gridVColor || ['#111826', '#e0e3eb', '#f0f3fa'].includes(L.gridVColor)) L.gridVColor = '#2a2e39';
@@ -2369,6 +2426,7 @@ function migrateLookBg() {
   if (before !== [L.bg, L.bg2, L.up, L.dn, L.gridVColor, L.gridHColor, L.crossColor].join()) { if (!freshDevice) settings.ts = Date.now(); saveSettings(); }
 }
 migrateLookBg();
+applyTheme(false);
 function refresh() {
   const have = !!S, p = have ? lastPrice() : null, u = p != null ? account.unrealized(p) : 0, eq = p != null ? account.equity(p) : account.balance;
   const set = (id, v, c) => { const el = $(id); el.textContent = v; if (c !== undefined) el.className = c; };
@@ -2471,7 +2529,7 @@ function updateLegend() {
     if (I.bb) add('bb', 'BB');
     if (I.vwap) add('vwap', 'VWAP');
     if (I.vol) add('vol', 'Vol');
-    if (window.IndLib) for (const st of studies()) { if (!IndLib.BY[st.id]) continue; const pl = IndLib.BY[st.id].plots[0], col = (st.colors && st.colors[pl.key]) || pl.color;
+    if (window.IndLib) for (const st of studies()) { if (!IndLib.BY[st.id]) continue; const pl = IndLib.BY[st.id].plots[0], col = themeColor((st.colors && st.colors[pl.key]) || pl.color);
       bits.push(`<span class="st-leg" data-study="${st.uid}" style="color:${col}">${esc(IndLib.label(st))}<span class="gear" data-st-set="${st.uid}" title="Settings">⚙</span><span class="x" data-st-rm="${st.uid}" title="Remove">×</span></span>`); }
     const cmp = (settings.compare || []); cmp.forEach(c => { bits.push(`<span class="cmp-leg" data-cmp="${c.sym}" style="color:${c.color}">${c.sym}<span class="x" title="Remove">×</span></span>`); });
     if (bits.length) h += '<span class="ind-legs">' + bits.join('') + '</span>';
@@ -3200,7 +3258,8 @@ async function init() {
     if (window.RTUI || window.TVSET) { openChartSettings('symbol'); return; }
     if (window.TVUI) TVUI.openIndDialog(); else openIndPop();
   });
-  $('instBtn').onclick = openInstPop; $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('setBtn').onclick = openSettings;
+  $('instBtn').onclick = openInstPop; $('themeBtn') && ($('themeBtn').onclick = () => setTheme(themeName() === 'light' ? 'dark' : 'light'));
+  $('helpBtn').onclick = openHelp; $('indBtn').onclick = () => { if (window.TVUI) TVUI.openIndDialog(); else openIndPop(); }; $('mToolBtn').onclick = () => { const tb = $('topbar').getBoundingClientRect(); document.documentElement.style.setProperty('--mtools-top', (tb.bottom + 6) + 'px'); document.body.classList.toggle('tools-on'); }; $('anaBtn').onclick = openAnalytics; $('setBtn').onclick = openSettings;
   applyLook();
   $('soundBtn').onclick = () => { settings.sound = !settings.sound; saveSettings(); refresh(); if (settings.sound) beep(SND.fill); };
   $('sideBtn') && ($('sideBtn').onclick = () => toggleTicket());
@@ -3232,7 +3291,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { addStudy, removeStudy, setStudy, studies, paneCount: () => (chart ? chart.panes().length : 0), cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), ticketState, ticketAction, onTicket, E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, startModalData, setPick, start, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
+  window.__rt = { setTheme, themeName, addStudy, removeStudy, setStudy, studies, paneCount: () => (chart ? chart.panes().length : 0), cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), ticketState, ticketAction, onTicket, E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, startModalData, setPick, start, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
   window.dispatchEvent(new Event('rt:ready'));
   bindHotkeys();
   if (S) closeStartModal();

@@ -275,7 +275,10 @@ export function Start({ force, onClose }: { force: boolean; onClose: () => void 
         footer={
           <LayoutFooter hasDivider>
             <HStack gap={2} vAlign="center" wrap="wrap">
-              <Text id="startNote" type="supporting" color="secondary">{view.startNote}</Text>
+              <VStack gap={0}>
+                <Text id="startNote" type="supporting" color="secondary">{view.startNote}</Text>
+                <Text id="rt-build" type="supporting" color="secondary">Build {window.RT_BUILD || 'dev'}</Text>
+              </VStack>
               <HStack gap={2}>
                 {view.session.resumable ? <Button id="resumeBtn" label="Resume current" variant="secondary" onClick={onClose} /> : null}
                 <Button id="startGo" label={busy ? 'Picking a session…' : 'Start session'} variant="primary" isDisabled={busy} onClick={() => { void go() }} />

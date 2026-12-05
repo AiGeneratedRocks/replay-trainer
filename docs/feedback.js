@@ -6,7 +6,7 @@
   else root.Feedback = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const VERSION = '2026.12.03-stage1';
+  const VERSION = (typeof window !== 'undefined' && window.RT_BUILD) || '2026.12.03-stage1';
   const CATEGORIES = ['Bug', 'Data Issue', 'Feature Request', 'UX Friction'];
   const errors = [];
   const keep = msg => { errors.push({ t: new Date().toISOString(), msg: String(msg).slice(0, 500) }); if (errors.length > 20) errors.shift(); };

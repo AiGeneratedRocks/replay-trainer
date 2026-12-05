@@ -16,16 +16,17 @@ python3 fetch.py --days 150 --only EURUSD,BTCUSDT
 ```
 
 ## Develop
-Page source is `web/` (Vite + React). `docs/` is the site GitHub Pages serves. Legacy scripts, `style.css`, and `docs/data/` stay as plain files; the build only writes `docs/index.html` and `docs/ui/`.
+Page source is `web/` (Vite + React). `docs/` is the site GitHub Pages serves at https://steadwellsupply.com. Legacy scripts, `style.css`, and `docs/data/` stay as plain files; the build writes `docs/index.html`, `docs/ui/`, stamps `docs/sw.js`, and keeps `docs/CNAME`.
 
 ```
 npm ci
 npm run dev      # app at the Vite URL; legacy scripts and data come from docs/
-npm run build    # refresh docs/index.html and docs/ui; commit that output
+npm run build    # refresh docs/index.html, docs/ui and the service-worker stamp; commit that output
 npm run typecheck
+tests/build_check.sh   # rebuilds and fails if the committed docs shell is stale
 ```
 
-Cloudflare Pages: output directory `docs`. Build command `npm ci && npm run build` (or leave it empty when the committed `docs/` is already current).
+Every push to `main` redeploys Pages from the committed `docs/` tree. Run `npm run build` and commit those files or the live site will not change. The app shell uses a network-first service worker, so a new deploy shows on the next normal reload (cached files remain the offline fallback).
 
 ## Using it
 - **Start screen:** pick Random / Crypto / Forex / Futures and an instrument, set the starting balance, press **Start session**. It picks a random weekday you haven't played (remembered in localStorage). Starts: futures/index 8:30 AM CT, forex London or New York open, crypto a random hour. ~3000 history bars are shown before the start. The top-bar instrument picker (search + market tabs) starts a new session too.
@@ -69,7 +70,7 @@ node tests/mobile.js | tests/v3.js | tests/v3_mobile.js   # phone flow, v3 featu
 Icons: Lucide (ISC). Font: Inter (SIL OFL), both vendored in docs/.
 
 ## Online / phone
-The site is plain static files, so it is hosted for free on GitHub Pages (see the repo's Pages URL). Open it on the phone, then browser menu > *Add to Home Screen* (installable PWA, works offline for days you've already loaded). On a phone the order ticket is a bottom sheet (landscape: right drawer), there is a quick SELL / BUY bar, long-press the chart for limit/stop orders, and SL/TP/order tags can be dragged by touch. Account, trades and settings live in each device's localStorage (the phone and the Mac do not share them; use Export CSV).
+The site is plain static files, hosted on GitHub Pages at https://steadwellsupply.com (the repo Pages URL redirects there). Open it on the phone, then browser menu > *Add to Home Screen* (installable PWA, works offline for days you've already loaded). On a phone the order ticket is a bottom sheet (landscape: right drawer), there is a quick SELL / BUY bar, long-press the chart for limit/stop orders, and SL/TP/order tags can be dragged by touch. Account, trades and settings live in each device's localStorage (the phone and the Mac do not share them; use Export CSV).
 After `python3 fetch.py` pull more days, commit `docs/` and push; Pages redeploys.
 Phone test: `NODE_PATH=<playwright> URL=https://.../ node tests/mobile.js`.
 

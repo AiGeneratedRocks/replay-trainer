@@ -1,7 +1,9 @@
 // Offline cache: app shell is network-first (always fresh when online), market data is cache-first (it never changes).
+// BUILD is stamped by `npm run build` so a new deploy changes this file, the browser installs the new worker, and old caches are dropped.
 importScripts('ui/precache.js');   // self.RT_UI = { hash, files }: the hashed React/Astryx chunks from the build
 const UI = self.RT_UI || { hash: '0', files: [] };
-const V = 'rt-v28-' + UI.hash, SHELL = [...new Set(UI.files.concat(['./', 'index.html', 'ticket-popup.html', 'style.css', 'ui/main.js', 'app.js', 'engine.js', 'live.js', 'indicators.js', 'intervals.js', 'layouts.js', 'hotkeys.js', 'tvsettings.js', 'templates.js', 'tvui.js', 'analytics.js', 'prop.js', 'data-config.js', 'feedback.js', 'recap.js', 'sync.js', 'config.js', 'icons.js', 'lightweight-charts.js', 'fonts/inter-latin-wght-normal.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'data/index.json']))];   // addAll rejects duplicates
+const BUILD = '6f07529001f0'; // npm run build replaces this
+const V = 'rt-' + BUILD, SHELL = [...new Set((UI.files || []).concat(['./', 'index.html', 'ticket-popup.html', 'style.css', 'ui/main.js', 'app.js', 'engine.js', 'live.js', 'indicators.js', 'intervals.js', 'layouts.js', 'hotkeys.js', 'tvsettings.js', 'templates.js', 'tvui.js', 'analytics.js', 'prop.js', 'data-config.js', 'feedback.js', 'recap.js', 'sync.js', 'config.js', 'icons.js', 'lightweight-charts.js', 'fonts/inter-latin-wght-normal.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'data/index.json']))];   // addAll rejects duplicates
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -12,6 +14,7 @@ self.addEventListener('fetch', e => {
   if (isData) {
     e.respondWith(caches.match(r).then(hit => hit || fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(V).then(ca => ca.put(r, c)); } return res; })));
   } else {
+    // Network-first for HTML/JS/CSS and the rest of the app shell; cache is only the offline fallback.
     e.respondWith(fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(V).then(ca => ca.put(r, c)); } return res; }).catch(() => caches.match(r)));
   }
 });

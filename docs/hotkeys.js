@@ -218,7 +218,7 @@
       + groups.map(g => '<section class="hk-sec" data-g="' + g.name + '"><h4>' + g.name + '</h4>'
         + g.rows.map(r => '<div class="hk-row" data-q="' + (r.action + ' ' + r.win + ' ' + r.mac).toLowerCase() + '"><span class="hk-act">' + r.action + (r.status === 'n/a' ? ' <em>(not in this app)</em>' : r.status === 'app' ? ' <em>(Replay Trainer)</em>' : '') + '</span><span class="hk-keys">' + kbd(mac ? r.mac : r.win) + '</span></div>').join('')
         + '</section>').join('')
-      + '</div></div>';
+      + '</div><p id="rt-build" class="hk-build">Build ' + (typeof window !== 'undefined' && window.RT_BUILD ? window.RT_BUILD : 'dev') + '</p></div>';
     document.body.appendChild(el);
     el.addEventListener('click', ev => { if (ev.target === el) closeHelp(); });
     const close = $('hkClose'); if (close) close.onclick = closeHelp;

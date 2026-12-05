@@ -1,1 +1,0 @@
-import{t as e}from"./Tooltip-Bx3kEtvf.js";import{U as t}from"./main-BGzSag-t.js";var n=t();function r({content:t,children:r}){return(0,n.jsx)(e,{content:t,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};

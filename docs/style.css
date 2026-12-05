@@ -604,6 +604,7 @@ body.mobile #bottombar #tz { display: none; }
 #hkQ{flex:1;height:30px;padding:0 10px;border:1px solid #2a2e39;border-radius:6px;background:#131722;color:#d1d4dc}
 #hkClose{font-size:18px;color:#868993}
 .hk-body{overflow:auto;padding:8px 0 16px}
+.hk-build{margin:0;padding:8px 16px 12px;font:12px Inter,sans-serif;color:#868993;border-top:1px solid #2a2e39}
 .hk-sec{padding:8px 16px 4px}
 .hk-sec h4{margin:8px 0 6px;font:700 11px Inter,sans-serif;letter-spacing:.6px;text-transform:uppercase;color:#868993}
 .hk-row{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:5px 0;border-bottom:1px solid #2a2e3922;font:13px/1.35 Inter,sans-serif}

@@ -35,3 +35,17 @@ RULES:
   upgrade --from <old version> --apply   run after a dependency bump
 To remove this block, run `astryx init --remove-agents`, which removes it from the agent files at the project root and in the folder you run it in; from any other file it leaves, delete everything from ASTRYX:START to ASTRYX:END.
 <!-- ASTRYX:END -->
+
+## GitHub Pages (live site)
+
+The public site is the committed `docs/` tree on `main`, served at https://steadwellsupply.com (GitHub Pages). There is no Actions workflow that builds on push: the token we have cannot add `workflow`-scoped files, so a source-only push will not change the site.
+
+Before every commit that touches `web/`, `vite.config.ts`, or the app shell:
+
+```
+npm run build
+```
+
+Commit the result (`docs/index.html`, `docs/ui/`, and the stamped `docs/sw.js` / `docs/CNAME`). Check with `tests/build_check.sh`. `docs/` also holds legacy scripts, `style.css`, and `docs/data/` that the build does not rewrite; change those files directly.
+
+The service worker is network-first for the app shell and cache-first for market day files, with a build-time stamp so a new deploy installs on the next reload.

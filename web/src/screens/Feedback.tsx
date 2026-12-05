@@ -129,7 +129,10 @@ export function Feedback({ onClose }: { onClose: () => void }) {
         footer={
           <LayoutFooter>
             <HStack gap={2} vAlign="center" wrap="wrap" hAlign="between">
-              <Text id="fbDest" type="supporting" color="secondary">{destLabel(kind)}</Text>
+              <VStack gap={0}>
+                <Text id="fbDest" type="supporting" color="secondary">{destLabel(kind)}</Text>
+                <Text id="rt-build-fb" type="supporting" color="secondary">Build {window.RT_BUILD || 'dev'}</Text>
+              </VStack>
               <HStack gap={2}>
                 <Button id="fbCancel" label="Cancel" variant="secondary" isDisabled={sending} onClick={close} />
                 <Button id="fbSend" label="Send" variant="primary" isDisabled={sending} isLoading={sending} onClick={() => { void send() }} />

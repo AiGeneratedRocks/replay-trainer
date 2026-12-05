@@ -442,5 +442,6 @@ interface Window {
   __rtReleaseTicket?: () => void
   Feedback?: FeedbackApi
   RT_FEEDBACK?: RtFeedback
+  RT_BUILD?: string
   TVSET?: TvSetApi
 }

@@ -10,6 +10,7 @@ self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   const bucketDay = u.origin !== location.origin && /\/\d{4}-\d{2}-\d{2}\.json\.gz$/.test(u.pathname);   // DATA_BASE_URL bucket (R2) day files
   if (r.method !== 'GET' || (u.origin !== location.origin && !bucketDay)) return;
+  if (u.origin === location.origin && u.pathname.startsWith('/api/')) return;   // Worker API: never cache
   const isData = bucketDay || (u.pathname.includes('/data/') && u.pathname.endsWith('.gz'));
   if (isData) {
     e.respondWith(caches.match(r).then(hit => hit || fetch(r).then(res => { if (res.ok) { const c = res.clone(); caches.open(V).then(ca => ca.put(r, c)); } return res; })));

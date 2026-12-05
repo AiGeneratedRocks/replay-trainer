@@ -1,0 +1,17 @@
+// Cloudflare Worker that serves docs/ for steadwellsupply.com. Deploy: npx wrangler deploy (needs `wrangler login` once).
+// docs/data/ is excluded (docs/.assetsignore): market data is served from R2 at https://data.steadwellsupply.com.
+{
+  "name": "replay-trainer",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./docs",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "observability": { "enabled": true }
+  // cut-over (after the workers.dev check): "routes": [{ "pattern": "steadwellsupply.com", "custom_domain": true }, { "pattern": "www.steadwellsupply.com", "custom_domain": true }]
+}

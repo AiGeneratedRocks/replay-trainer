@@ -669,7 +669,7 @@ body{background:#131722;color:#d1d4dc;font:13px/1.4 -apple-system,BlinkMacSystem
 #tools button{width:36px;height:34px;border-radius:4px;color:#b2b5be}
 #tools button.on{background:transparent;color:#2962ff}
 #tools .tg-chev{opacity:1;color:#787b86;width:14px;min-width:14px}
-#rrail,#bottombar,#dock{background:#131722;border-color:#2a2e39;color:#d1d4dc}
+#rrail,#bottombar,#dock{background:var(--bg0);border-color:var(--bd);color:var(--tx)}
 #workspace,#chartarea,#chartgrid,#chart{background:#131722}
 #bottombar{height:32px;color:#b2b5be}
 #bbClock{margin-left:auto;color:#d1d4dc;font:13px/1 "Trebuchet MS",sans-serif;font-variant-numeric:tabular-nums}
@@ -926,6 +926,7 @@ html.light body, body.theme-light { background: var(--bg0); color: var(--tx); }
 html.light #topbar, body.theme-light #topbar,
 html.light #bottombar, body.theme-light #bottombar,
 html.light #tools, body.theme-light #tools,
+html.light #dock, body.theme-light #dock,
 html.light #rrail, body.theme-light #rrail {
   background: var(--bg1) !important;
   border-color: var(--bd) !important;
@@ -968,8 +969,8 @@ html.light .seg button.on, body.theme-light .seg button.on { color: var(--tx); b
   color:var(--mut) !important;font-weight:700;font-size:13px;letter-spacing:.02em;
 }
 #startModal .gm-theme-opt:hover,#startModal .gm-theme-opt:focus-visible{color:var(--tx) !important}
-html:not(.light) #startModal .gm-theme-opt[data-theme="dark"],
-html.light #startModal .gm-theme-opt[data-theme="light"],
+html:not(.light) #startModal .gm-theme-opt[data-gm-theme="dark"],
+html.light #startModal .gm-theme-opt[data-gm-theme="light"],
 #startModal .gm-theme-opt.on{
   background:var(--acc) !important;color:#fff !important;
 }

@@ -140,7 +140,7 @@ function applyTheme(persist) {
   const light = t === 'light';
   const tb = document.getElementById('themeBtn');
   if (tb) { tb.setAttribute('aria-pressed', String(light)); tb.title = light ? 'Switch to dark mode' : 'Switch to light mode'; tb.classList.toggle('on', light); }
-  document.querySelectorAll('#gmTheme [data-theme]').forEach(el => el.classList.toggle('on', el.getAttribute('data-theme') === t));
+  document.querySelectorAll('#gmTheme [data-gm-theme]').forEach(el => el.classList.toggle('on', el.getAttribute('data-gm-theme') === t));
   try { window.dispatchEvent(new CustomEvent('rt-theme', { detail: t })); } catch (e) {}
   if (typeof applyLook === 'function' && chart) applyLook();
   if (typeof buildIndicatorSeries === 'function' && chart) { buildIndicatorSeries(); if (typeof updateIndicators === 'function') updateIndicators(true); }

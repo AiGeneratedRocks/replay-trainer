@@ -22,15 +22,15 @@ fs.mkdirSync(SHOTS, { recursive: true });
   await pg.waitForSelector('#gmPlay', { timeout: 15000 });
   ok(await pg.isVisible('#gmPlay'), 'title screen has Play');
   ok(/Build /.test(await pg.textContent('#rt-build')), 'build id is on the title screen');
-  ok(await pg.isVisible('#gmTheme [data-theme="light"]') && await pg.isVisible('#gmTheme [data-theme="dark"]'), 'title has a Dark / Light toggle');
+  ok(await pg.isVisible('#gmTheme [data-gm-theme="light"]') && await pg.isVisible('#gmTheme [data-gm-theme="dark"]'), 'title has a Dark / Light toggle');
   ok(await pg.evaluate(() => !document.documentElement.classList.contains('light') && (window.__rt.themeName() === 'dark')), 'dark is the default theme');
-  await pg.click('#gmTheme [data-theme="light"]');
+  await pg.click('#gmTheme [data-gm-theme="light"]');
   ok(await pg.evaluate(() => document.documentElement.classList.contains('light') && window.__rt.themeName() === 'light'), 'light mode applies');
   await pg.reload({ waitUntil: 'domcontentloaded' });
   await pg.waitForFunction(() => window.__rt, null, { timeout: 45000 });
   await pg.waitForSelector('#gmPlay', { timeout: 15000 });
   ok(await pg.evaluate(() => document.documentElement.classList.contains('light') && window.__rt.themeName() === 'light' && (JSON.parse(localStorage.getItem('rt.settings') || '{}').theme === 'light')), 'light theme persists after reload');
-  await pg.click('#gmTheme [data-theme="dark"]');
+  await pg.click('#gmTheme [data-gm-theme="dark"]');
   ok(await pg.evaluate(() => !document.documentElement.classList.contains('light')), 'can switch back to dark');
   await shot('01-title');
 

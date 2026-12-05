@@ -248,8 +248,8 @@ export function Start({ onClose }: { force: boolean; onClose: () => void }) {
             ) : null}
           </VStack>
           <div id="gmTheme" className="gm-theme" role="radiogroup" aria-label="Colour theme">
-            <button type="button" data-theme="dark" className="gm-theme-opt" onClick={() => window.__rt?.setTheme('dark')}>Dark</button>
-            <button type="button" data-theme="light" className="gm-theme-opt" onClick={() => window.__rt?.setTheme('light')}>Light</button>
+            <button type="button" data-gm-theme="dark" className="gm-theme-opt" onClick={() => window.__rt?.setTheme('dark')}>Dark</button>
+            <button type="button" data-gm-theme="light" className="gm-theme-opt" onClick={() => window.__rt?.setTheme('light')}>Light</button>
           </div>
           <HStack className="gm-links" gap={3} hAlign="center">
             <button type="button" className="gm-link" onClick={() => { onClose(); window.__rt?.openAnalytics() }}>Stats</button>

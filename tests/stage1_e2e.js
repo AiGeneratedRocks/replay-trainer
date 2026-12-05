@@ -26,7 +26,7 @@ async function open(b, vp, qs) {
   const b = await chromium.launch();
   const { pg, errs } = await open(b, { width: 1440, height: 900 });
   ok(await pg.evaluate(() => window.__rt.cloud == null || !window.RT_CLOUD.token), 'cloud sync is off for this test');
-  ok(await pg.evaluate(() => window.__rt.DATA_BASE === 'data/'), 'data base defaults to the bundled docs/data/');
+  ok(await pg.evaluate(() => window.__rt.DATA_BASE === 'https://data.steadwellsupply.com/'), 'data base is the R2 archive');
 
   await pg.evaluate(() => { if (window.TVUI && TVUI.closePanel) TVUI.closePanel(); window.__rt.openStartModal(); });
   await pg.waitForSelector('#marketCards [data-m="crypto"]', { timeout: 15000 });

@@ -4,7 +4,7 @@
 // ONLINE_MODE stays false: the app never needs a server; the bucket is plain static files.
 window.RT_DATA = window.RT_DATA_OVERRIDE || {
   ONLINE_MODE: false,
-  DATA_BASE_URL: '',
+  DATA_BASE_URL: 'https://data.steadwellsupply.com/',
 };
 // Beta feedback button. Leave empty to download the report as JSON instead (no network).
 // Discord: a channel webhook URL. Telegram: 'https://api.telegram.org/bot<TOKEN>/sendMessage' + TELEGRAM_CHAT_ID.

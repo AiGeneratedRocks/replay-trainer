@@ -14,6 +14,9 @@ async function run(browser, name, viewport, mobile) {
   await ctx.addInitScript(() => {
     window.__rtHoldTicket = true;
     window.RT_CLOUD_OVERRIDE = { url: '', token: '', profile: 'ticket-early' };
+    // This test is about prerender/hydration layout, not the archive. Pin the bundled
+    // docs/data so a slow R2 index.json cannot resize the ticket between the two measurements.
+    window.RT_DATA_OVERRIDE = { ONLINE_MODE: false, DATA_BASE_URL: 'data/' };
     localStorage.setItem('rt.settings', JSON.stringify({ side: true }));
     window.typeInto = (id, value) => {
       const el = document.getElementById(id);

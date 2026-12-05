@@ -91,7 +91,7 @@ resume on the other at the same bar).
 ## Multi-year data, fees, prop presets (Stage 1)
 
 See `PLAN-stage1.md`. Short version:
-- `python3 fetch.py --estimate --years 5` prints the size; `tools/backfill.sh` fills a 5-year archive outside git; `tools/r2_sync.sh` publishes it; set `DATA_BASE_URL` in `docs/data-config.js`.
+- `python3 fetch.py --estimate --years 5` prints the size; `tools/backfill.sh` fills a 5-year archive outside git (1-minute years, then crypto 1s/ticks via `tools/fetch_par.py`, which skips days already on disk); `tools/r2_sync.sh` publishes it; `docs/data-config.js` sets `DATA_BASE_URL` to the public bucket.
 - `python3 import_futures.py ES=F es_1m.csv --tz America/Chicago --out ../rt-archive` imports a futures backfill.
 - Start modal: history depth (year range), CFD proxy for short futures history, prop firm presets (Tradeify, Tradeify 247, HyroTrader, Breakout, Custom).
 - Settings → Replay: commission as % or $/contract per side, crypto funding. Summary and journal show gross vs net.

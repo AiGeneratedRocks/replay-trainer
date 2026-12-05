@@ -146,7 +146,7 @@
         const chg = q.chg, cls = chg > 0 ? 'pos' : chg < 0 ? 'neg' : '';
         const pts = chg == null ? '' : (chg >= 0 ? '+' : '−') + px(i, Math.abs(chg));
         const pct = q.pct == null ? '' : (q.pct >= 0 ? '+' : '') + q.pct.toFixed(2) + '%';
-        h += `<div class="wl-row ${i.sym === cur ? 'on' : ''}" data-s="${i.sym}"><b>${host.esc(i.short || i.sym)}</b><span class="last">${px(i, q.last)}</span><span class="chg ${cls}">${pts}</span><span class="chg ${cls}">${pct}</span><button class="x" data-del="${i.sym}" title="Remove">×</button></div>`;
+        h += `<div class="wl-row ${i.sym === cur ? 'on' : ''}" data-s="${host.esc(i.sym)}"><b>${host.esc(i.short || i.sym)}</b><span class="last">${px(i, q.last)}</span><span class="chg ${cls}">${pts}</span><span class="chg ${cls}">${pct}</span><button class="x" data-del="${host.esc(i.sym)}" title="Remove">×</button></div>`;
       }
       h += `</div>`;
     }
@@ -210,7 +210,7 @@
     let list = a.list || [];
     if (L.alertOnlySymbol !== false && inst) list = list.filter(x => x.sym === inst.sym);
     if (L.alertOnlyActive) list = list.filter(x => !x.fired);
-    box.innerHTML = list.map(x => `<div class="al ${x.fired ? 'muted' : ''}"><span><b>${host.esc(x.sym)}</b> ${host.px ? host.px(x.price) : x.price}${x.note ? ' · ' + host.esc(x.note) : ''}${x.fired ? ' · fired' : ' · active'}</span><button class="icon-btn" data-del="${x.id}" title="Delete"><i data-icon="x"></i></button></div>`).join('') || '<div class="muted" style="padding:12px">No alerts yet. Right-click the chart or type a price below.</div>';
+    box.innerHTML = list.map(x => `<div class="al ${x.fired ? 'muted' : ''}"><span><b>${host.esc(x.sym)}</b> ${host.px ? host.px(x.price) : host.esc(x.price)}${x.note ? ' · ' + host.esc(x.note) : ''}${x.fired ? ' · fired' : ' · active'}</span><button class="icon-btn" data-del="${host.esc(x.id)}" title="Delete"><i data-icon="x"></i></button></div>`).join('') || '<div class="muted" style="padding:12px">No alerts yet. Right-click the chart or type a price below.</div>';
     host.Icons.hydrate(box);
     box.onclick = ev => { const b = ev.target.closest('[data-del]'); if (!b) return; removeAlert(b.dataset.del); };
     if (inst && $('alPrice') && document.activeElement !== $('alPrice')) $('alPrice').placeholder = inst.short || inst.sym;

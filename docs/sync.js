@@ -79,6 +79,63 @@
     }
     return s;
   }
+
+  // ---------------- sanitising data that came from the cloud (or an old shared profile) ----------------
+  // The app renders some synced fields into HTML. Anything from another device is untrusted:
+  //  - every string loses < > " and ` (all our attributes are double-quoted, so this blocks markup and attribute breakouts),
+  //    except journal notes, which are only ever shown in a <textarea> value;
+  //  - trades must have side long/short and finite numbers, otherwise they are dropped;
+  //  - depth, string length and list length are capped.
+  const NUM_T = ['size', 'entry', 'exit', 'pnl', 'entryTime', 'exitTime'];
+  function cleanStr(v) { return String(v).replace(/[<>"`]/g, '').slice(0, 2000); }
+  function deep(v, depth) {
+    if (depth > 12) return null;
+    if (typeof v === 'string') return cleanStr(v);
+    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+    if (typeof v === 'boolean' || v == null) return v == null ? null : v;
+    if (Array.isArray(v)) return v.slice(0, 100000).map(x => deep(x, depth + 1));
+    if (typeof v === 'object') { const o = {}; for (const k of Object.keys(v).slice(0, 2000)) { if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue; o[cleanStr(k)] = deep(v[k], depth + 1); } return o; }
+    return null;
+  }
+  function cleanTrade(t) {
+    if (!t || typeof t !== 'object' || (t.side !== 'long' && t.side !== 'short')) return null;
+    for (const k of NUM_T) if (t[k] != null && !Number.isFinite(Number(t[k]))) return null;
+    const c = deep(t, 1);
+    for (const k of NUM_T) if (c[k] != null) c[k] = Number(c[k]);
+    return c;
+  }
+  function cleanNotes(n) {
+    const o = {}; if (!n || typeof n !== 'object' || Array.isArray(n)) return o;
+    for (const k of Object.keys(n).slice(0, 5000)) { const v = n[k]; if (!v || typeof v !== 'object') continue; o[cleanStr(k)] = { text: String(v.text == null ? '' : v.text).slice(0, 20000), ts: Number(v.ts) || 0 }; }
+    return o;
+  }
+  function sanitize(s) {
+    s = s || {};
+    const out = {};
+    for (const k of ['account', 'settings', 'session', 'eq', 'draw', 'templates', 'watchlist', 'alerts']) out[k] = s[k] == null || typeof s[k] !== 'object' ? null : deep(s[k], 0);
+    if (out.account) {
+      const a = out.account;
+      if (a.pos && (typeof a.pos !== 'object' || (a.pos.side !== 'long' && a.pos.side !== 'short'))) a.pos = null;
+      a.pending = Array.isArray(a.pending) ? a.pending.filter(o => o && (o.type === 'limit' || o.type === 'stop') && (o.side === 'long' || o.side === 'short') && Number.isFinite(Number(o.price))) : [];
+    }
+    if (out.settings && Array.isArray(out.settings.tfFav)) out.settings.tfFav = out.settings.tfFav.map(Number).filter(Number.isFinite);
+    out.trades = (Array.isArray(s.trades) ? s.trades : []).map(cleanTrade).filter(Boolean);
+    out.notes = cleanNotes(s.notes);
+    out.played = (Array.isArray(s.played) ? s.played : []).map(x => cleanStr(x).slice(0, 200));
+    return out;
+  }
+  // Clean what is already in this browser's localStorage (rt.* keys), e.g. data pulled from the old shared profile.
+  function sanitizeStorage(store) {
+    const get = k => { try { const v = store.getItem('rt.' + k); return v == null ? null : JSON.parse(v); } catch (e) { return null; } };
+    const put = (k, v) => { try { store.setItem('rt.' + k, JSON.stringify(v)); } catch (e) {} };
+    const acc = get('account');
+    const snap = sanitize({ account: acc, trades: acc && acc.trades, settings: get('settings'), session: get('session'), eq: get('eq'), draw: get('draw'), templates: get('templates'), watchlist: get('watchlist'), alerts: get('alerts'), notes: get('notes'), played: get('played') });
+    if (acc) put('account', Object.assign(snap.account || {}, { trades: snap.trades }));
+    for (const k of ['settings', 'session', 'eq', 'draw', 'templates', 'watchlist', 'alerts']) if (get(k) != null) put(k, snap[k]);
+    if (get('notes') != null) put('notes', snap.notes);
+    if (get('played') != null) put('played', snap.played);
+  }
+
   // keys whose value differs (after normalising JSON formatting) -> what must be written
   function diffKeys(want, have) {
     const norm = v => { try { return stable(JSON.parse(v)); } catch (e) { return v; } };
@@ -130,7 +187,7 @@
       status('busy');
       const local = hooks.collect();
       const pulled = await cloudPull(cfg);
-      const merged = merge(local, fromKeys(pulled));
+      const merged = merge(local, sanitize(fromKeys(pulled)));
       const want = toKeys(merged), mine = toKeys(local);
       const toWrite = diffKeys(want, pulled);
       // apply whatever differs from what this device holds (adopt other device's changes)
@@ -165,5 +222,5 @@
     return { enabled, touch, syncNow, flush, status: () => st };
   }
 
-  return { merge, toKeys, fromKeys, diffKeys, tradeUid, create, _pipeline: pipeline, _pull: cloudPull, _push: cloudPush };
+  return { merge, toKeys, fromKeys, diffKeys, tradeUid, sanitize, sanitizeStorage, create, _pipeline: pipeline, _pull: cloudPull, _push: cloudPush };
 });

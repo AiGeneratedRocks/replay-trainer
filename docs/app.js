@@ -1,5 +1,6 @@
 (() => {
 'use strict';
+try { if (window.Sync && Sync.sanitizeStorage) Sync.sanitizeStorage(localStorage); } catch (e) {}   // drop markup/bad shapes that arrived from the old shared cloud profile
 const E = Engine, $ = id => document.getElementById(id);
 const LS = { get(k, d) { try { const v = localStorage.getItem('rt.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('rt.' + k, JSON.stringify(v)); } catch (e) {} } };
 const TZS = ['America/Chicago', 'America/New_York', 'America/Regina', 'Europe/London', 'Europe/Berlin', 'Asia/Tokyo', 'UTC'];
@@ -164,9 +165,14 @@ function drawFor(sym) { return normDraw(drawStore().by[sym]); }
 // ---------------- helpers ----------------
 // Static data layer: docs/data/index.json + docs/data/<SYM>/<YYYY-MM-DD>.json.gz (UTC days, rows [t,o,h,l,c,v])
 const dayCache = new Map();
+// ?data=<url> is only honoured for a relative path on this site or https://data.steadwellsupply.com (a link must not point the app at someone else's index)
+function dataOverrideOk(b) {
+  try { const u = new URL(b, location.href); return u.origin === location.origin || (u.protocol === 'https:' && u.hostname === 'data.steadwellsupply.com'); } catch (e) { return false; }
+}
 // data root: docs/data/ by default, or RT_DATA.DATA_BASE_URL (an R2 / static bucket), or ?data=<url> for one visit
 let DATA_BASE = (() => {
   let b = ''; try { b = new URLSearchParams(location.search).get('data') || ''; } catch (e) {}
+  if (b && !dataOverrideOk(b)) { console.warn('ignoring ?data= override (only this site or data.steadwellsupply.com)'); b = ''; }
   b = b || (window.RT_DATA && window.RT_DATA.DATA_BASE_URL) || 'data/';
   return b.endsWith('/') ? b : b + '/';
 })();
@@ -300,7 +306,7 @@ const cls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : '';
 const num = id => { const el = $(id); if (!el) return null; const v = el.value.trim(); return v === '' ? null : Number(v); };
 const fieldNum = s => { const v = String(s ?? '').trim(); return v === '' ? null : Number(v); };
 const rnd = v => Number(v.toFixed(dec()));
-const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dur = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
 const icon = (n, s) => Icons.svg(n, s || 16);
 const lastPrice = () => S ? (S.forming ? S.forming.c : (S.idx > 0 ? S.bars[S.idx - 1].c : S.last)) : null;
@@ -2560,7 +2566,7 @@ function renderDock() {
   } else if (t === 'orders') {
     const o = account.pending;
     b.innerHTML = !o.length ? '<div class="empty">No working orders. Right-click the chart to place a limit or stop.</div>' :
-      `<table><thead><tr><th>Type</th><th>Side</th><th>Size</th><th>Price</th><th>Distance</th><th>SL</th><th>TP</th><th></th></tr></thead><tbody>${o.map(x => `<tr><td>${x.type.toUpperCase()}</td><td><span class="badge ${x.side === 'long' ? 'buy' : 'sell'}">${x.side === 'long' ? 'BUY' : 'SELL'}</span></td><td>${x.size}</td><td>${px(x.price)}</td><td>${mid != null ? px(Math.abs(x.price - mid)) : '-'}</td><td>${px(x.sl)}</td><td>${px(x.tp)}</td><td><button class="rowbtn" data-cancel="${x.id}">Cancel</button></td></tr>`).join('')}</tbody></table>`;
+      `<table><thead><tr><th>Type</th><th>Side</th><th>Size</th><th>Price</th><th>Distance</th><th>SL</th><th>TP</th><th></th></tr></thead><tbody>${o.map(x => `<tr><td>${esc(String(x.type).toUpperCase())}</td><td><span class="badge ${x.side === 'long' ? 'buy' : 'sell'}">${x.side === 'long' ? 'BUY' : 'SELL'}</span></td><td>${esc(x.size)}</td><td>${px(x.price)}</td><td>${mid != null ? px(Math.abs(x.price - mid)) : '-'}</td><td>${px(x.sl)}</td><td>${px(x.tp)}</td><td><button class="rowbtn" data-cancel="${esc(x.id)}">Cancel</button></td></tr>`).join('')}</tbody></table>`;
     b.querySelectorAll('[data-cancel]').forEach(x => x.onclick = () => { account.cancelPending(+x.dataset.cancel); saveAccount(); renderDock(); });
   } else if (t === 'history') {
     const notes = getNotes(), tagOf = x => tagFrom(notes, x), all = account.trades, hf = renderDock.hf = renderDock.hf || {};
@@ -2571,7 +2577,7 @@ function renderDock() {
       `<div class="hfilters">${sel('sym', 'All markets', syms, symName)}${sel('setup', 'All setups', setups)}${sel('side', 'Long & short', ['long', 'short'])}${sel('result', 'Wins & losses', ['win', 'loss'])}<span class="muted">${tr.length} of ${all.length}</span><div class="grow"></div><button class="chipbtn" id="anaOpen"><i data-icon="chart-column" data-size="14"></i> Analytics (A)</button></div>
       <table><thead><tr><th>#</th><th>Symbol</th><th>Side</th><th>Size</th><th>Entry</th><th>Exit</th><th>Entry time</th><th>Exit time</th><th>Held</th><th>P&amp;L</th><th>R</th><th>Reason</th><th>Setup</th><th></th></tr></thead><tbody>${tr.map(x => {
         const dd = insts.find(i => i.sym === x.sym) || inst, f = v => v.toFixed(dd ? dd.dec : 2), g = tagOf(x);
-        return `<tr data-uid="${esc(Sync.tradeUid(x))}"><td>${x.id}</td><td>${esc((dd && dd.short) || x.sym)}</td><td><span class="badge ${x.side}">${x.side.toUpperCase()}</span></td><td>${x.size}</td><td>${f(x.entry)}</td><td>${f(x.exit)}</td><td>${full(x.entryTime)}</td><td>${full(x.exitTime)}</td><td>${dur(x.exitTime - x.entryTime)}</td><td class="${cls(x.pnl)}">${money(x.pnl, true)}</td><td>${x.r == null ? '-' : x.r.toFixed(2)}</td><td>${x.reason}</td><td>${esc(g.setup || '')}${g.emotion ? ` <span class="muted">· ${esc(g.emotion)}</span>` : ''}</td><td><button class="rowbtn" data-j="1"><i data-icon="tag" data-size="12"></i> Journal</button></td></tr>`; }).join('')}</tbody></table>`;
+        return `<tr data-uid="${esc(Sync.tradeUid(x))}"><td>${x.id}</td><td>${esc((dd && dd.short) || x.sym)}</td><td><span class="badge ${x.side === 'short' ? 'short' : 'long'}">${x.side === 'short' ? 'SHORT' : 'LONG'}</span></td><td>${esc(x.size)}</td><td>${f(x.entry)}</td><td>${f(x.exit)}</td><td>${full(x.entryTime)}</td><td>${full(x.exitTime)}</td><td>${dur(x.exitTime - x.entryTime)}</td><td class="${cls(x.pnl)}">${money(x.pnl, true)}</td><td>${x.r == null ? '-' : x.r.toFixed(2)}</td><td>${esc(x.reason == null ? '' : x.reason)}</td><td>${esc(g.setup || '')}${g.emotion ? ` <span class="muted">· ${esc(g.emotion)}</span>` : ''}</td><td><button class="rowbtn" data-j="1"><i data-icon="tag" data-size="12"></i> Journal</button></td></tr>`; }).join('')}</tbody></table>`;
     Icons.hydrate(b);
     b.querySelectorAll('[data-hf]').forEach(x => x.onchange = () => { hf[x.dataset.hf] = x.value || undefined; renderDock(); });
     b.querySelectorAll('tr[data-uid]').forEach(r => r.onclick = () => openTrade(account.trades.find(x => Sync.tradeUid(x) === r.dataset.uid)));
@@ -3023,7 +3029,7 @@ function openInstPop() {
   const pop = $('pop'); popKind = 'inst'; pop.className = 'inst'; let mk = 'all', q = '';
   const render = () => {
     const list = insts.filter(i => i.days.length && (mk === 'all' || i.market === mk) && (i.name + i.sym + (i.short || '')).toLowerCase().includes(q));
-    pop.querySelector('.ilist').innerHTML = list.map(i => `<button class="irow" data-s="${i.sym}"><b>${esc(i.short || i.sym)}</b><span>${esc(i.name)}</span><em>${MARKETS[i.market]}</em></button>`).join('') || '<div class="empty">No match</div>';
+    pop.querySelector('.ilist').innerHTML = list.map(i => `<button class="irow" data-s="${esc(i.sym)}"><b>${esc(i.short || i.sym)}</b><span>${esc(i.name)}</span><em>${MARKETS[i.market]}</em></button>`).join('') || '<div class="empty">No match</div>';
     pop.querySelectorAll('.mtabs button').forEach(b => b.classList.toggle('on', b.dataset.k === mk));
   };
   pop.innerHTML = `<div class="search"><i data-icon="search" data-size="15"></i><input placeholder="Search markets" id="instQ"></div><div class="mtabs"><button data-k="all">All</button><button data-k="crypto">Crypto</button><button data-k="forex">Forex</button><button data-k="futures">Futures</button></div><div class="ilist"></div>`;

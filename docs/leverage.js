@@ -1,6 +1,6 @@
 // Isolated-margin leverage maths for crypto perpetuals. Pure functions, no state.
 //   margin   = notional / leverage
-//   maxSize  = floor(available * leverage / (price * mult), step)
+//   maxSize  = floor(available / (price * mult * (1/leverage + 2*fee)), step)
 //   liq long = entry * (1 - 1/lev + MMR), liq short = entry * (1 + 1/lev - MMR)
 // At liquidation the position loses its whole margin.
 (function (root, factory) {
@@ -11,9 +11,11 @@
   const MAX = 125, PRESETS = [1, 5, 10, 20, 50, 100, 125];
   const clampLev = v => Math.max(1, Math.min(MAX, Math.round(Number(v) || 1)));
   function margin(notional, lev) { return Math.abs(notional) / clampLev(lev); }
-  function maxSize(available, price, lev, mult, step) {
+  // feeRate: commission as a fraction of notional per side; the entry fee and the exit fee at liquidation are reserved.
+  function maxSize(available, price, lev, mult, step, feeRate) {
     if (!(available > 0) || !(price > 0)) return 0;
-    const raw = available * clampLev(lev) / (price * (mult || 1));
+    const perUnit = price * (mult || 1) * (1 / clampLev(lev) + 2 * (feeRate || 0));
+    const raw = available / perUnit;
     step = step || 0.001;
     const d = Math.max(0, Math.ceil(-Math.log10(step) - 1e-9));
     return Number((Math.floor(raw / step + 1e-9) * step).toFixed(d));

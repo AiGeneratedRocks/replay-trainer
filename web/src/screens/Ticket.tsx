@@ -20,7 +20,7 @@ const EMPTY: TicketState = {
   rr: 'Start a session to trade.', chal: null,
   popped: false, side: false, flatEnabled: false,
   tab: 'open', tpsl: true, lev: { on: false, value: 10, presets: [] }, available: '$10,000.00', margin: '$0.00',
-  maxLong: '', maxShort: '', liq: '-', posLine: '', orders: [],
+  maxLong: '', maxShort: '', liq: '-', posLine: '', orders: [], pct: -1,
 }
 
 function subscribe(onStoreChange: () => void): () => void {
@@ -51,6 +51,7 @@ function statusVariant(status: string): 'info' | 'success' | 'error' | 'neutral'
 }
 
 function pctOf(view: TicketState): number {
+  if (view.pct >= 0) return view.pct
   const mx = Number(view.maxLong), sz = Number(view.size)
   if (!(mx > 0) || !(sz > 0)) return 0
   return Math.min(100, Math.round((sz / mx) * 4) * 25)

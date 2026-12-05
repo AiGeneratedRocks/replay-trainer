@@ -352,6 +352,7 @@ interface TicketState {
   popped: boolean
   side: boolean
   flatEnabled: boolean
+  pct: number
   tab: string
   tpsl: boolean
   lev: { on: boolean; value: number; presets: number[] }

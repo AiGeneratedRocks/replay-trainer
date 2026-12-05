@@ -28,3 +28,20 @@ test('hit checks the bar range on the right side', () => {
   const s = Lev.liqPrice('short', 100, 50);
   assert.ok(Lev.hit('short', s, 99, s)); assert.ok(!Lev.hit('short', s, 99, s - 0.01));
 });
+test('100% of max size uses the whole available balance as margin (no 2x reserve)', () => {
+  for (const lev of [1, 10, 50, 125]) {
+    const avail = 10000, price = 42000, size = Lev.maxSize(avail, price, lev, 1, 0.001);
+    const m = Lev.margin(size * price, lev);
+    assert.ok(m <= avail && m > avail - price * 0.001 / lev - 1e-6, `${lev}x margin ${m}`);
+    for (const pct of [25, 50, 75]) {
+      const part = Math.floor(size * pct / 100 / 0.001 + 1e-9) * 0.001;
+      assert.ok(Math.abs(Lev.margin(part * price, lev) - avail * pct / 100) <= 2 * price * 0.001 / lev + 1e-6, `${pct}% at ${lev}x`);
+    }
+  }
+});
+test('fees are reserved: margin plus round-trip fee fits in the balance', () => {
+  const avail = 10000, price = 42000, fee = 0.0005, size = Lev.maxSize(avail, price, 125, 1, 0.001, fee);
+  const notional = size * price;
+  assert.ok(Lev.margin(notional, 125) + 2 * fee * notional <= avail + 1e-6);
+  assert.ok(Lev.margin(notional, 125) + 2 * fee * notional > avail - price * 0.002);
+});

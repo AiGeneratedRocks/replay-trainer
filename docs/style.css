@@ -907,3 +907,6 @@ body.simple:not(.mobile) #ticketDrag{cursor:default}
 body.simple:not(.mobile) #fbBtn{left:4px;bottom:6px;width:28px;height:28px;padding:0;justify-content:center;font-size:0;overflow:hidden}
 body.simple:not(.mobile) #fbBtn .fb-l{display:none}
 body.simple:not(.mobile) #fbBtn::before{content:'?';font-size:13px;font-weight:700}
+
+/* toasts: top-centre of the chart on desktop so they never cover the order panel */
+body.simple:not(.mobile) #toasts{left:50%;right:auto !important;transform:translateX(-50%);top:calc(var(--top-h) + 10px);align-items:center}

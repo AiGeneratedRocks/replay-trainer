@@ -372,7 +372,7 @@ function toast(kind, title, msg) {
   el.innerHTML = `<span class="ti">${icon(ic, 18)}</span><div><b>${esc(title)}</b>${msg ? `<span>${esc(msg)}</span>` : ''}</div>`;
   $('toasts').appendChild(el);
   while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, kind === 'error' ? 5200 : 4000);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, kind === 'error' ? 4000 : 2200);
   if (SND[kind] || kind === 'error') beep(SND[kind] || SND.loss);
 }
 
@@ -1999,7 +1999,8 @@ function maxOpenSize(side) {
   const entry = side === 'short' ? account.bid(p) : account.ask(p);
   let avail = availBal();
   if (account.pos && side && account.pos.side !== side) avail += account.pos.margin || 0;   // reversing frees the old margin
-  return Lev.maxSize(avail, entry, curLev(), inst.mult, inst.step);
+  const c = account.commission, fee = c && c.type === 'pct' && c.value > 0 ? c.value / 100 : 0;
+  return Lev.maxSize(avail, entry, curLev(), inst.mult, inst.step, fee);
 }
 // keep margin and liquidation price on the open position in step with its size and average entry
 function syncLev() {
@@ -2236,6 +2237,7 @@ function ticketState() {
     stopPlaceholder: ({ price: 'price', pts: inst ? inst.pipLabel : 'pts', usd: '$' })[o.stopMode] || 'price',
     rr: quote.rr, chal: chalView(),
     popped: !!(ticketWin && !ticketWin.closed), side: !!settings.side, flatEnabled: !!account.pos,
+    pct: settings.ordPct == null ? -1 : settings.ordPct,
     tab: settings.ordTab === 'close' ? 'close' : 'open', tpsl: settings.tpsl !== false || !!(ticketFields.sl || ticketFields.tp),
     lev: { on: levOn(), value: curLev(), presets: window.Lev ? Lev.PRESETS : [] },
     available: money(levOn() ? availBal() : account.balance), margin: money(usedMargin()),
@@ -2268,6 +2270,7 @@ function ticketAction(name, payload) {
     ticketFields.size = String(p.value ?? '');
     syncTicketUI();
   } else if (name === 'size' || name === 'risk' || name === 'sl' || name === 'tp' || name === 'limit') {
+    if (name === 'size') settings.ordPct = null;
     const key = name === 'risk' ? 'riskVal' : name;
     ticketFields[key] = p.value == null ? '' : String(p.value);
     syncTicketUI();
@@ -2290,7 +2293,8 @@ function ticketAction(name, payload) {
   } else if (name === 'pct') {
     const side = 'long', mx = levOn() ? maxOpenSize(side) : null;
     const base = mx != null ? mx : (inst && inst.presets ? inst.presets[inst.presets.length - 1] : 0);
-    ticketFields.size = String(E.roundStep(base * (Number(p.pct) || 0) / 100, inst ? inst.step : 0.01)); syncTicketUI();
+    settings.ordPct = Number(p.pct) || 0;
+    ticketFields.size = String(E.roundStep(base * settings.ordPct / 100, inst ? inst.step : 0.01)); syncTicketUI();
   } else if (name === 'closePart') {
     closeHalf();
   } else if (name === 'cancel') {

@@ -46,6 +46,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
   const legs = await pg.locator('#legend .st-leg').allTextContents();
   ok(legs.length === 3 && legs.some(t => /RSI 21/.test(t)), 'legend lists the 3 studies: ' + legs.join(' | '));
   if (panes >= 0) ok(panes >= 3, `oscillators get their own panes (${panes})`);
+  ok(await pg.evaluate(() => window.__rt.chart.panes().slice(1).every(p => p.getSeries().every(s => s.priceScale().options().mode === 0))), 'oscillator panes use a linear scale');
   await pg.screenshot({ path: SHOTS + '/indicators-chart.png' });
 
   await pg.reload({ waitUntil: 'domcontentloaded' });

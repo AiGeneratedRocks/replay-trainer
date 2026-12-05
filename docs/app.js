@@ -662,6 +662,7 @@ function buildIndicatorSeries() {
       m.plots.forEach((pl, j) => { const id = 'st_' + st.uid + '_' + pl.key, color = (st.colors && st.colors[pl.key]) || pl.color, title = j === 0 && m.pane ? IndLib.label(st) : '';
         if (pl.style === 'hist' || pl.style === 'volhist') indS[id] = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { color, title }), p);
         else indS[id] = chart.addSeries(L.LineSeries, Object.assign({}, base, { color, lineWidth: 1.5, title, lastValueVisible: !!m.pane, lineVisible: pl.style !== 'dots', pointMarkersVisible: pl.style === 'dots', pointMarkersRadius: 1.5 }), p);
+        if (p > 0) try { indS[id].priceScale().applyOptions({ mode: 0 }); } catch (e) {}   // oscillator panes stay linear even when the price scale is log/%
         if (j === 0 && m.levels) m.levels.forEach(v => indS[id].createPriceLine({ price: v, color: '#55607888', lineStyle: 2, lineWidth: 1, axisLabelVisible: false })); }); } }
   const ps = chart.panes(); if (ps.length > 1) { ps[0].setStretchFactor(3); for (let i = 1; i < ps.length; i++) ps[i].setStretchFactor(1); }
   indSig = JSON.stringify(I) + '|' + (inst && inst.sym);

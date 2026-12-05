@@ -656,6 +656,13 @@ function buildIndicatorSeries() {
   if (I.macd && vis('macd')) { const p = panes.indexOf('macd') + 1;
     indS.macdH = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { priceFormat: { type: 'price', precision: dec() + 1, minMove: Math.pow(10, -dec() - 1) } }), p);
     line('macdL', { color: '#4c8dff', lineWidth: 1.5 }, p); line('macdS', { color: '#f0b44c', lineWidth: 1.2 }, p); }
+  // indicator library studies (settings.ind.studies): overlays on the price pane, oscillators each in their own pane
+  if (window.IndLib) { let pane = panes.length + 1;
+    for (const st of studies()) { const m = IndLib.BY[st.id]; if (!m || st.hidden) continue; const p = m.pane ? pane++ : 0;
+      m.plots.forEach((pl, j) => { const id = 'st_' + st.uid + '_' + pl.key, color = (st.colors && st.colors[pl.key]) || pl.color, title = j === 0 && m.pane ? IndLib.label(st) : '';
+        if (pl.style === 'hist' || pl.style === 'volhist') indS[id] = chart.addSeries(L.HistogramSeries, Object.assign({}, base, { color, title }), p);
+        else indS[id] = chart.addSeries(L.LineSeries, Object.assign({}, base, { color, lineWidth: 1.5, title, lastValueVisible: !!m.pane, lineVisible: pl.style !== 'dots', pointMarkersVisible: pl.style === 'dots', pointMarkersRadius: 1.5 }), p);
+        if (j === 0 && m.levels) m.levels.forEach(v => indS[id].createPriceLine({ price: v, color: '#55607888', lineStyle: 2, lineWidth: 1, axisLabelVisible: false })); }); } }
   const ps = chart.panes(); if (ps.length > 1) { ps[0].setStretchFactor(3); for (let i = 1; i < ps.length; i++) ps[i].setStretchFactor(1); }
   indSig = JSON.stringify(I) + '|' + (inst && inst.sym);
 }
@@ -678,8 +685,19 @@ function indicatorData(bars) {
   if (I.fstoch) { const s = Ind.stochRsi(bars, I.fRsi, I.fLen, I.fK, I.fD); out.fK = line(s.k); out.fD = line(s.d); }
   if (I.macd) { const m = Ind.macd(bars); out.macdL = line(m.line); out.macdS = line(m.signal);
     out.macdH = []; m.hist.forEach((v, i) => { if (v != null) out.macdH.push({ time: T(i), value: v, color: v >= 0 ? '#2ebd8599' : '#f6465d99' }); }); }
+  if (window.IndLib) for (const st of studies()) { const m = IndLib.BY[st.id]; if (!m || st.hidden) continue; let r = {}; try { r = IndLib.calc(st.id, bars, st.inputs); } catch (e) { r = {}; }
+    m.plots.forEach(pl => { const id = 'st_' + st.uid + '_' + pl.key, arr = r[pl.key] || [];
+      if (st.id === 'zigzag') { out[id] = (r.points || []).map(([k, v]) => ({ time: T(k), value: v })); return; }
+      if (pl.style === 'hist') out[id] = arr.map((v, i) => v == null ? { time: T(i) } : { time: T(i), value: v, color: v >= 0 ? '#26a69a99' : '#f6465d99' });
+      else if (pl.style === 'volhist') out[id] = arr.map((v, i) => ({ time: T(i), value: v || 0, color: bars[i].c >= bars[i].o ? '#2ebd8566' : '#f6465d66' }));
+      else out[id] = arr.map((v, i) => v == null ? { time: T(i) } : { time: T(i), value: v }); }); }
   return out;
 }
+function studies() { const I = settings.ind; if (!Array.isArray(I.studies)) I.studies = []; return I.studies; }
+function addStudy(id, inputs) { const m = window.IndLib && IndLib.BY[id]; if (!m) return null; const st = { uid: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), id, inputs: Object.assign(IndLib.defaults(id), inputs || {}), colors: {} }; const n = studies().filter(x => x.id === id).length; if (n) { const pal = ['#f0b44c', '#4c8dff', '#2ebd85', '#f6465d', '#e8eef8', '#26c6da']; st.colors[m.plots[0].key] = pal[(n - 1) % pal.length]; } studies().push(st); studiesChanged(); return st.uid; }
+function removeStudy(uid) { settings.ind.studies = studies().filter(x => x.uid !== uid); studiesChanged(); }
+function setStudy(uid, patch) { const st = studies().find(x => x.uid === uid); if (!st) return; if (patch.inputs) Object.assign(st.inputs, patch.inputs); if (patch.colors) st.colors = Object.assign({}, st.colors, patch.colors); if (patch.hidden != null) st.hidden = !!patch.hidden; studiesChanged(); }
+function studiesChanged() { saveSettings(); buildIndicatorSeries(); updateIndicators(true); updateLegend(); }
 function updateIndicators(full) {
   if (!chart) return;
   if (indSig !== JSON.stringify(settings.ind) + '|' + (inst && inst.sym)) { buildIndicatorSeries(); full = true; }
@@ -2450,12 +2468,14 @@ function updateLegend() {
     if (I.bb) add('bb', 'BB');
     if (I.vwap) add('vwap', 'VWAP');
     if (I.vol) add('vol', 'Vol');
+    if (window.IndLib) for (const st of studies()) { if (!IndLib.BY[st.id]) continue; const pl = IndLib.BY[st.id].plots[0], col = (st.colors && st.colors[pl.key]) || pl.color;
+      bits.push(`<span class="st-leg" data-study="${st.uid}" style="color:${col}">${esc(IndLib.label(st))}<span class="gear" data-st-set="${st.uid}" title="Settings">⚙</span><span class="x" data-st-rm="${st.uid}" title="Remove">×</span></span>`); }
     const cmp = (settings.compare || []); cmp.forEach(c => { bits.push(`<span class="cmp-leg" data-cmp="${c.sym}" style="color:${c.color}">${c.sym}<span class="x" title="Remove">×</span></span>`); });
     if (bits.length) h += '<span class="ind-legs">' + bits.join('') + '</span>';
   }
   if ($('legend')._h !== h) {
     $('legend').innerHTML = h; $('legend')._h = h;
-    $('legend').onclick = ev => { const rm = ev.target.closest('[data-cmp] .x, [data-cmp]'); if (ev.target.closest('.x') && ev.target.closest('[data-cmp]') && window.TVLAY) { TVLAY.removeCompare(ev.target.closest('[data-cmp]').dataset.cmp); return; } const b = ev.target.closest('[data-ind]'); if (b && window.TVSET) TVSET.openIndicator(b.dataset.ind, 'inputs'); };
+    $('legend').onclick = ev => { const sr = ev.target.closest('[data-st-rm]'); if (sr) { removeStudy(sr.dataset.stRm); return; } const ss = ev.target.closest('[data-st-set], [data-study]'); if (ss && window.TVUI && TVUI.openIndDialog) { TVUI.openIndDialog(ss.dataset.stSet || ss.dataset.study); return; } const rm = ev.target.closest('[data-cmp] .x, [data-cmp]'); if (ev.target.closest('.x') && ev.target.closest('[data-cmp]') && window.TVLAY) { TVLAY.removeCompare(ev.target.closest('[data-cmp]').dataset.cmp); return; } const b = ev.target.closest('[data-ind]'); if (b && window.TVSET) TVSET.openIndicator(b.dataset.ind, 'inputs'); };
   }
 }
 
@@ -3209,7 +3229,7 @@ async function init() {
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });
-  window.__rt = { cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), ticketState, ticketAction, onTicket, E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, startModalData, setPick, start, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
+  window.__rt = { addStudy, removeStudy, setStudy, studies, paneCount: () => (chart ? chart.panes().length : 0), cloud, get chart() { return chart; }, dayLines: () => dayLines.length, get S() { return S; }, liveTick, Live, saveAccount, get inst() { return inst; }, account, step, skip, settings, priceToY, yToPrice, descriptors, startSession, marketOrder, flatten, ticketOrder, openTicket, closeTicket, toggleTicket, applyTicketChrome, ticketBridge: ticketBridge(), ticketState, ticketAction, onTicket, E, TVUI: window.TVUI, TVSET: window.TVSET, HOTKEYS: window.HOTKEYS, setTf, tfName, get draw() { return draw; }, setTool, remakeSeries, undoDraw, redoDraw, saveSettings, applyLook, saveDraw, layoutSvg, renderStyleBar, updateIndicators, buildIndicatorSeries, loadEvents, describeEvents, renderEvents, renderReplayBar, finishPath, togglePaneMax, evalChallenge, showSummary, summaryData, exportCsv, openAnalytics, openTrade, analyticsData, tradeData, tradeShots, setTradeTag, addSetup, renderDock, openStartModal, startModalData, setPick, start, applyCosts, exportRecap, recapData, openFeedback, fbContext, toast, blind, fmtTime, tickLabel, timeLabel, get DATA_BASE() { return DATA_BASE; } };
   window.dispatchEvent(new Event('rt:ready'));
   bindHotkeys();
   if (S) closeStartModal();

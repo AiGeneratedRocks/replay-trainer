@@ -910,3 +910,23 @@ body.simple:not(.mobile) #fbBtn::before{content:'?';font-size:13px;font-weight:7
 
 /* toasts: top-centre of the chart on desktop so they never cover the order panel */
 body.simple:not(.mobile) #toasts{left:50%;right:auto !important;transform:translateX(-50%);top:calc(var(--top-h) + 10px);align-items:center}
+<<<<<<< HEAD
+=======
+
+/* indicator library */
+#legend .st-leg{margin-left:8px;font-size:12px;pointer-events:auto;cursor:pointer;white-space:nowrap}
+#legend .st-leg .gear,#legend .st-leg .x{margin-left:4px;color:var(--mut);cursor:pointer}
+#legend .st-leg .gear:hover,#legend .st-leg .x:hover{color:var(--tx)}
+#indDialog .st-cats{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+#indDialog .chipbtn.on{border-color:var(--acc);color:var(--acc)}
+#indDialog .st-row{display:flex;align-items:center;gap:6px;padding:2px 0}
+#indDialog .st-add,#indDialog .st-name{flex:1;text-align:left;background:none;border:0;color:var(--tx);padding:6px 4px;border-radius:6px;cursor:pointer;font-size:13px}
+#indDialog .st-add:hover,#indDialog .st-name:hover{background:var(--bg2)}
+#indDialog .st-add .plus{color:var(--acc);font-weight:700;margin-right:4px}
+#indDialog .st-cat{font-size:11px}
+#indDialog .st-edit{display:flex;flex-wrap:wrap;gap:8px;padding:8px;margin:2px 0 8px;background:var(--bg0);border:1px solid var(--bd);border-radius:8px}
+#indDialog .st-in{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--mut)}
+#indDialog .st-in input[type=number],#indDialog .st-in select{width:72px;background:var(--bg2);color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:4px}
+#indDialog .st-in input[type=color]{width:40px;height:26px;padding:0;border:0;background:none}
+body.mobile #legend .st-leg{pointer-events:none}
+>>>>>>> v3-ind

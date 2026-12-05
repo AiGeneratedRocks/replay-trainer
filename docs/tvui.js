@@ -333,17 +333,34 @@
     { k: 'levels', name: 'Prev day / session H/L', group: 'Levels' },
     { k: 'sessions', name: 'Asia / London / NY shading', group: 'Levels' },
   ];
-  function openIndDialog() {
+  function openIndDialog(focusUid) {
     closeMenus();
-    const I = host.getSettings().ind, fav = host.LS.get('indFav', []);
+    const I = host.getSettings().ind, fav = host.LS.get('indFav', []), R = window.__rt || {}, Lib = window.IndLib;
+    let cat = 'All', open = typeof focusUid === 'string' ? focusUid : null;
     const box = $('indDialog');
-    box.innerHTML = `<div class="hd"><b>Indicators</b><input id="indSearch" type="search" placeholder="Search" style="flex:1"><button class="icon-btn" id="indClose"><i data-icon="x"></i></button></div>
+    box.innerHTML = `<div class="hd"><b>Indicators</b><input id="indSearch" type="search" placeholder="Search indicators" style="flex:1"><button class="icon-btn" id="indClose"><i data-icon="x"></i></button></div>
       <div class="body" id="indBody"></div>`;
     host.Icons.hydrate(box);
     const body = $('indBody');
+    const escH = v => String(v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const editor = st => { const m = Lib.BY[st.id]; if (!m) return '';
+      const ins = m.inputs.map(inp => inp.type === 'select'
+        ? `<label class="st-in">${inp.label}<select data-sin="${st.uid}:${inp.key}">${inp.options.map(o => `<option ${String(st.inputs[inp.key]) === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>`
+        : `<label class="st-in">${inp.label}<input type="number" step="${inp.step}" min="${inp.min}" value="${escH(st.inputs[inp.key] != null ? st.inputs[inp.key] : inp.def)}" data-sin="${st.uid}:${inp.key}"></label>`).join('');
+      const cols = m.plots.map(pl => `<label class="st-in">${pl.key}<input type="color" value="${(st.colors && st.colors[pl.key]) || pl.color}" data-scol="${st.uid}:${pl.key}"></label>`).join('');
+      return `<div class="st-edit" data-edit="${st.uid}">${ins}${cols}</div>`; };
+    const paintLib = () => {
+      if (!Lib) return '';
+      const q = ($('indSearch').value || '').toLowerCase(), on = (R.studies ? R.studies() : []);
+      let h = `<div class="st-cats">${['All'].concat(Lib.CAT).map(c => `<button class="chipbtn ${c === cat ? 'on' : ''}" data-cat="${c}">${c}</button>`).join('')}</div>`;
+      h += `<h4 class="muted">On chart (${on.length})</h4>` + (on.length ? on.map(st => `<div class="st-row" data-uid="${st.uid}"><button class="st-name" data-sopen="${st.uid}">${escH(Lib.label(st))}</button><button class="icon-btn" data-sopen="${st.uid}" title="Settings">⚙</button><button class="icon-btn" data-srm="${st.uid}" title="Remove">×</button></div>${open === st.uid ? editor(st) : ''}`).join('') : '<div class="muted">Nothing yet. Add as many as you like, even the same one twice.</div>');
+      const list = Lib.LIST.filter(m => (cat === 'All' || m.cat === cat) && (m.name + ' ' + m.short).toLowerCase().includes(q));
+      h += `<h4 class="muted" style="margin-top:12px">Library</h4>` + list.map(m => `<div class="st-row"><button class="st-add" data-lib="${m.id}"><span class="plus">+</span> ${escH(m.name)}</button><span class="muted st-cat">${m.cat}</span></div>`).join('') + (list.length ? '' : '<div class="muted">No match</div>');
+      return `<div id="indLib">${h}</div><h4 class="muted" style="margin-top:16px">Classic toggles</h4>`;
+    };
     const paint = () => {
       const q = ($('indSearch').value || '').toLowerCase();
-      let h = '<h4 class="muted">Favourites</h4>';
+      let h = paintLib() + '<h4 class="muted">Favourites</h4>';
       const show = (item, star) => `<div class="ind-row"><button class="icon-btn ${fav.includes(item.k) ? 'on' : ''}" data-fav="${item.k}"><i data-icon="star"></i></button><label class="ck grow"><input type="checkbox" data-k="${item.k}" ${I[item.k] ? 'checked' : ''}> ${item.name}</label></div>`;
       const favItems = IND_CATALOG.filter(x => fav.includes(x.k) && x.name.toLowerCase().includes(q));
       h += favItems.map(x => show(x, true)).join('') || '<div class="muted">Star an indicator to pin it here.</div>';
@@ -361,11 +378,17 @@
     $('indClose').onclick = () => box.classList.remove('on');
     $('indSearch').oninput = paint;
     body.onclick = ev => {
+      const c = ev.target.closest('[data-cat]'); if (c) { cat = c.dataset.cat; paint(); return; }
+      const ad = ev.target.closest('[data-lib]'); if (ad && R.addStudy) { open = R.addStudy(ad.dataset.lib); paint(); return; }
+      const rm = ev.target.closest('[data-srm]'); if (rm && R.removeStudy) { R.removeStudy(rm.dataset.srm); paint(); return; }
+      const op = ev.target.closest('[data-sopen]'); if (op) { open = open === op.dataset.sopen ? null : op.dataset.sopen; paint(); return; }
       const fv = ev.target.closest('[data-fav]');
       if (fv) { ev.preventDefault(); let f = host.LS.get('indFav', []); const k = fv.dataset.fav; f = f.includes(k) ? f.filter(x => x !== k) : f.concat(k); host.LS.set('indFav', f); paint(); return; }
     };
     body.onchange = ev => {
       const t = ev.target, settings = host.getSettings();
+      if (t.dataset.sin && R.setStudy) { const [uid, key] = t.dataset.sin.split(':'); R.setStudy(uid, { inputs: { [key]: t.type === 'number' ? Number(t.value) : t.value } }); paint(); return; }
+      if (t.dataset.scol && R.setStudy) { const [uid, key] = t.dataset.scol.split(':'); R.setStudy(uid, { colors: { [key]: t.value } }); return; }
       if (t.dataset.k) settings.ind[t.dataset.k] = t.checked;
       if (t.dataset.ma) settings.ind.ma[+t.dataset.ma].on = t.checked;
       host.saveSettings(); host.buildIndicatorSeries && host.buildIndicatorSeries(); host.updateIndicators && host.updateIndicators(true); renderObjects();

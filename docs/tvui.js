@@ -119,7 +119,7 @@
   async function pickSymbol(sym) {
     const i = host.insts().find(x => x.sym === sym); if (!i) return;
     closeMenus();
-    if (host.getS() && host.getS().live && !host.getS().ended) { host.toast('warn', 'Live session', 'The live session stays on the current instrument. End it first to switch.'); return; }
+    if (host.getS() && host.getS().live && !host.getS().ended) { host.toast('warn', 'Live session', 'The live session stays on the current market. End it first to switch.'); return; }
     if (host.getS() && !host.getS().ended) {
       const day = new Date(host.nowT() * 1000).toISOString().slice(0, 10);
       try { await host.startSession(i.market, i.sym, null, { day, time: 'rule' }); } catch (e) { host.openInst && host.openInst(sym); }

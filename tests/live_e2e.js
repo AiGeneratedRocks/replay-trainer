@@ -31,7 +31,7 @@ const T0 = Date.parse('2026-11-27T23:30:00Z');   // "Friday after work"
   ok(await pg.evaluate(() => __rt.S.playing), 'play shortcut does not pause a live session');
   // bracket: long with SL/TP 0.4% away, plus a sell limit 30% above that should never fill
   const px = await pg.evaluate(() => __rt.S.forming ? __rt.S.forming.c : __rt.S.last);
-  await pg.click('#tradeBtn'); await pg.waitForSelector('#size', { state: 'visible' });
+  if (!(await pg.isVisible('#size'))) await pg.click('#tradeBtn'); await pg.waitForSelector('#size', { state: 'visible' });
   await pg.click('#stopMode [data-st="price"]');
   await pg.fill('#size', '0.1'); await pg.fill('#sl', String(Math.round(px * 0.996))); await pg.fill('#tp', String(Math.round(px * 1.004)));
   await pg.evaluate(() => __rt.marketOrder('long'));

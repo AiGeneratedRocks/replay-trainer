@@ -19,7 +19,7 @@ const MODES = [
 
 const STEP_COPY: Record<'class' | 'market' | 'session' | 'mode' | 'challenge', { title: string; sub: string }> = {
   class: { title: 'Pick a market', sub: 'Crypto, forex, indices, commodities — or surprise me.' },
-  market: { title: 'Pick your market', sub: 'One instrument, or a random name from this class.' },
+  market: { title: 'Pick your market', sub: 'One market, or a random name from this class.' },
   session: { title: 'Which session?', sub: 'The open you want on the clock.' },
   mode: { title: 'What do you want to do?', sub: 'Free play, real-time, or a funded-account challenge.' },
   challenge: { title: 'Prop Challenge', sub: 'Pick a firm. Starting resets this account.' },

@@ -897,15 +897,13 @@ body.mobile #startModal .gm-bar,body.phone #startModal .gm-bar{min-height:0 !imp
   #startModal .gm-spin,#startModal .gm-load{animation:none}
   #startModal .gm-card,#startModal .gm-play,#startModal .gm-go{transition:none}
 }
-#hud{display:none}
-body.simple:not(.mobile).live #hud{position:absolute;left:12px;right:12px;bottom:12px;z-index:6;display:flex;align-items:center;gap:10px;pointer-events:none}
-body.simple:not(.mobile).live #hud button,body.simple:not(.mobile).live #hud span{pointer-events:auto}
-#hud button{min-height:48px;min-width:88px;border-radius:10px;font-weight:800;font-size:16px;letter-spacing:.04em}
-#hudSell{background:var(--dn);color:#fff}
-#hudBuy{background:var(--up);color:#04140c}
-#hudClose,#hudEnd{background:var(--bg2);color:var(--tx);border:1px solid var(--bd)}
-#hud span{color:var(--tx);font-size:13px;background:var(--bg1);border:1px solid var(--bd);border-radius:10px;padding:8px 12px}
-#hud b{font-size:16px}
 #tplBtn,body.mobile #topbar #tplBtn{display:none !important}
 body.simple:not(.mobile) #cmpBtn,body.simple:not(.mobile) #alertBtn,body.simple:not(.mobile) #undoBtn,body.simple:not(.mobile) #redoBtn,body.simple:not(.mobile) #layoutBtn,body.simple:not(.mobile) #fullBtn,body.simple:not(.mobile) #shotBtn,body.simple:not(.mobile) #bottombar{display:none !important}
 body.simple:not(.mobile) #topbar #anaBtn,body.simple:not(.mobile) #topbar #helpBtn{display:inline-flex !important}
+
+/* order panel: docked on the right on desktop, exchange style */
+body.simple:not(.mobile).ticket-on #side{position:relative;left:auto !important;top:auto !important;right:auto;width:320px;max-height:none;height:auto;align-self:stretch;border-radius:0;border-width:0 0 0 1px;box-shadow:none;z-index:5}
+body.simple:not(.mobile) #ticketDrag{cursor:default}
+body.simple:not(.mobile) #fbBtn{left:4px;bottom:6px;width:28px;height:28px;padding:0;justify-content:center;font-size:0;overflow:hidden}
+body.simple:not(.mobile) #fbBtn .fb-l{display:none}
+body.simple:not(.mobile) #fbBtn::before{content:'?';font-size:13px;font-weight:700}

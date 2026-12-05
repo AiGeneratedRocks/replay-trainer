@@ -42,7 +42,7 @@ async function pickTool(pg, name) {
   await pg.waitForTimeout(1200); ok((await ticks()) === t1, 'paused: no ticks while paused');
 
   // 3. open long with SL/TP in points via the ticket (Trade opens the floating ticket)
-  await pg.click('#tradeBtn'); await pg.waitForSelector('#size', { state: 'visible' });
+  if (!(await pg.isVisible('#size'))) await pg.click('#tradeBtn'); await pg.waitForSelector('#size', { state: 'visible' });
   await pg.click('#stopMode [data-st="pts"]'); await pg.fill('#sl', '8'); await pg.fill('#tp', '16');
   const rr = await pg.textContent('#rr'); ok(/R:R\s*2\.00/.test(rr), `R:R shown: ${rr.replace(/\s+/g, ' ')}`);
   await pg.evaluate(() => document.activeElement.blur()); await pg.keyboard.press('Shift+B');
@@ -65,7 +65,7 @@ async function pickTool(pg, name) {
   await pg.mouse.move(b2.x + 12, b2.y + b2.height / 2); await pg.mouse.down(); await pg.mouse.move(b2.x + 12, chartBox.y + yBad, { steps: 5 }); await pg.mouse.up();
   ok((await pg.evaluate(() => __rt.account.pos.sl)) === sl2, 'SL dragged above price is rejected (unchanged)');
   ok(await pg.isVisible('.toast'), 'toast shown');
-  await pg.click('#tradeBtn'); await pg.waitForSelector('#sl', { state: 'visible' });
+  if (!(await pg.isVisible('#sl'))) await pg.click('#tradeBtn'); await pg.waitForSelector('#sl', { state: 'visible' });
   const shownSl = Number(await pg.inputValue('#sl'));
   ok(Math.abs(shownSl - Math.abs(pos.entry - sl2)) < 0.8, `ticket SL follows the chart drag (${shownSl})`);
   await pg.click('#tradeBtn');

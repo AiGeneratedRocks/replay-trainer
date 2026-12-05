@@ -13,7 +13,7 @@ import { Text } from '@astryxdesign/core/Text'
 type Tone = AnaTone
 
 const FILTERS: { key: keyof AnaFilters; placeholder: string }[] = [
-  { key: 'sym', placeholder: 'All instruments' },
+  { key: 'sym', placeholder: 'All markets' },
   { key: 'setup', placeholder: 'All setups' },
   { key: 'side', placeholder: 'Long & short' },
   { key: 'result', placeholder: 'Wins & losses' },
@@ -22,7 +22,7 @@ const FILTERS: { key: keyof AnaFilters; placeholder: string }[] = [
 
 const GROUPS: { key: keyof AnalyticsData['tables']; title: string }[] = [
   { key: 'setup', title: 'By setup' },
-  { key: 'sym', title: 'By instrument' },
+  { key: 'sym', title: 'By market' },
   { key: 'emotion', title: 'By emotion' },
   { key: 'mistake', title: 'By mistake' },
 ]

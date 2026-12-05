@@ -34,7 +34,7 @@ async function open(b, vp, qs) {
   });
   ok(r.years.length >= 3 && r.years.includes('2025'), 'year range offers the years in the archive: ' + r.years.join(','));
   ok(/BTC[^y]*\dy/.test(r.depth) && /Crypto \d/.test(r.summary), 'depth list shows years per instrument and market: ' + r.summary.slice(0, 60));
-  ok(/instrument-days in range/.test(r.info) && !/\d{4}-\d{2}-\d{2}/.test(r.info), 'range info hides exact dates');
+  ok(/market-days in range/.test(r.info) && !/\d{4}-\d{2}-\d{2}/.test(r.info), 'range info hides exact dates');
   await pg.evaluate(() => window.__rt.openStartModal());
   await pg.waitForSelector('#gmPlay', { timeout: 15000 });
   await pg.click('#gmPlay');

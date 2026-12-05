@@ -68,8 +68,8 @@ async function run(browser, name, viewport, mobile) {
       return { top: Math.round(p.top - b.top), bottom: Math.round(b.bottom - p.bottom), size: getComputedStyle(px).fontSize };
     }
     return {
-      sell: inside(document.getElementById('sell'), document.getElementById('bidPx')),
-      buy: inside(document.getElementById('buy'), document.getElementById('askPx')),
+      sell: inside(document.getElementById('sell'), document.querySelector('#sell [data-text="sellLabel"]')),
+      buy: inside(document.getElementById('buy'), document.querySelector('#buy [data-text="buyLabel"]')),
       family: getComputedStyle(document.getElementById('sEquity')).fontFamily,
     };
   });
@@ -106,7 +106,7 @@ async function run(browser, name, viewport, mobile) {
   const laterClip = await clipOf();
   for (const side of ['sell', 'buy']) {
     ok(earlyClip[side].top >= 2 && earlyClip[side].bottom >= 2, name + ' ' + side + ' price fully inside the button (' + JSON.stringify(earlyClip[side]) + ')');
-    ok(earlyClip[side].size === '16px', name + ' ' + side + ' price is 16px (' + earlyClip[side].size + ')');
+    ok(earlyClip[side].size === '16px', name + ' ' + side + ' label is 16px (' + earlyClip[side].size + ')');
     ok(laterClip[side].top === earlyClip[side].top && laterClip[side].bottom === earlyClip[side].bottom && laterClip[side].size === earlyClip[side].size, name + ' ' + side + ' price box survived the stylesheet (' + JSON.stringify(earlyClip[side]) + ' -> ' + JSON.stringify(laterClip[side]) + ')');
   }
   ok(earlyClip.family === laterClip.family, name + ' ticket font stayed (' + earlyClip.family + ' -> ' + laterClip.family + ')');

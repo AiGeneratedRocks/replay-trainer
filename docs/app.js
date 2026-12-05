@@ -1731,7 +1731,7 @@ async function pickSession(market, sym, depth, rg, sess) {
 }
 // a specific date: time = 'rule' (instrument's usual open) | 'london' | 'ny' | 'tokyo' | 'HH:MM' in the chart time zone
 async function pickExact(sym, day, time) {
-  const i = insts.find(x => x.sym === sym); if (!i) throw new Error('Pick an instrument first.');
+  const i = insts.find(x => x.sym === sym); if (!i) throw new Error('Pick a market first.');
   if (!i.days.includes(day)) throw new Error(`No data for ${i.short || i.sym} on ${day}. Available: ${i.days[0]} to ${i.days[i.days.length - 1]}.`);
   const [y, m, d] = day.split('-').map(Number);
   let r;
@@ -1763,6 +1763,7 @@ async function startSession(market, sym, balance, opt) {
     account.setContext(inst, S.id); applyCosts(); loadEvents();
     draw = drawFor(inst.sym);
     closeStartModal(); const sumClose = $('sumClose'); if (sumClose) sumClose.click();
+    if (!isMobileTicket() && !(ticketWin && !ticketWin.closed)) { settings.side = true; applyTicketChrome(); }
     resetTicketForInst(); saveSession(); saveSettings(); setChartData(); setPlaying(false); refresh(); renderDock();
     loadHourly(S);
     if (S.live) await liveEnsure(S.start);
@@ -1775,7 +1776,7 @@ async function startSession(market, sym, balance, opt) {
 }
 // ---------------- live session (76 h, anchored to the wall clock) ----------------
 async function pickLive(sym, start) {
-  const i = insts.find(x => x.sym === sym); if (!i) throw new Error('Pick an instrument first.');
+  const i = insts.find(x => x.sym === sym); if (!i) throw new Error('Pick a market first.');
   const hist = toBars(await rowsBefore(i.sym, start, HIST)), bars = toBars(await rowsFrom(i.sym, start, start + CHUNK));
   if (hist.length < 100) throw new Error('Not enough history before that time. Pick a later date.');
   return { inst: i, rule: { start, len: Live.LEN, tz: settings.tz, label: 'Live session' }, key: i.sym + '|live|' + start, hist, bars };
@@ -1890,6 +1891,7 @@ function step() {
   S.forming.h = Math.max(S.forming.h, price); S.forming.l = Math.min(S.forming.l, price); S.forming.c = price;
   const ev = account.onTick(price, bar.t + S.tick, S.tick === 0);
   if (ev.length) onEvents(ev);
+  syncLev(); checkLiquidation(price, bar.t + S.tick);
   if (window.TVUI && inst && S._alertPx != null) TVUI.checkAlerts(price, S._alertPx, inst.sym, bar.t + S.tick);
   S._alertPx = price;
   if (chalBreached(price)) { S.tick++; evalChallenge(); refresh(); return false; }
@@ -1987,11 +1989,47 @@ function ticket(side, entry) {
   if (!(size > 0)) return { size: 0, r: {}, error: 'Enter a size' };
   return { size, r: E.resolveStops(inst, side, entry, size, mode, slv, tpv) };
 }
+// ---------------- leverage (crypto, isolated margin) ----------------
+function levOn() { return !!(window.Lev && inst && inst.market === 'crypto' && !(settings.chal && settings.chal.status === 'active')); }
+function curLev() { return window.Lev ? Lev.clampLev(settings.lev || 10) : 1; }
+function usedMargin() { const p = account.pos; return levOn() && p ? (p.margin || 0) : 0; }
+function availBal() { return account.balance - usedMargin(); }
+function maxOpenSize(side) {
+  const p = lastPrice(); if (!levOn() || p == null) return null;
+  const entry = side === 'short' ? account.bid(p) : account.ask(p);
+  let avail = availBal();
+  if (account.pos && side && account.pos.side !== side) avail += account.pos.margin || 0;   // reversing frees the old margin
+  return Lev.maxSize(avail, entry, curLev(), inst.mult, inst.step);
+}
+// keep margin and liquidation price on the open position in step with its size and average entry
+function syncLev() {
+  const p = account.pos; if (!p) return;
+  if (!levOn()) { if (p.liq) { delete p.liq; delete p.margin; delete p.lev; } return; }
+  const key = p.size + '@' + p.entry; if (p.levKey === key) return;
+  p.lev = p.lev || curLev(); p.margin = account.notional(p.size, p.entry) / p.lev; p.liq = Lev.liqPrice(p.side, p.entry, p.lev); p.levKey = key;
+}
+function checkLiquidation(price, time) {
+  const p = account.pos; if (!p || !levOn()) return false;
+  syncLev(); if (!Lev.hit(p.side, p.liq, price, price)) return false;
+  const margin = p.margin, ev = account.flatten(rnd(p.liq), time, 'liquidation'), t = ev[0] && ev[0].trade;
+  if (t) { t.pnl = -margin; t.r = null; account.rebalance(); }
+  toast('loss', `Liquidated · ${money(-margin, true)}`, `${p.side === 'long' ? 'Long' : 'Short'} ${t ? t.size : ''} at ${p.lev}x hit ${px(p.liq)}`);
+  saveAccount(); updateMarkers(); renderDock(); refresh();
+  return true;
+}
+function levCheck(side, size) {
+  if (!levOn()) return null;
+  const same = account.pos && account.pos.side === side ? account.pos.size : 0;
+  const mx = maxOpenSize(side); if (mx == null) return null;
+  if (size > mx + 1e-9) return `Max open at ${curLev()}x is ${mx} ${inst.unit || ''}`.trim() + (same ? ' more' : '');
+  return null;
+}
 function marketOrder(side) {
   if (!S) return;
   if (!started()) return toast('warn', 'Press Play first', 'Prices only exist once the clock is running.');
   const mid = lastPrice(), entry = rnd(side === 'long' ? account.ask(mid) : account.bid(mid));
   const t = ticket(side, entry); if (t.error) return toast('error', 'Order not sent', t.error);
+  const le = levCheck(side, t.size); if (le) return toast('error', 'Order not sent', le);
   try {
     const ev = account.order(side, t.size, entry, nowT(), { sl: t.r.sl, tp: t.r.tp });
     for (const e of ev) if (e.type === 'open' || e.type === 'add') toast('info', `${side === 'long' ? 'Bought' : 'Sold'} ${t.size} @ ${px(entry)}`, t.r.sl != null || t.r.tp != null ? `SL ${px(t.r.sl)} · TP ${px(t.r.tp)}` : '');
@@ -2001,6 +2039,7 @@ function marketOrder(side) {
 function placePendingFromTicket(side, type, price) {
   if (!S || !started()) return toast('warn', 'Press Play first');
   const t = ticket(side, price); if (t.error) return toast('error', 'Order not placed', t.error);
+  const le = levCheck(side, t.size); if (le) return toast('error', 'Order not placed', le);
   try { account.placePending(type, side, t.size, price, lastPrice(), nowT(), { sl: t.r.sl, tp: t.r.tp }); saveAccount(); renderDock(); toast('info', `${side === 'long' ? 'Buy' : 'Sell'} ${type} placed`, `${t.size} @ ${px(price)}`); }
   catch (err) { toast('error', 'Order rejected', err.message); }
 }
@@ -2046,7 +2085,7 @@ function resetTicketForInst(keep) {
   syncTicketUI();
 }
 function orderLabels(type) {
-  return type === 'market' ? ['SELL', 'BUY'] : type === 'limit' ? ['SELL LIMIT', 'BUY LIMIT'] : ['SELL STOP', 'BUY STOP'];
+  return type === 'market' ? ['Open short', 'Open long'] : type === 'limit' ? ['Sell limit', 'Buy limit'] : ['Sell stop', 'Buy stop'];
 }
 function syncTicketUI() {
   const o = settings.ord;
@@ -2158,6 +2197,14 @@ function popOutTicket() {
   settings.side = true; saveSettings(); applyTicketChrome();
   const poll = setInterval(() => { if (!ticketWin || ticketWin.closed) { clearInterval(poll); ticketWin = null; applyTicketChrome(); } }, 400);
 }
+let liqLine = null, liqSeries = null, liqSig = '';
+function drawLiqLine() {
+  const p = account.pos, want = p && p.liq && levOn() ? p.liq : null, sig = series ? String(want) : '';
+  if (series === liqSeries && sig === liqSig) return;
+  if (liqLine && liqSeries) { try { liqSeries.removePriceLine(liqLine); } catch (e) {} }
+  liqLine = null; liqSeries = series; liqSig = sig;
+  if (want != null && series) liqLine = series.createPriceLine({ price: want, color: '#f0a04c', lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'Liq' });
+}
 function ticketState() {
   if (ticketSnap) return ticketSnap;
   const o = settings.ord || {};
@@ -2189,6 +2236,13 @@ function ticketState() {
     stopPlaceholder: ({ price: 'price', pts: inst ? inst.pipLabel : 'pts', usd: '$' })[o.stopMode] || 'price',
     rr: quote.rr, chal: chalView(),
     popped: !!(ticketWin && !ticketWin.closed), side: !!settings.side, flatEnabled: !!account.pos,
+    tab: settings.ordTab === 'close' ? 'close' : 'open', tpsl: settings.tpsl !== false || !!(ticketFields.sl || ticketFields.tp),
+    lev: { on: levOn(), value: curLev(), presets: window.Lev ? Lev.PRESETS : [] },
+    available: money(levOn() ? availBal() : account.balance), margin: money(usedMargin()),
+    maxLong: levOn() && p != null ? String(maxOpenSize('long')) : '', maxShort: levOn() && p != null ? String(maxOpenSize('short')) : '',
+    liq: account.pos && account.pos.liq && levOn() ? px(account.pos.liq) : (levOn() && p != null && sizeNum > 0 ? '≈ ' + px(Lev.liqPrice('long', account.ask(p), curLev())) + ' / ' + px(Lev.liqPrice('short', account.bid(p), curLev())) : '-'),
+    posLine: account.pos ? `${account.pos.side === 'long' ? 'Long' : 'Short'} ${account.pos.size} @ ${px(account.pos.entry)}${account.pos.lev && levOn() ? ' · ' + account.pos.lev + 'x' : ''}` : '',
+    orders: (account.pending || []).filter(x => !S || x.sym === S.sym).map(x => ({ id: x.id, label: `${x.side === 'long' ? 'Buy' : 'Sell'} ${x.type} ${x.size} @ ${px(x.price)}` })),
   };
   return ticketSnap;
 }
@@ -2226,6 +2280,23 @@ function ticketAction(name, payload) {
     flatten('flatten');
   } else if (name === 'stops') {
     updateStops();
+  } else if (name === 'tab') {
+    settings.ordTab = p.tab === 'close' ? 'close' : 'open'; saveSettings(); emitTicket(true);
+  } else if (name === 'tpsl') {
+    settings.tpsl = !!p.on; if (!p.on) { ticketFields.sl = ''; ticketFields.tp = ''; } saveSettings(); syncTicketUI();
+  } else if (name === 'lev') {
+    if (account.pos && levOn()) { toast('warn', 'Close the position first', 'Leverage applies to new positions.'); return; }
+    settings.lev = window.Lev ? Lev.clampLev(p.value) : 1; saveSettings(); emitTicket(true);
+  } else if (name === 'pct') {
+    const side = 'long', mx = levOn() ? maxOpenSize(side) : null;
+    const base = mx != null ? mx : (inst && inst.presets ? inst.presets[inst.presets.length - 1] : 0);
+    ticketFields.size = String(E.roundStep(base * (Number(p.pct) || 0) / 100, inst ? inst.step : 0.01)); syncTicketUI();
+  } else if (name === 'closePart') {
+    closeHalf();
+  } else if (name === 'cancel') {
+    account.cancelPending(+p.id); saveAccount(); renderDock(); emitTicket(true);
+  } else if (name === 'end') {
+    endRun();
   } else if (name === 'chalEnd') {
     settings.chal = null; saveSettings(); applyCosts(); evalChallenge();
   }
@@ -2296,10 +2367,7 @@ function refresh() {
   $('soundBtn').innerHTML = icon(settings.sound ? 'volume-2' : 'volume-x'); $('soundBtn').classList.toggle('on', settings.sound);
   const pp = account.pos; $('mFlat').hidden = !pp; $('mFlat').textContent = pp ? `Close ${money(u, true)}` : '';
   $('mSheetLbl').textContent = (settings.ord.sizeMode === 'risk' ? settings.ord.riskVal + (settings.ord.riskMode === 'pct' ? '%' : '$') + ' risk' : 'Size ' + (fieldNum(ticketFields.size) ?? ''));
-  const hp = $('hudPnl'), hs = $('hudSess');
-  if (hp) { hp.textContent = have ? money(u, true) : '—'; hp.className = cls(u); }
-  if (hs) { const sp = have ? sessionPnl() : 0; hs.textContent = have ? money(sp, true) : '—'; hs.className = cls(sp); }
-  const hc = $('hudClose'); if (hc) hc.disabled = !account.pos;
+  syncLev(); drawLiqLine();
   updateLegend(); updateLive(); evalChallenge();
 }
 
@@ -2415,7 +2483,7 @@ function renderDock() {
     const sel = (k, label, opts, name) => `<select data-hf="${k}"><option value="">${label}</option>${opts.map(o => `<option value="${esc(o)}" ${hf[k] === o ? 'selected' : ''}>${esc(name ? name(o) : o)}</option>`).join('')}</select>`;
     const symName = k => { const i = insts.find(x => x.sym === k); return i ? i.short || i.sym : k; };
     b.innerHTML = !all.length ? '<div class="empty">No closed trades yet.</div>' :
-      `<div class="hfilters">${sel('sym', 'All instruments', syms, symName)}${sel('setup', 'All setups', setups)}${sel('side', 'Long & short', ['long', 'short'])}${sel('result', 'Wins & losses', ['win', 'loss'])}<span class="muted">${tr.length} of ${all.length}</span><div class="grow"></div><button class="chipbtn" id="anaOpen"><i data-icon="chart-column" data-size="14"></i> Analytics (A)</button></div>
+      `<div class="hfilters">${sel('sym', 'All markets', syms, symName)}${sel('setup', 'All setups', setups)}${sel('side', 'Long & short', ['long', 'short'])}${sel('result', 'Wins & losses', ['win', 'loss'])}<span class="muted">${tr.length} of ${all.length}</span><div class="grow"></div><button class="chipbtn" id="anaOpen"><i data-icon="chart-column" data-size="14"></i> Analytics (A)</button></div>
       <table><thead><tr><th>#</th><th>Symbol</th><th>Side</th><th>Size</th><th>Entry</th><th>Exit</th><th>Entry time</th><th>Exit time</th><th>Held</th><th>P&amp;L</th><th>R</th><th>Reason</th><th>Setup</th><th></th></tr></thead><tbody>${tr.map(x => {
         const dd = insts.find(i => i.sym === x.sym) || inst, f = v => v.toFixed(dd ? dd.dec : 2), g = tagOf(x);
         return `<tr data-uid="${esc(Sync.tradeUid(x))}"><td>${x.id}</td><td>${esc((dd && dd.short) || x.sym)}</td><td><span class="badge ${x.side}">${x.side.toUpperCase()}</span></td><td>${x.size}</td><td>${f(x.entry)}</td><td>${f(x.exit)}</td><td>${full(x.entryTime)}</td><td>${full(x.exitTime)}</td><td>${dur(x.exitTime - x.entryTime)}</td><td class="${cls(x.pnl)}">${money(x.pnl, true)}</td><td>${x.r == null ? '-' : x.r.toFixed(2)}</td><td>${x.reason}</td><td>${esc(g.setup || '')}${g.emotion ? ` <span class="muted">· ${esc(g.emotion)}</span>` : ''}</td><td><button class="rowbtn" data-j="1"><i data-icon="tag" data-size="12"></i> Journal</button></td></tr>`; }).join('')}</tbody></table>`;
@@ -2717,10 +2785,10 @@ function startModalData() {
   if (pick.range.to && !span.years.includes(pick.range.to)) pick.range.to = '';
   const classLbl = [['crypto', 'Crypto'], ['forex', 'Forex'], ['indices', 'Indices'], ['commodities', 'Commodities']];
   const withDays = insts.filter(i => i.days.length);
-  const markets = [{ id: 'any', label: 'Random', detail: `${withDays.length} instruments · surprise me` }];
+  const markets = [{ id: 'any', label: 'Random', detail: `${withDays.length} markets · surprise me` }];
   for (const [id, label] of classLbl) {
     const l = withDays.filter(i => instClass(i) === id);
-    if (l.length) markets.push({ id, label, detail: `${l.length} instruments` });
+    if (l.length) markets.push({ id, label, detail: `${l.length} markets` });
   }
   const instruments = withDays.filter(i => inMarket(i, pick.market)).map(i => ({ sym: i.sym, short: i.short || i.sym, name: i.name || i.sym }));
   const byM = {};
@@ -2732,7 +2800,7 @@ function startModalData() {
   const chosen = insts.find(x => x.sym === pick.sym);
   let day = pick.day || '', dayMin = '', dayMax = '', dayInfo = '';
   if (pick.mode === 'date') {
-    dayInfo = chosen ? `${chosen.short || chosen.sym}: ${chosen.days.length} days, ${chosen.days[0]} → ${chosen.days[chosen.days.length - 1]}` : 'Choose a market and instrument above.';
+    dayInfo = chosen ? `${chosen.short || chosen.sym}: ${chosen.days.length} days, ${chosen.days[0]} → ${chosen.days[chosen.days.length - 1]}` : 'Choose a market above.';
     if (chosen) {
       dayMin = chosen.days[0]; dayMax = chosen.days[chosen.days.length - 1];
       if (!day || day < dayMin || day > dayMax) {
@@ -2762,7 +2830,7 @@ function startModalData() {
   return {
     markets, instruments, showInstruments: pick.market !== 'any',
     years: span.years,
-    rangeInfo: `${n.toLocaleString()} instrument-days in range. The exact date stays hidden until the session ends.`,
+    rangeInfo: `${n.toLocaleString()} market-days in range. The exact date stays hidden until the session ends.`,
     depth, depthSummary,
     date: { on: pick.mode === 'date', info: dayInfo, min: dayMin, max: dayMax, day, showClock: pick.time === 'custom' },
     times: [{ value: 'rule', label: 'Usual open' }, { value: 'london', label: 'London 08:00' }, { value: 'ny', label: 'New York 09:30' }, { value: 'tokyo', label: 'Tokyo 09:00' }, { value: 'custom', label: 'Custom time…' }],
@@ -2824,7 +2892,7 @@ async function start(opts) {
   let balance = null;
   const opt = { fromModal: true };
   if (pick.mode === 'date') {
-    if (!pick.sym) throw new Error('Choose a market and an instrument for a specific date.');
+    if (!pick.sym) throw new Error('Choose a market for a specific date.');
     opt.day = pick.day; opt.time = pick.time === 'custom' ? pick.clock : pick.time;
     if (!opt.day) throw new Error('Pick a date');
   }
@@ -2873,7 +2941,7 @@ function openInstPop() {
     pop.querySelector('.ilist').innerHTML = list.map(i => `<button class="irow" data-s="${i.sym}"><b>${esc(i.short || i.sym)}</b><span>${esc(i.name)}</span><em>${MARKETS[i.market]}</em></button>`).join('') || '<div class="empty">No match</div>';
     pop.querySelectorAll('.mtabs button').forEach(b => b.classList.toggle('on', b.dataset.k === mk));
   };
-  pop.innerHTML = `<div class="search"><i data-icon="search" data-size="15"></i><input placeholder="Search instruments" id="instQ"></div><div class="mtabs"><button data-k="all">All</button><button data-k="crypto">Crypto</button><button data-k="forex">Forex</button><button data-k="futures">Futures</button></div><div class="ilist"></div>`;
+  pop.innerHTML = `<div class="search"><i data-icon="search" data-size="15"></i><input placeholder="Search markets" id="instQ"></div><div class="mtabs"><button data-k="all">All</button><button data-k="crypto">Crypto</button><button data-k="forex">Forex</button><button data-k="futures">Futures</button></div><div class="ilist"></div>`;
   Icons.hydrate(pop); const r = $('instBtn').getBoundingClientRect(); pop.style.left = r.left + 'px'; pop.style.top = r.bottom + 6 + 'px'; pop.hidden = false;
   pop.querySelectorAll('.mtabs button').forEach(b => b.onclick = () => { mk = b.dataset.k; render(); });
   $('instQ').oninput = e => { q = e.target.value.toLowerCase(); render(); }; $('instQ').focus();
@@ -2968,10 +3036,11 @@ function endRun() {
   setPlaying(false); showSummary(false);
 }
 function openMore() {
-  showPop($('moreBtn'), `<div class="pophd">Menu</div><button class="btn" id="newBtn" style="width:100%;margin:4px 0">New session</button><button class="btn" id="liveMenuBtn" style="width:100%;margin:0 0 4px">Go Live (76 h)</button><button class="btn" id="endBtn" style="width:100%">End run</button>`, 'more');
+  showPop($('moreBtn'), `<div class="pophd">Menu</div><button class="btn" id="newBtn" style="width:100%;margin:4px 0">New session</button><button class="btn" id="liveMenuBtn" style="width:100%;margin:0 0 4px">Go Live (76 h)</button><button class="btn" id="endBtn" style="width:100%">End run</button><button class="btn" id="fbMenuBtn" style="width:100%;margin-top:4px">Report a bug / feedback</button>`, 'more');
   $('liveMenuBtn').onclick = () => { closePop(); openLiveModal(); };
   $('newBtn').onclick = () => { closePop(); openStartModal(); };
   $('endBtn').onclick = () => { closePop(); endRun(); };
+  $('fbMenuBtn').onclick = () => { closePop(); openFeedback(); };
 }
 
 // ---------------- init ----------------
@@ -3117,10 +3186,6 @@ async function init() {
   $('csvBtn').onclick = exportCsv;
   // ticket form is React. The phone bar and the drag handle stay here.
   $('mBuy').onclick = () => ticketOrder('long'); $('mSell').onclick = () => ticketOrder('short'); $('mSheet').onclick = () => toggleSheet(); $('sheetClose').onclick = () => { if (isMobileTicket()) toggleSheet(false); else closeTicket(); };
-  if ($('hudBuy')) $('hudBuy').onclick = () => marketOrder('long');
-  if ($('hudSell')) $('hudSell').onclick = () => marketOrder('short');
-  if ($('hudClose')) $('hudClose').onclick = () => flatten('flatten');
-  if ($('hudEnd')) $('hudEnd').onclick = () => endRun();
   $('mFlat').onclick = () => flatten('flatten');
   window.addEventListener('beforeunload', saveSession); window.addEventListener('pagehide', () => { saveSession(); cloud.flush(); });
   initSync();
@@ -3136,7 +3201,7 @@ async function init() {
     LS, Icons, toast, esc, MARKETS,
     insts: () => insts, getSettings: () => settings, saveSettings, getS: () => S, getInst: () => inst, getChart: () => chart, getDraw: () => draw,
     saveDraw, layoutSvg, nowT, dayStr, fmtTime, blind, loadDay, startSession,
-    openInst(sym) { const i = insts.find(x => x.sym === sym); if (!i) return; if (S && S.live && !S.ended) { toast('warn', 'Live session', 'The live session stays on the current instrument. End it first to switch.'); return; } confirmNew(i.market, i.sym); },
+    openInst(sym) { const i = insts.find(x => x.sym === sym); if (!i) return; if (S && S.live && !S.ended) { toast('warn', 'Live session', 'The live session stays on the current market. End it first to switch.'); return; } confirmNew(i.market, i.sym); },
     pxFor(i, v) { const d = i && i.dec != null ? i.dec : 2; return v == null || !isFinite(v) ? '—' : Number(v).toFixed(d); },
     px, touchSync, buildIndicatorSeries, updateIndicators, remakeSeries, applyLook, openIndPop, renderDataWindow, loadDay,
   });

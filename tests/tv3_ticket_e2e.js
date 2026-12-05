@@ -33,33 +33,21 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
   await pg.evaluate(() => window.__rt.openTicket());
   await pg.waitForSelector('#sell', { state: 'visible' });
-  ok(await pg.evaluate(() => document.body.classList.contains('ticket-on') && getComputedStyle(document.getElementById('side')).display !== 'none'), 'Trade opens a floating ticket');
+  ok(await pg.evaluate(() => document.body.classList.contains('ticket-on') && getComputedStyle(document.getElementById('side')).display !== 'none'), 'Trade opens the order panel');
   ok(await pg.isVisible('#sell') && await pg.isVisible('#buy') && await pg.isVisible('#flat'), 'ticket still has Sell, Buy, Flatten');
-  const overChart = await pg.evaluate(() => {
+  const docked = await pg.evaluate(() => {
     const s = document.getElementById('side').getBoundingClientRect();
     const c = document.getElementById('chart').getBoundingClientRect();
-    return s.width > 200 && s.left < c.right && s.top >= 0;
+    return { ok: s.width > 200 && s.right >= innerWidth - 2 && c.right <= s.left + 1 && s.height > innerHeight * 0.6, s: [s.left, s.right, s.height], c: c.right };
   });
-  ok(overChart, 'ticket floats over the chart area');
+  ok(docked.ok, 'desktop order panel is docked on the right beside the chart: ' + JSON.stringify(docked));
   await pg.screenshot({ path: `${SHOTS}/tv3-ticket-desktop.png` });
-
-  // drag it
-  const box = await pg.locator('#ticketDrag').boundingBox();
-  if (box) {
-    await pg.mouse.move(box.x + 40, box.y + 10);
-    await pg.mouse.down();
-    await pg.mouse.move(box.x + 180, box.y + 80, { steps: 6 });
-    await pg.mouse.up();
-    await pg.waitForTimeout(200);
-    const moved = await pg.evaluate(() => window.__rt.settings.ticketPos);
-    ok(moved && moved.x != null, 'dragging the header remembers position: ' + JSON.stringify(moved));
-  }
   await pg.screenshot({ path: `${SHOTS}/tv3-ticket-drag.png` });
 
   // close
   await pg.evaluate(() => window.__rt.closeTicket());
   await pg.waitForTimeout(200);
-  ok(await pg.evaluate(() => !document.body.classList.contains('ticket-on')), 'Trade close hides the floating ticket');
+  ok(await pg.evaluate(() => !document.body.classList.contains('ticket-on')), 'Trade close hides the order panel');
 
   if (LIVE) {
     await pg.evaluate(prev => {

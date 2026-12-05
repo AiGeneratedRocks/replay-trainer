@@ -4,7 +4,7 @@ type Bag = Record<string, unknown>
 type Preset = { value?: string; on?: boolean }
 
 const PRERENDER_SIG = [
-  '$10,000.00', '$10,000.00', '$0.00', 'flat', '$0.00', 'flat', '-', '-', '-', 'SELL', 'BUY',
+  '$10,000.00', '$10,000.00', '$0.00', 'flat', '$0.00', 'flat', '-', '-', '-', 'Open short', 'Open long',
   'market', '', 'size', '1', '', '', '',
   '1', 'pct', '', 'price', 'Pts', '0', '', '', 'price',
   'Start a session to trade.', '0', '0',

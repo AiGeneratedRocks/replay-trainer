@@ -75,6 +75,22 @@ export function ticketCriticalCss(): string {
   #ticket-root #flat:hover,#ticket-root #setstops:hover,#ticket-root #lpNow:hover,#ticket-root #presets button:hover{border-color:var(--bd2);color:var(--tx)}
   #ticket-root #presets button[data-variant="primary"]:hover{color:var(--acc)}
 }
+#ticket-root #opanel{background:transparent;border:0;padding:4px 0}
+#ticket-root .op-tab{flex:1 1 0;height:36px;border-radius:10px;border:1px solid var(--bd);background:var(--bg2);color:var(--mut);font-weight:700;font-size:14px}
+#ticket-root .op-tab.is-on{background:var(--up);border-color:var(--up);color:#04140c}
+#ticket-root #opTabClose.is-on{background:var(--bg3);border-color:var(--tx);color:var(--tx)}
+#ticket-root .op-range{width:100%;accent-color:var(--up);height:20px;margin:0;cursor:pointer}
+#ticket-root .op-chip{min-width:38px;height:26px;padding:0 8px;border-radius:8px;border:1px solid var(--bd);background:var(--bg0);color:var(--tx);font-size:12px;font-weight:600}
+#ticket-root .op-chip.is-on{border-color:var(--up);color:var(--up)}
+#ticket-root .op-stop{color:var(--mut);font-size:11px;padding:0 2px}
+#ticket-root .op-check{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--tx);cursor:pointer}
+#ticket-root .op-check input{appearance:auto;accent-color:var(--up);width:16px;height:16px;margin:0}
+#ticket-root #opStats [data-type="supporting"]{text-transform:none;letter-spacing:0;font-size:12px;font-weight:500}
+#ticket-root #opStats #bidPx,#ticket-root #opStats #askPx,#ticket-root #opStats #sprd{font-size:12px !important;font-weight:500 !important;display:inline !important;line-height:1.3 !important}
+#ticket-root #maxLong,#ticket-root #maxShort{text-transform:none;letter-spacing:0;font-size:11.5px}
+#ticket-root #opanel #buy,#ticket-root #opanel #sell{min-height:46px;border-radius:10px;justify-content:center}
+#ticket-root #opanel #buy *,#ticket-root #opanel #sell *{font-size:16px;font-weight:700}
+#ticket-root #levVal{font-weight:700;color:var(--up)}
 #ticket-root button:focus-visible,#ticket-root input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 #ticket-root button:disabled,#ticket-root [aria-disabled="true"]{opacity:.4;cursor:not-allowed}
 `.replace(/\s+/g, ' ').trim()

@@ -352,6 +352,16 @@ interface TicketState {
   popped: boolean
   side: boolean
   flatEnabled: boolean
+  tab: string
+  tpsl: boolean
+  lev: { on: boolean; value: number; presets: number[] }
+  available: string
+  margin: string
+  maxLong: string
+  maxShort: string
+  liq: string
+  posLine: string
+  orders: { id: number; label: string }[]
 }
 
 /** Legacy app API from docs/app.js (`window.__rt = { ... }`). */

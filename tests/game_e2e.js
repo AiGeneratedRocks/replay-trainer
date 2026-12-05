@@ -50,15 +50,15 @@ fs.mkdirSync(SHOTS, { recursive: true });
   ok(ind.pack === 'clean1' && !ind.ma && !ind.rsi && !ind.macd && !ind.bb && !ind.keltner && !ind.stoch && !ind.ichi && !ind.watson && !ind.legend, 'candles only, no indicator series');
 
   await pg.evaluate(() => { for (let i = 0; i < 5; i++) window.__rt.step(); });
-  await pg.click('#hudBuy');
+  await pg.click('#buy');
   await pg.waitForFunction(() => window.__rt.account.pos && window.__rt.account.pos.side === 'long', null, { timeout: 10000 });
   await pg.evaluate(() => { for (let i = 0; i < 8; i++) window.__rt.step(); });
-  await pg.click('#hudClose');
+  await pg.click('#flat');
   await pg.waitForFunction(() => !window.__rt.account.pos && window.__rt.account.trades.length === 1, null, { timeout: 10000 });
   ok(true, 'HUD buy then close writes one trade');
   await shot('06-chart');
 
-  await pg.click('#hudEnd');
+  await pg.click('#panelEnd');
   await pg.waitForSelector('#sumModal[open]', { timeout: 15000 });
   const results = await pg.textContent('#sumModal');
   ok(/RUN COMPLETE/.test(results) && /Win rate/.test(results) && /Trades/.test(results) && /Best streak/.test(results) && await pg.locator('#sumPnl').isVisible(), 'results show P&L, win rate, trades, best streak');
